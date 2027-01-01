@@ -303,8 +303,10 @@ async def test_verifier_timeout_treated_as_failure(store: InMemoryKanbanStore, b
 
 
 @pytest.mark.asyncio
-async def test_verifier_exception_treated_as_failure(store: InMemoryKanbanStore, board: KanbanBoard) -> None:
-    """A verifier that raises an exception is treated as a failure."""
+async def test_verifier_exception_blocks_for_human_without_redispatching_worker(
+    store: InMemoryKanbanStore, board: KanbanBoard
+) -> None:
+    """Judge failure preserves the worker result and goes to HUMAN review; the worker is never re-run."""
     await store.save_board(board)
     task = KanbanTask(
         task_id="t1",
@@ -315,7 +317,7 @@ async def test_verifier_exception_treated_as_failure(store: InMemoryKanbanStore,
     )
     await store.save_task(task)
 
-    runner = _FakeRunner()
+    runner = _FakeRunner(result="preserved worker result")
     dispatcher = KanbanDispatcher(
         store=store,
         runner=runner,
@@ -328,8 +330,12 @@ async def test_verifier_exception_treated_as_failure(store: InMemoryKanbanStore,
 
     t = await store.get_task("t1")
     assert t is not None
-    assert t.status == TaskStatus.FAILED
-    assert "verifier crashed" in t.error
+    assert t.status == TaskStatus.BLOCKED
+    assert t.result == "preserved worker result"
+    assert t.retry_count == 0
+    assert runner.calls == ["t1"]
+    assert "verifier crashed" in (t.blocked_reason or "")
+    assert t.metadata.get("verification", {}).get("outcome") == "judge_unavailable"
 
     events = await store.list_events("t1")
     vf_events = [e for e in events if e.kind == TaskEventKind.VERIFICATION_FAILED]

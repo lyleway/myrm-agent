@@ -7,6 +7,7 @@
 
 [OUTPUT]
 - KanbanDispatcherFailureMixin: _handle_failure / _handle_timeout / _apply_failure_pipeline / retry_task
+  (failure pipeline accepts optional preserved result and verification metadata patch)
 
 [POS]
 Failure, timeout, and retry pipeline for KanbanDispatcher — auto-block, transient backoff, retry re-queue,
@@ -90,6 +91,9 @@ class KanbanDispatcherFailureMixin:
         task_id: str,
         error: str,
         run_id: str,
+        *,
+        result: str | None = None,
+        metadata_patch: dict[str, object] | None = None,
     ) -> None:
         task = await self._store.get_task(task_id)
         if task is None:
@@ -120,6 +124,8 @@ class KanbanDispatcherFailureMixin:
             run_id,
             outcome=TaskRunOutcome.CRASHED,
             reason="crashed",
+            result=result,
+            metadata_patch=metadata_patch,
         )
 
     async def _handle_timeout(
@@ -177,6 +183,8 @@ class KanbanDispatcherFailureMixin:
         *,
         outcome: TaskRunOutcome,
         reason: str,
+        result: str | None = None,
+        metadata_patch: dict[str, object] | None = None,
     ) -> None:
         """Shared retry → auto-block → fail pipeline for crashes and timeouts."""
         task_id = task.task_id
@@ -185,8 +193,12 @@ class KanbanDispatcherFailureMixin:
         task.consecutive_failures += 1
         task.error = error
         task.progress_note = None
+        if result is not None:
+            task.result = result
 
         run_token_usage, run_cost_usd = take_run_usage(task.metadata)
+        if metadata_patch:
+            task.metadata = {**task.metadata, **metadata_patch}
 
         if task.consecutive_failures >= settings.auto_block_after_consecutive_failures:
             task.status = TaskStatus.BLOCKED

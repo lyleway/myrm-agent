@@ -1472,8 +1472,8 @@ class TestVerifierIntegration:
         assert len(vf_events) >= 1
 
     @pytest.mark.asyncio
-    async def test_verification_exception_triggers_failure(self) -> None:
-        """When verifier raises an exception, task should fail."""
+    async def test_verification_exception_blocks_for_human_without_redispatch(self) -> None:
+        """When verifier raises, preserve the result and hold for human review; never re-run the worker."""
         from myrm_agent_harness.toolkits.kanban.types import VerificationResult
 
         store = InMemoryKanbanStore()
@@ -1487,14 +1487,17 @@ class TestVerifierIntegration:
             async def verify(self, task: KanbanTask, result: str) -> VerificationResult:
                 raise RuntimeError("Verification service unavailable")
 
-        d = KanbanDispatcher(store, _FakeRunner(succeed=True), board, verifier=_ErrorVerifier())
+        runner = _FakeRunner(succeed=True)
+        d = KanbanDispatcher(store, runner, board, verifier=_ErrorVerifier())
         await d.start()
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(0.5)
         await d.stop()
 
         final = await store.get_task("t1")
         assert final is not None
-        assert final.status == TaskStatus.FAILED
+        assert final.status == TaskStatus.BLOCKED
+        assert final.result == "ok"
+        assert runner.calls == ["t1"]
 
         events = await store.list_events("t1")
         vf_events = [e for e in events if e.kind == TaskEventKind.VERIFICATION_FAILED]

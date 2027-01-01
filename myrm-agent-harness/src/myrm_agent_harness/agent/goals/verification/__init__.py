@@ -8,6 +8,7 @@
 - VerificationGatekeeper
 - VerificationResult
 - AggregatedVerificationResult
+- VerificationEvidence
 
 [POS]
 Exports verification entry points for use in goal_agent_tools.
@@ -17,6 +18,7 @@ from myrm_agent_harness.agent.goals.verification.base import (
     AggregatedVerificationResult,
     ReviewComment,
     ReviewSeverity,
+    VerificationEvidence,
     VerificationResult,
 )
 from myrm_agent_harness.agent.goals.verification.fault_attribution import (
@@ -39,6 +41,7 @@ __all__ = [
     "FaultKind",
     "ReviewComment",
     "ReviewSeverity",
+    "VerificationEvidence",
     "VerificationGatekeeper",
     "VerificationResult",
     "classify_execution_fault",

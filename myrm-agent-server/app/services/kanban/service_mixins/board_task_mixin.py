@@ -3,7 +3,7 @@
 [INPUT]
 - myrm_agent_harness.toolkits.kanban.types (POS: Kanban domain types.)
 - board_ops (POS: Board CRUD operations.)
-- task_ops (POS: Task CRUD operations.)
+- task_ops (POS: Task CRUD operations with strict completion_criteria validation.)
 - move_orchestrator (POS: Task state transition orchestration.)
 - review_ops (POS: IN_REVIEW approval/rejection orchestration.)
 - retry_ops (POS: FAILED-task manual retry orchestration.)
@@ -164,7 +164,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         max_retries: int = 3,
         depends_on: list[str] | None = None,
         extra_skill_ids: list[str] | None = None,
-        completion_criteria: str | list[dict[str, str | int]] | None = None,
+        completion_criteria: str | list[dict[str, str | int]] | None | Sentinel = UNSET,
         initial_status: TaskStatus | None = None,
         max_runtime_seconds: int | None = None,
         workspace_path: str | None = None,
@@ -217,7 +217,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         model_override: str | None | Sentinel = UNSET,
         extra_skill_ids: list[str] | None | Sentinel = UNSET,
         max_runtime_seconds: int | None | Sentinel = UNSET,
-        completion_criteria: str | list[dict[str, str | int]] | None = None,
+        completion_criteria: str | list[dict[str, str | int]] | None | Sentinel = UNSET,
         result: str | None = None,
         metadata: dict[str, object] | None = None,
         require_approval: bool | None = None,

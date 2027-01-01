@@ -5,6 +5,8 @@ import pytest
 from myrm_agent_harness.agent.goals.verification.shell import ShellCriterion
 from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionResult
 
+# [POS] tests/agent/goals/verification/test_shell.py — ShellCriterion sandbox/evidence/version-context contract.
+
 
 @pytest.fixture
 def mock_executor():
@@ -55,3 +57,41 @@ def test_shell_criterion_from_dict():
     criterion = ShellCriterion.from_dict(data)
     assert criterion.command == "pytest"
     assert criterion.timeout_seconds == 120
+
+
+@pytest.mark.asyncio
+async def test_shell_criterion_records_candidate_directory_and_version_context(mock_executor):
+    mock_executor.execute_bash.return_value = ExecutionResult(exit_code=0, stdout="ok", stderr="")
+
+    criterion = ShellCriterion(
+        command="echo ok",
+        candidate_dir="/tmp/candidate",
+        repo="/tmp/repo",
+        version="main",
+        commit="abc123",
+    )
+    result = await criterion.verify()
+
+    assert result.passed is True
+    context = mock_executor.execute_bash.call_args[0][0]
+    assert context.work_dir == "/tmp/candidate"
+    assert context.workspace_root == "/tmp/candidate"
+    assert context.enter_work_dir is True
+    evidence = result.evidence[0].to_dict()
+    assert evidence["repo"] == "/tmp/repo"
+    assert evidence["version"] == "main"
+    assert evidence["commit"] == "abc123"
+    assert evidence["directory"] == "/tmp/candidate"
+    assert evidence["condition"] == "shell: echo ok"
+    assert evidence["passed"] is True
+    assert result.to_dict()["evidence"] == [evidence]
+
+
+def test_shell_criterion_accepts_version_context_mapping(mock_executor):
+    criterion = ShellCriterion(
+        command="echo ok",
+        candidate_dir="/tmp/candidate",
+        version_context={"repo": "/tmp/repo", "branch": "dev", "sha": "def456"},
+    )
+    assert (criterion.repo, criterion.version, criterion.commit) == ("/tmp/repo", "dev", "def456")
+    assert criterion.candidate_dir == "/tmp/candidate"

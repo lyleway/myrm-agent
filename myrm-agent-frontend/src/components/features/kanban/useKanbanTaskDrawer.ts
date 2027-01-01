@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - @/services/kanban (POS: 运行记录、事件、依赖、诊断、评论、任务更新 API)
+ * - @/services/kanban (POS: 运行记录、事件、依赖、诊断、评论、任务更新 API，及 completionCriteriaToText 展示转换)
  * - @/services/riskHeldToast::isRiskHeldError (POS: 被风控规则拦下的文字已有统一提示，失败提示据此跳过)
  * - @/store/useAgentStore、@/components/agent/builtin-agent-i18n (POS: 本地化的 Agent 列表)
  * - ./resolveTaskDepInfos (POS: 依赖任务摘要解析)
@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { useLocale } from 'use-intl';
 import type { KanbanTask, TaskRun, TaskEvent, TaskDiagnostic, TaskStatus } from '@/services/kanban';
 import {
+  completionCriteriaToText,
   listRuns,
   listEvents,
   listDependencies,
@@ -214,8 +215,15 @@ export function useKanbanTaskDrawer({
     }
     setSavingCriteria(true);
     try {
+      const trimmed = criteriaText.trim();
+      const renderedOriginal = completionCriteriaToText(task.completion_criteria).trim();
+      if (trimmed === renderedOriginal) {
+        // Saving the untouched rendered text must not flatten structured criteria into a plain string.
+        setEditingCriteria(false);
+        return;
+      }
       await updateTask(task.task_id, {
-        completion_criteria: criteriaText.trim(),
+        completion_criteria: trimmed ? trimmed : null,
       });
       setEditingCriteria(false);
       onRefresh();
@@ -225,8 +233,9 @@ export function useKanbanTaskDrawer({
       if (!isRiskHeldError(error)) {
         toast.error(t('criteriaUpdateError'));
       }
+    } finally {
+      setSavingCriteria(false);
     }
-    setSavingCriteria(false);
   }, [task, criteriaText, onRefresh, t]);
 
   const handleSaveSkills = useCallback(async () => {

@@ -11,7 +11,7 @@
 - recover_stale_tasks, start_dispatcher, stop_dispatcher, shutdown_dispatchers, _make_task_completed_merge_hook
 
 [POS]
-Dispatcher lifecycle: boot recovery, start/stop per-board dispatchers, graceful concurrent shutdown. Registers a task_completed hook that schedules async worktree merge (sync dispatcher emit → tracked background task registered as the task's landing) so auto-completed tasks land their commits on the target branch before their dependents build a workspace.
+Dispatcher lifecycle: boot recovery, start/stop per-board dispatchers, graceful concurrent shutdown. Registers a task_completed hook that schedules async worktree merge (sync dispatcher emit → tracked background task registered as the task's landing) so auto-completed tasks land their commits on the target branch before their dependents build a workspace. Constructs KanbanCompletionVerifier with the board default_workdir so verification resolves candidate directories.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ async def start_dispatcher(
         runner=runner,
         board=board,
         worker_id=worker_id,
-        verifier=KanbanCompletionVerifier(),
+        verifier=KanbanCompletionVerifier(default_workdir=board.settings.default_workdir),
         dispatch_allowed=dispatch_allowed,
     )
     dispatcher.on_event(publish_task_event)
