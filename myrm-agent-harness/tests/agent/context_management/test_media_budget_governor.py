@@ -100,7 +100,7 @@ class TestCumulativeImageBudgetGovernor:
             _make_human_image_message(img_focus, "turn 2 (focus)"),
         ]
 
-        downsampled, textified = await gov.enforce_budget(msgs)
+        downsampled, _textified = await gov.enforce_budget(msgs)
         assert downsampled >= 1
         # Old image was downsampled to WebP
         assert msgs[0].content[1]["image_url"]["url"].startswith("data:image/webp;base64,")  # type: ignore[index]
@@ -127,7 +127,7 @@ class TestCumulativeImageBudgetGovernor:
             _make_human_image_message(img_focus, "turn 3 (focus)"),
         ]
 
-        downsampled, textified = await gov.enforce_budget(msgs)
+        _downsampled, textified = await gov.enforce_budget(msgs)
         assert textified >= 1
 
         # Turn 1 should be converted to text placeholder
@@ -332,7 +332,7 @@ class TestMediaBudgetGovernorEdgeCases:
             _make_human_image_message(img_focus, "turn 3 (focus)"),
         ]
 
-        downsampled, textified = await gov.enforce_budget(msgs)
+        downsampled, _textified = await gov.enforce_budget(msgs)
         assert downsampled >= 1
 
         # Check total remaining bytes is well below budget by the quantum buffer
@@ -354,7 +354,7 @@ class TestMediaBudgetGovernorEdgeCases:
             _make_human_image_message(img_meta, "turn 1 (old)"),
             _make_human_image_message(img_focus, "turn 2 (focus)"),
         ]
-        downsampled, textified = await gov.enforce_budget(msgs)
+        _downsampled, textified = await gov.enforce_budget(msgs)
         assert textified >= 1
 
         placeholder_text = msgs[0].content[1]["text"]  # type: ignore[index]

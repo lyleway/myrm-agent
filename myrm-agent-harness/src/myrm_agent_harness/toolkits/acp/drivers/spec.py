@@ -188,6 +188,10 @@ class DriverSpec:
     # folders it was created with, so the host hands it none (a turn that names folders says so with a
     # ``roots_not_attached`` status update) rather than run a turn in folders it no longer names.
     roots_at_create_only: bool = False
+    # An ACP agent whose adapter keeps one session index in the process's own home, shared by every account: a session
+    # id in that index does not say which account made it. A host trusts such a record only with the account that
+    # created it, and reads none of the agent's conversations (an import would spawn the agent outside the ask gate).
+    bridge_state: bool = False
     # The args that make the CLI report its own login state; empty: it has no such command.
     login_probe: tuple[str, ...] = ()
     # The login for a browser on another machine than the CLI: a loopback callback cannot reach it from there, so the
@@ -264,6 +268,8 @@ class DriverSpec:
             )
         if self.roots_at_create_only and self.transport != "acp":
             problems.append("only an ACP agent takes extra folders in its session (roots_at_create_only)")
+        if self.bridge_state and (self.transport != "acp" or self.adapter is None):
+            problems.append("only an ACP agent run through an adapter has bridge_state (the index its adapter keeps)")
         speaks_acp_itself = self.transport == "acp" and self.adapter is None
         if (self.transport == "app_server" or speaks_acp_itself) and not self.launch_args:
             problems.append(

@@ -31,6 +31,7 @@ _KNOWN_AGENTS: dict[str, tuple[str, str, str, bool]] = {
     "qwen": ("Qwen Code", "qwen-code", "acp", False),
     "kimi": ("Kimi Code", "kimi-code", "acp", False),
     "opencode": ("OpenCode", "opencode", "acp", False),
+    "pi": ("Pi", "pi-coding-agent", "acp", False),
 }
 
 
@@ -93,33 +94,11 @@ class TestCatalog:
         assert resp.status_code == 200
         detector.detect.assert_not_called()
 
-    def test_the_catalog_says_each_agent_asks_before_it_acts_when_its_contract_has_a_proof(
-        self, client, monkeypatch: pytest.MonkeyPatch
-    ):
+    def test_the_catalog_says_whether_each_agent_asks_before_it_acts(self, client):
         body = client.get("/api/v1/external-agents/catalog").json()
 
-        assert {a["backend"]: a["asksBeforeActing"] for a in body["agents"]} == {name: True for name in _KNOWN_AGENTS}
-
-        from dataclasses import replace
-
-        from myrm_agent_harness.toolkits.acp.drivers import all_drivers, registry
-
-        gemini = next(spec for spec in all_drivers() if spec.backend == "gemini")
-        pi = replace(
-            gemini,
-            backend="pi",
-            title="Pi",
-            default_name="pi",
-            description="Test agent with no ask proof",
-            npm_package="pi",
-            acp_ask_mode=None,
-            acp_no_ask_proof=True,
-        )
-        monkeypatch.setattr(registry, "_REGISTRY", {**{spec.backend: spec for spec in all_drivers()}, "pi": pi})
-        agents = {a["backend"]: a for a in client.get("/api/v1/external-agents/catalog").json()["agents"]}
-
-        assert agents["pi"]["asksBeforeActing"] is False
-        assert agents["gemini"]["asksBeforeActing"] is True
+        # Pi's contract gives no proof that it asks before acting (acp_no_ask_proof), so only Pi reports false.
+        assert {a["backend"]: a["asksBeforeActing"] for a in body["agents"]} == {name: name != "pi" for name in _KNOWN_AGENTS}
 
 
 class TestAuthStatus:

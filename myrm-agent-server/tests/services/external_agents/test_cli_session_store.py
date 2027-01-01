@@ -45,6 +45,24 @@ async def test_a_new_store_instance_loads_what_a_previous_one_saved() -> None:
     assert await ChatCliSessionStore(chat_id).load("claude-chat") == record
 
 
+async def test_a_record_that_names_its_account_loads_with_it() -> None:
+    chat_id = await _create_chat()
+    record = CliSessionRecord("cli-abc", "/work/project", "/accounts/work")
+
+    await ChatCliSessionStore(chat_id).save("pi-chat", record)
+
+    assert await ChatCliSessionStore(chat_id).load("pi-chat") == record
+
+
+async def test_a_record_that_names_no_account_is_stored_without_an_account_key() -> None:
+    chat_id = await _create_chat()
+
+    await ChatCliSessionStore(chat_id).save("claude-chat", CliSessionRecord("cli-1", "/work"))
+
+    assert await _stored_column(chat_id) == {"claude-chat": {"cli_session_id": "cli-1", "cwd": "/work"}}
+    assert await ChatCliSessionStore(chat_id).load("claude-chat") == CliSessionRecord("cli-1", "/work")
+
+
 async def test_saving_again_replaces_the_session_of_that_name_only() -> None:
     chat_id = await _create_chat()
     store = ChatCliSessionStore(chat_id)
@@ -92,6 +110,8 @@ async def test_saving_a_session_is_not_chat_activity() -> None:
         {"cli_session_id": "", "cwd": "/work"},
         {"cli_session_id": 7, "cwd": "/work"},
         {"cli_session_id": "cli-1", "cwd": None},
+        {"cli_session_id": "cli-1", "cwd": "/work", "account": ""},
+        {"cli_session_id": "cli-1", "cwd": "/work", "account": 7},
         "not-an-entry",
     ],
 )

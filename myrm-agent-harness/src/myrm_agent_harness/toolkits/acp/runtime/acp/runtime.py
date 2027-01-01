@@ -148,7 +148,15 @@ class AcpRuntime(BaseRuntime):
         self._ctx_manager: AbstractAsyncContextManager[tuple[ClientSideConnection, Process]] | None = None
         self._handler: AcpCallbackHandler | None = None
         self._agent = AgentCapabilities()
-        self._sessions = AgentSessions(runtime_name, self._workspace, session_store)
+        # The home the agent really runs in is the one its launch environment names, so the account is read from it.
+        driver = command_driver(config.command)
+        self._sessions = AgentSessions(
+            runtime_name,
+            self._workspace,
+            session_store,
+            account=None if driver is None else str(driver.resolve_home(build_safe_env(config))),
+            bridge_state=driver is not None and driver.bridge_state,
+        )
         self._stop = StopSignal()
 
     @property

@@ -3,7 +3,7 @@
 [INPUT]
 - __future__
 - dataclasses::dataclass
-- enum::Enum
+- enum::StrEnum
 
 [OUTPUT]
 - MemoStatus: the lifecycle state of one memoised model call
@@ -18,10 +18,10 @@ paying for the model a second time. Nothing here knows about chats, servers or p
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
-class MemoStatus(str, Enum):
+class MemoStatus(StrEnum):
     """Lifecycle of a memoised model call.
 
     ``STARTED`` means the call was dispatched but its outcome is unknown — a crash left the

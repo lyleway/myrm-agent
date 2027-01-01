@@ -18,9 +18,9 @@ threshold in auto mode.
 
 from __future__ import annotations
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.types import PermissionAction
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
     is_destructive_shell_tool_call,
 )

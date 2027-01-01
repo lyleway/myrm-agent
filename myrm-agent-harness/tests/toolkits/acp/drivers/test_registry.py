@@ -18,7 +18,7 @@ from myrm_agent_harness.toolkits.acp.drivers import (
     resolve_app_server_args,
     resolve_cli_args,
 )
-from myrm_agent_harness.toolkits.acp.drivers.registry import _index, _resolve
+from myrm_agent_harness.toolkits.acp.drivers.registry import _index
 from tests.toolkits.acp.adapter_engine import ADAPTER_ENGINE
 
 
@@ -35,7 +35,7 @@ def _whole_word_agent(backend: str) -> DriverSpec:
 
 class TestTheEntries:
     def test_the_agents_in_the_order_they_are_detected_and_listed(self) -> None:
-        assert known_backends() == ("claude", "codex", "gemini", "qwen", "kimi", "opencode")
+        assert known_backends() == ("claude", "codex", "gemini", "qwen", "kimi", "opencode", "pi")
         assert tuple(spec.backend for spec in all_drivers()) == known_backends()
 
     def test_how_each_agent_is_driven(self) -> None:
@@ -46,6 +46,7 @@ class TestTheEntries:
             "qwen": "acp",
             "kimi": "acp",
             "opencode": "acp",
+            "pi": "acp",
         }
 
     def test_what_a_person_is_shown_of_each_agent(self) -> None:
@@ -60,6 +61,7 @@ class TestTheEntries:
             "qwen": ("Qwen Code", "qwen-code", "Alibaba Qwen-powered coding agent"),
             "kimi": ("Kimi Code", "kimi-code", "Moonshot Kimi Code coding agent"),
             "opencode": ("OpenCode", "opencode", "Open-source terminal coding agent"),
+            "pi": ("Pi", "pi-coding-agent", "Pi coding agent, driven through its pi-acp bridge"),
         }
 
     def test_each_agent_is_installed_from_its_official_package(self) -> None:
@@ -70,6 +72,7 @@ class TestTheEntries:
             "qwen": "@qwen-code/qwen-code",
             "kimi": "@moonshot-ai/kimi-code",
             "opencode": "@opencode/cli",
+            "pi": "@earendil-works/pi-coding-agent",
         }
 
     def test_only_gemini_needs_a_trusted_folder_to_connect_to_an_mcp_server(self) -> None:
@@ -80,6 +83,7 @@ class TestTheEntries:
             "qwen": False,
             "kimi": False,
             "opencode": False,
+            "pi": False,
         }
 
     def test_cli_launch_args_only_exist_for_an_agent_driven_as_a_cli_process(self) -> None:
@@ -175,13 +179,12 @@ class TestAnAgentFoundByWholeWord:
 
     @pytest.mark.parametrize("token", ["pi", "PI", "/opt/bin/pi", "pi.cmd", "pi-acp", "my-pi-wrapper"])
     def test_it_is_found_by_its_name_or_by_a_command_that_carries_the_name_as_a_word(self, token: str) -> None:
-        pi = _whole_word_agent("pi")
-
-        assert _resolve(_index([*all_drivers(), pi]), token) is pi
+        assert _spec("pi").match_whole_word is True
+        assert driver_for(token) is _spec("pi")
 
     @pytest.mark.parametrize("token", ["copilot", "spinner", "api-gateway", "pilot", "epic", "pi2", "pi_agent"])
     def test_it_is_not_found_by_a_command_that_only_contains_its_letters(self, token: str) -> None:
-        assert _resolve(_index([*all_drivers(), _whole_word_agent("pi")]), token) is None
+        assert driver_for(token) is None
 
     @pytest.mark.parametrize(
         ("token", "expected"),
@@ -195,7 +198,7 @@ class TestAnAgentFoundByWholeWord:
         ],
     )
     def test_the_other_agents_are_found_as_they_were(self, token: str, expected: str) -> None:
-        found = _resolve(_index([*all_drivers(), _whole_word_agent("pi")]), token)
+        found = driver_for(token)
 
         assert found is not None
         assert found.backend == expected

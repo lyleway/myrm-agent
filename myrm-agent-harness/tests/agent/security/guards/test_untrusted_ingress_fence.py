@@ -6,7 +6,6 @@ import asyncio
 
 import pytest
 
-from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
 from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TaintLabel,
     get_taint_tracker,
