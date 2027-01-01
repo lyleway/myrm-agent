@@ -9,13 +9,14 @@ server-layer store / event-bus / dispatcher.
     TaskDecomposer (POS: Harness protocol for TRIAGE→child-graph.)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask, TaskEventKind, TaskStatus
 - app.services.agent.agent_service::AgentService (POS: Agent profile listing.)
+- app.services.kanban.criteria_parser::attach_completion_criteria (POS: 阅读理解验收清单并作为显式字段传给任务创建)
 
 [OUTPUT]
 - _build_agent_roster: Internal roster helper for the decompose prompt (not exported).
 - run_decompose_task: Preview a decomposition without persistence.
 - run_apply_decompose: Persist children atomically from a cached preview.
   Child tasks inherit the parent's ``model_override`` and ``external_agent`` (and ``source_chat_id``),
-  and receive ``completion_criteria`` parsed from their LLM-written body. A task on an external agent
+  and receive explicit ``completion_criteria`` parsed from their LLM-written body (never via metadata_patch). A task on an external agent
   has no Myrm agent to assign, so its children take no assignee and run where it runs. They do not inherit its
   ``external_permission_mode``: the person let the agent act unasked on that card, not on steps a model wrote from it,
   so every child asks first.
@@ -162,6 +163,26 @@ async def run_apply_decompose(
         for pi in spec.parent_indices:
             if 0 <= pi < len(child_ids):
                 depends_on.append(child_ids[pi])
+        attached_metadata = attach_completion_criteria(child_metadata, spec.body)
+        raw_criteria = attached_metadata.get("completion_criteria")
+        criteria_for_child: str | list[dict[str, str | int]] | None = None
+        if isinstance(raw_criteria, str):
+            criteria_for_child = raw_criteria
+        elif isinstance(raw_criteria, list):
+            semantic_items: list[dict[str, str | int]] = []
+            for item in raw_criteria:
+                if not isinstance(item, dict):
+                    continue
+                item_type = item.get("type")
+                item_criteria = item.get("criteria")
+                if isinstance(item_type, str) and isinstance(item_criteria, str):
+                    semantic_items.append({"type": item_type, "criteria": item_criteria})
+            criteria_for_child = semantic_items or None
+        metadata_patch = (
+            {key: value for key, value in attached_metadata.items() if key != "completion_criteria"}
+            if attached_metadata
+            else {}
+        )
 
         child = await add_task_fn(
             board_id=task.board_id,
@@ -173,7 +194,8 @@ async def run_apply_decompose(
             depends_on=depends_on or None,
             extra_skill_ids=list(spec.extra_skill_ids) or None,
             model_override=task.model_override,
-            metadata_patch=attach_completion_criteria(child_metadata, spec.body) or None,
+            completion_criteria=criteria_for_child,
+            metadata_patch=metadata_patch or None,
             external_agent=task.external_agent,
         )
         child_ids.append(child.task_id)
@@ -313,6 +335,7 @@ class _AddTaskFn(Protocol):
         depends_on: list[str] | None,
         extra_skill_ids: list[str] | None = None,
         model_override: str | None = None,
+        completion_criteria: str | list[dict[str, str | int]] | None = None,
         metadata_patch: dict[str, object] | None = None,
         external_agent: str | None = None,
     ) -> KanbanTask: ...

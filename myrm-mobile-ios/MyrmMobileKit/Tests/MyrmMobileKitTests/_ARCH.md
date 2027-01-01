@@ -1,0 +1,29 @@
+# MyrmMobileKitTests 模块架构
+
+[INPUT]
+- `MyrmMobileKit` 公共 API、UniFFI 生成的 Rust 核与 `myrm-mobile-core/tests/support/e2ee_interop_server.py`
+
+[OUTPUT]
+- XCTest 测试用例与 Support 替身
+
+[POS]
+覆盖凭据隔离/Keychain 契约、通知脱敏与锁屏策略、批量审批与编辑、宿主多宿主隔离，以及 Swift→UniFFI→Rust→真实 Python 服务回环（单飞握手、封密 GET/POST、SSE 分块、409 读恢复与写不重放、426、切换宿主取消流）。
+
+父模块：[../../_ARCH.md](../../_ARCH.md)
+
+## 文件清单
+
+| 文件 | 职责 |
+|------|------|
+| `CredentialStoreTests.swift` | 内存/命名空间隔离与 Keychain 适配器 service/account/accessibility 契约 |
+| `NotificationPayloadProcessorTests.swift` | 24 MB 上限、空/畸形拒绝、密钥/长串脱敏、锁屏 reviewRequired 且永不自动批准 |
+| `ApprovalCoordinatorTests.swift` | 批量全部条目与风险标记、字段编辑经 Rust 生成载荷、无效类型联网前拒绝、清理状态 |
+| `HostRegistryTests.swift` | 配对链接持久化不含秘密、凭据命名空间、多宿主切换/清理、撤销与项目校验 |
+| `PythonInteropTests.swift` | 真实 Python E2EE 服务互通：并发单飞握手、leader/follower 票据、封密报文保密、只读单次重试、会话恢复边界与 426 |
+| `PythonInteropStreamTests.swift` | SSE 增量解密时序、传输记录与切换宿主取消流/清空审批 |
+| `Support/` | 传输替身、测试夹具与 Python 服务进程工具 |
+
+## 约束
+
+- 互通测试通过 `MYRM_MOBILE_PYTHON`/`MYRM_MOBILE_SERVER_ROOT`/`MYRM_MOBILE_REPO_ROOT` 定位环境；不访问外网。
+- 测试主机仅使用 `.example` / `.local` 与回环地址；不触碰真实钥匙串。
