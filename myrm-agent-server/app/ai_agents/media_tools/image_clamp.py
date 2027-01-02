@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import io
 import logging
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+if TYPE_CHECKING:
+    from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,8 @@ def _has_exif_rotation(img: Image.Image) -> bool:
 
 def _composite_alpha_on_white(img: Image.Image) -> Image.Image:
     """Blend transparent image over a clean white background into standard 3-channel RGB."""
+    from PIL import Image
+
     rgba_img = img.convert("RGBA")
     background = Image.new("RGB", rgba_img.size, (255, 255, 255))
     background.paste(rgba_img, mask=rgba_img.split()[3])
@@ -66,6 +69,8 @@ def clamp_image_payload(
         return data, content_type or "image/jpeg", 0
 
     try:
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
         with Image.open(io.BytesIO(data)) as raw_img:
             has_alpha = raw_img.mode in ("RGBA", "LA") or (raw_img.mode == "P" and "transparency" in raw_img.info)
             needs_rotation = _has_exif_rotation(raw_img)

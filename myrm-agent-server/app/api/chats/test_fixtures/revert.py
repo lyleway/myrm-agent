@@ -20,12 +20,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import (
-    FileSnapshot,
-    SnapshotOp,
-    SnapshotSkipReason,
-    SnapshotStore,
-)
 
 from app.config.deploy_mode import is_local_mode
 from app.database.dto import ChatCreate
@@ -57,6 +51,13 @@ async def seed_revert_fixture(variant: str = "modify") -> dict[str, str | list[s
     """
     if not is_local_mode():
         raise HTTPException(status_code=404, detail="Not found")
+
+    from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import (
+        FileSnapshot,
+        SnapshotOp,
+        SnapshotSkipReason,
+        SnapshotStore,
+    )
 
     normalized = variant.strip().lower()
     if normalized not in _VALID_VARIANTS:

@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import logging
 
-from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 
+from app.core.llm_types import BaseChatModel
 from app.database.connection import get_session
 from app.services.wiki.dedup_runner import run_post_sync_dedup_scan
 from app.services.wiki.source_sync.config_store import load_wiki_source_sync_config

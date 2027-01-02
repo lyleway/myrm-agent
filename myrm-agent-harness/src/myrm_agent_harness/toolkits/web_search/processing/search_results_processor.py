@@ -24,11 +24,12 @@ layer, handling cleaning, deduplication, domain diversity sorting, and Document 
 
 """
 
+from __future__ import annotations
+
 import logging
 from collections import Counter
 from collections.abc import Sequence
-
-from langchain_core.documents import Document
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
@@ -39,6 +40,9 @@ from myrm_agent_harness.utils.document_utils import enhance_document_content
 from myrm_agent_harness.utils.hash_utils import get_content_hash
 from myrm_agent_harness.utils.text_cleaner import clean_search_snippet
 from myrm_agent_harness.utils.url_utils import extract_domain, readable_url, url_dedup_key
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +56,7 @@ def search_results_to_documents(results: list[SearchResult]) -> list[Document]:
     Returns:
         List of Document with cleaned snippet as page_content.
     """
+    from langchain_core.documents import Document
     documents = []
 
     for result in results:
@@ -139,6 +144,8 @@ def combine_search_results_unified(
     Returns:
         (url_metadata_list, deduplicated_documents)
     """
+    from langchain_core.documents import Document
+
     if not search_results:
         return [], []
 

@@ -21,6 +21,7 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.types import PermissionAction, ReviewDecision
 

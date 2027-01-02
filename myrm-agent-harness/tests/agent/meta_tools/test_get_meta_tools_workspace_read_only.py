@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from langchain_core.tools import BaseTool
 
-import myrm_agent_harness.agent.meta_tools as meta_tools
 from myrm_agent_harness.agent.meta_tools import get_meta_tools
+from myrm_agent_harness.agent.meta_tools.file_ops import file_read_tool
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.tool_management.registry import ToolRegistry
 
@@ -46,13 +46,14 @@ def test_workspace_read_only_file_read_is_not_limited_to_evicted_and_uploaded_pa
 ) -> None:
     """Unlike SPILL_AND_UPLOADS, a read-only child reads the whole workspace."""
     path_policies: list[str] = []
-    real_create = meta_tools.create_file_read_tool
+    real_create = file_read_tool.create_file_read_tool
 
     def spy(*args: object, **kwargs: object) -> BaseTool:
         path_policies.append(str(kwargs.get("path_policy", "full")))
         return real_create(*args, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(meta_tools, "create_file_read_tool", spy)
+    # get_meta_tools imports the factory when it runs, so the spy must replace it in its defining module.
+    monkeypatch.setattr(file_read_tool, "create_file_read_tool", spy)
 
     _mounted(FileAccessMode.WORKSPACE_READ_ONLY)
     _mounted(FileAccessMode.SPILL_AND_UPLOADS)

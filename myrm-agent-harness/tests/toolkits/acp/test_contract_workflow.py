@@ -46,6 +46,7 @@ _REAL_TURNS = {
     "gemini": "runtime/acp/test_real_acp_session_continuity.py",
     "kimi": "runtime/acp/test_real_acp_session_continuity.py",
     "opencode": "runtime/acp/test_real_acp_session_continuity.py",
+    "pi": "runtime/acp/test_real_acp_session_continuity.py",
     "qwen": "runtime/acp/test_real_acp_session_continuity.py",
 }
 
@@ -239,7 +240,7 @@ def _adapter_wired() -> Jobs:
     ):
         _env(jobs[name])["MYRM_CONTRACT_REQUIRE_CLIS"] += f",{required}"
         _edit(jobs[name], "@opencode/cli", f"@opencode/cli {packages}")
-        _edit(jobs[name], "kimi opencode; do", "kimi opencode relay; do")
+        _edit(jobs[name], "opencode pi; do", "opencode pi relay; do")
     jobs["relay-floor"] = copy.deepcopy(_ADAPTER_FLOOR_JOB)
     return jobs
 
@@ -269,7 +270,7 @@ def _without_the_agent_in_the_terminal_login(jobs: Jobs) -> None:
 
 
 def _without_the_version_shown(jobs: Jobs) -> None:
-    _edit(jobs["contract"], "kimi opencode relay; do", "kimi opencode; do")
+    _edit(jobs["contract"], "opencode pi relay; do", "opencode pi; do")
 
 
 def _without_the_floor_job(jobs: Jobs) -> None:

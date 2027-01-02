@@ -7,6 +7,7 @@ Supports both built-in channels and custom channel registration via
 ``register_custom_channel()`` for user-defined providers.
 
 Usage:
+
     from app.channels.providers.registry import (
         get_channel_class,
         load_enabled_channels,
@@ -28,10 +29,10 @@ Usage:
 (no external dependencies)
 
 [OUTPUT]
-- ChannelSpec: Import path + class name for a channel provider
+- ChannelSpec: Import path, class name, display metadata and credential/SDK metadata for a channel provider
 - get_channel_class / get_channel_class_safe: Lazy-load channel class by name
 - get_channel_spec / channel_install_command: Spec lookup and GUI install hints
-- probe_sdk_channel_issues: DEPENDENCY diagnostics when optional SDK import fails
+- probe_sdk_channel_issues: DEPENDENCY diagnostics without importing provider modules
 - load_enabled_channels: Bulk load enabled channels from config
 - register_custom_channel: Register a user-defined channel provider
 - CHANNEL_META: Read-only snapshot of all registered channel specs
@@ -44,6 +45,7 @@ imports within the providers package; custom channels use absolute module paths.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import logging
 import threading
 from dataclasses import dataclass
@@ -71,6 +73,17 @@ def get_channel_spec(name: str) -> ChannelSpec | None:
     return _all_specs().get(name)
 
 
+def channel_config_key(name: str) -> str | None:
+    """Return the UserConfig credential key a channel declares, if any."""
+    spec = get_channel_spec(name)
+    return spec.config_key if spec is not None else None
+
+
+def channel_config_keys() -> dict[str, str]:
+    """Map every registered channel name to its credential config key."""
+    return {name: spec.config_key for name, spec in _all_specs().items() if spec.config_key}
+
+
 def channel_install_command(channel_name: str) -> str:
     """Return the ``uv sync`` hint for optional SDK or capability extras."""
     if channel_name in _CHANNEL_INSTALL_HINTS:
@@ -89,23 +102,37 @@ def _channel_install_hint(channel_name: str, spec: ChannelSpec | None) -> str:
     return f" (run: {command})"
 
 
+def _module_available(module_name: str) -> bool:
+    """Return whether *module_name* can be found without importing it."""
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError, AttributeError):
+        return False
+
+
 def probe_sdk_channel_issues() -> dict[str, list["ChannelIssue"]]:
-    """Detect missing optional SDK imports for lazy-install channel types."""
+    """Report optional SDK dependency issues from metadata and cached import failures."""
     from app.channels.types import ChannelIssue, IssueKind, IssueSeverity
 
     issues_map: dict[str, list[ChannelIssue]] = {}
-    for name in sorted(_LAZY_SDK_CHANNEL_NAMES):
-        spec = _BUILTIN_SPECS.get(name)
-        if spec is None or not spec.sdk_package:
-            continue
-        if get_channel_class_safe(name) is not None:
+    for name, spec in sorted(_all_specs().items()):
+        if not spec.sdk_package:
             continue
         command = channel_install_command(name)
+        with _cache_lock:
+            failure = _import_failures.get(name)
+        message = ""
+        if spec.sdk_required_at_import and spec.sdk_module and not _module_available(spec.sdk_module):
+            message = f"{spec.sdk_package} not installed. Run: {command}"
+        elif failure is not None:
+            message = f"{spec.sdk_package} failed to load: {failure}"
+        if not message:
+            continue
         issues_map[name] = [
             ChannelIssue(
                 kind=IssueKind.DEPENDENCY,
                 severity=IssueSeverity.ERROR,
-                message=f"{spec.sdk_package} not installed. Run: {command}",
+                message=message,
                 fix=command,
             )
         ]
@@ -114,7 +141,7 @@ def probe_sdk_channel_issues() -> dict[str, list["ChannelIssue"]]:
 
 @dataclass(frozen=True, slots=True)
 class ChannelSpec:
-    """Import path + class name for a single channel provider.
+    """Import path and metadata for a single channel provider.
 
     For built-in channels, ``module`` is a relative path within the providers package.
     For custom channels, ``module`` must be an absolute dotted module path
@@ -125,45 +152,141 @@ class ChannelSpec:
     class_name: str
     display_name: str
     sdk_package: str | None = None
+    config_key: str | None = None
+    sdk_module: str | None = None
+    sdk_required_at_import: bool = False
 
 
 _BUILTIN_SPECS: dict[str, ChannelSpec] = {
     # Core / built-in
-    "telegram": ChannelSpec(".telegram", "TelegramChannel", "Telegram"),
+    "telegram": ChannelSpec(
+        ".telegram",
+        "TelegramChannel",
+        "Telegram",
+        config_key="telegramCredentials",
+    ),
     "webhook": ChannelSpec(".webhook", "WebhookChannel", "Webhook"),
-    "whatsapp": ChannelSpec(".whatsapp", "WhatsAppChannel", "WhatsApp"),
+    "whatsapp": ChannelSpec(
+        ".whatsapp",
+        "WhatsAppChannel",
+        "WhatsApp",
+        config_key="whatsappCredentials",
+    ),
     # IM platforms (high-frequency)
-    "discord": ChannelSpec(".discord", "DiscordChannel", "Discord", "discord.py"),
-    "feishu": ChannelSpec(".feishu", "FeishuChannel", "飞书/Feishu", "lark-oapi"),
-    "slack": ChannelSpec(".slack", "SlackChannel", "Slack"),
-    "dingtalk": ChannelSpec(".dingtalk", "DingTalkChannel", "钉钉/DingTalk"),
-    "qq": ChannelSpec(".qq", "QQChannel", "QQ"),
-    "onebot": ChannelSpec(".onebot", "OneBotChannel", "QQ (OneBot/NapCat)"),
+    "discord": ChannelSpec(
+        ".discord",
+        "DiscordChannel",
+        "Discord",
+        "discord.py",
+        config_key="discordCredentials",
+        sdk_module="discord",
+        sdk_required_at_import=True,
+    ),
+    "feishu": ChannelSpec(
+        ".feishu",
+        "FeishuChannel",
+        "飞书/Feishu",
+        "lark-oapi",
+        config_key="feishuCredentials",
+        sdk_module="lark_oapi",
+    ),
+    "slack": ChannelSpec(".slack", "SlackChannel", "Slack", config_key="slackCredentials"),
+    "dingtalk": ChannelSpec(
+        ".dingtalk",
+        "DingTalkChannel",
+        "钉钉/DingTalk",
+        config_key="dingtalkCredentials",
+    ),
+    "qq": ChannelSpec(".qq", "QQChannel", "QQ", config_key="qqCredentials"),
+    "onebot": ChannelSpec(
+        ".onebot",
+        "OneBotChannel",
+        "QQ (OneBot/NapCat)",
+        config_key="onebotCredentials",
+    ),
     # Enterprise / protocol
-    "wecom": ChannelSpec(".wecom.channel", "WeComChannel", "企业微信-自建应用/WeCom App"),
-    "wecom_aibot": ChannelSpec(".wecom.aibot_channel", "WeComAiBotChannel", "企业微信-AI Bot/WeCom AI Bot"),
-    "wechat": ChannelSpec(".wechat.ilink_channel", "WeChatILinkChannel", "微信/WeChat"),
-    "wechat_official": ChannelSpec(".wechat.official_channel", "WeChatOfficialChannel", "微信Official Account/WeChat Official"),
-    "teams": ChannelSpec(".msteams.channel", "MSTeamsChannel", "MSTeams"),
-    "googlechat": ChannelSpec(".googlechat.channel", "GoogleChatChannel", "Google Chat"),
-    "matrix": ChannelSpec(".matrix", "MatrixChannel", "Matrix", "mautrix"),
-    "email": ChannelSpec(".email", "EmailChannel", "Email"),
+    "wecom": ChannelSpec(
+        ".wecom.channel",
+        "WeComChannel",
+        "企业微信-自建应用/WeCom App",
+        config_key="wecomCredentials",
+    ),
+    "wecom_aibot": ChannelSpec(
+        ".wecom.aibot_channel",
+        "WeComAiBotChannel",
+        "企业微信-AI Bot/WeCom AI Bot",
+        config_key="wecomAibotCredentials",
+    ),
+    "wechat": ChannelSpec(
+        ".wechat.ilink_channel",
+        "WeChatILinkChannel",
+        "微信/WeChat",
+        config_key="wechatCredentials",
+    ),
+    "wechat_official": ChannelSpec(
+        ".wechat.official_channel",
+        "WeChatOfficialChannel",
+        "微信Official Account/WeChat Official",
+        config_key="wechatOfficialCredentials",
+    ),
+    "teams": ChannelSpec(
+        ".msteams.channel",
+        "MSTeamsChannel",
+        "MSTeams",
+        config_key="teamsCredentials",
+    ),
+    "googlechat": ChannelSpec(
+        ".googlechat.channel",
+        "GoogleChatChannel",
+        "Google Chat",
+        config_key="googlechatCredentials",
+    ),
+    "matrix": ChannelSpec(
+        ".matrix",
+        "MatrixChannel",
+        "Matrix",
+        "mautrix",
+        config_key="matrixCredentials",
+        sdk_module="mautrix",
+    ),
+    "email": ChannelSpec(".email", "EmailChannel", "Email", config_key="emailCredentials"),
     # Supplementary
-    "signal": ChannelSpec(".signal", "SignalChannel", "Signal"),
-    "imessage": ChannelSpec(".imessage", "IMessageChannel", "iMessage"),
-    "line": ChannelSpec(".line", "LINEChannel", "LINE"),
-    "irc": ChannelSpec(".irc", "IRCChannel", "IRC"),
-    "mattermost": ChannelSpec(".mattermost", "MattermostChannel", "Mattermost"),
-    "zalo": ChannelSpec(".zalo", "ZaloChannel", "Zalo"),
-    "voice": ChannelSpec(".voice_channel", "VoiceCallChannel", "Voice/Twilio"),
-    "sms": ChannelSpec(".sms", "SMSChannel", "SMS/Twilio"),
-    "github": ChannelSpec(".github", "GitHubChannel", "GitHub"),
+    "signal": ChannelSpec(".signal", "SignalChannel", "Signal", config_key="signalCredentials"),
+    "imessage": ChannelSpec(
+        ".imessage",
+        "IMessageChannel",
+        "iMessage",
+        config_key="imessageCredentials",
+    ),
+    "line": ChannelSpec(".line", "LINEChannel", "LINE", config_key="lineCredentials"),
+    "irc": ChannelSpec(".irc", "IRCChannel", "IRC", config_key="ircCredentials"),
+    "mattermost": ChannelSpec(
+        ".mattermost",
+        "MattermostChannel",
+        "Mattermost",
+        config_key="mattermostCredentials",
+    ),
+    "zalo": ChannelSpec(".zalo", "ZaloChannel", "Zalo", config_key="zaloCredentials"),
+    "voice": ChannelSpec(
+        ".voice_channel",
+        "VoiceCallChannel",
+        "Voice/Twilio",
+        config_key="voiceCredentials",
+    ),
+    "sms": ChannelSpec(".sms", "SMSChannel", "SMS/Twilio", config_key="smsCredentials"),
+    "github": ChannelSpec(
+        ".github",
+        "GitHubChannel",
+        "GitHub",
+        config_key="githubCredentials",
+    ),
 }
 
 _custom_specs: dict[str, ChannelSpec] = {}
 _custom_lock = threading.Lock()
 
 _cache: dict[str, type[BaseChannel]] = {}
+_import_failures: dict[str, str] = {}
 _cache_lock = threading.Lock()
 
 
@@ -199,6 +322,7 @@ def register_custom_channel(name: str, spec: ChannelSpec) -> None:
 
     with _cache_lock:
         _cache.pop(name, None)
+        _import_failures.pop(name, None)
 
     CHANNEL_META[name] = spec
     logger.info("Custom channel registered: %s (%s)", name, spec.display_name)
@@ -224,6 +348,7 @@ def get_channel_class(name: str) -> type[BaseChannel]:
 
     with _cache_lock:
         _cache[name] = cls
+        _import_failures.pop(name, None)
     return cls
 
 
@@ -232,6 +357,8 @@ def get_channel_class_safe(name: str) -> type[BaseChannel] | None:
     try:
         return get_channel_class(name)
     except (KeyError, ImportError, AttributeError) as exc:
+        with _cache_lock:
+            _import_failures[name] = str(exc)
         logger.debug("Channel '%s' unavailable: %s", name, exc)
         return None
 
@@ -266,9 +393,10 @@ def registered_names() -> frozenset[str]:
 
 
 def clear_cache() -> None:
-    """Reset the import cache. Primarily for tests."""
+    """Reset the import cache and failure memory. Primarily for tests."""
     with _cache_lock:
         _cache.clear()
+        _import_failures.clear()
 
 
 def clear_custom_channels() -> None:
@@ -282,5 +410,6 @@ def clear_custom_channels() -> None:
     with _cache_lock:
         for name in names:
             _cache.pop(name, None)
+            _import_failures.pop(name, None)
     CHANNEL_META.clear()
     CHANNEL_META.update(_BUILTIN_SPECS)

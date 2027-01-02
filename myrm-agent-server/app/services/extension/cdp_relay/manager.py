@@ -21,7 +21,6 @@ import time
 from .bridge import ExtensionCdpRelayBridge
 from .extension_link import SendToExtension
 from .protocol import RelayTabInfo
-from .server import LoopbackCdpRelayServer
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +31,8 @@ class CdpRelayManager:
     """Owns relay bridge + loopback server; wired to ExtensionBridgeService WS."""
 
     def __init__(self) -> None:
+        from .server import LoopbackCdpRelayServer
+
         self._bridge = ExtensionCdpRelayBridge()
         self._server = LoopbackCdpRelayServer(self._bridge)
         self._http_endpoint: str | None = None

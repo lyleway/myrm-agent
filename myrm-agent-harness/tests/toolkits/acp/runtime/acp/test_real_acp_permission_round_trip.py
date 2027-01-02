@@ -98,6 +98,16 @@ _TOOLS: dict[str, _Tools] = {
         old_arg="oldString",
         new_arg="newString",
     ),
+    # Pi takes one replacement as flat arguments as well as in its ``edits`` list, which the flat form is converted to.
+    "pi": _Tools(
+        write="write",
+        read="read",
+        run="bash",
+        edit="edit",
+        file_arg="path",
+        old_arg="oldText",
+        new_arg="newText",
+    ),
 }
 # Only two cases do not depend on being asked; they run every scripted agent in the mode its contract can hold it to.
 # The rest need an agent the contract shows asking, which is what ``asking_agents`` picks: none is left out by name.

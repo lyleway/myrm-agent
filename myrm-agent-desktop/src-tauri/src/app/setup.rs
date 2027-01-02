@@ -113,6 +113,11 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     app.manage(PythonBackend::new());
     app.manage(StaticFrontend::new());
 
+    let remote_deferred = runtime::is_remote_follow_deferred(app.handle());
+    // Identity discovery performs a bounded loopback probe and must never block the Tauri setup thread;
+    // the backend task resolves this shared state and the static server reads the verified port dynamically.
+    app.manage(runtime::LocalServiceState::pending());
+
     // 工位防窥帷幕 watcher：锁屏触发自动拉起帷幕（独立于后端生命周期的隐私层）。
     commands::privacy_curtain_watcher::spawn_privacy_curtain_watcher(app.handle().clone());
 
@@ -130,7 +135,6 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
 
     let backend_config = BackendConfig::from_system_config(&system_config);
 
-    let remote_deferred = runtime::is_remote_follow_deferred(app.handle());
     if remote_deferred {
         println!("🌐 Remote follow active, deferring local Python backend autostart");
     }
@@ -155,7 +159,54 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     tauri::async_runtime::spawn(async move {
         if runtime::is_remote_follow_deferred(&backend_app) {
             println!("🌐 Remote follow active, local backend stays deferred");
+            backend_app
+                .state::<runtime::LocalServiceState>()
+                .resolve(runtime::local_service::LocalServiceProbe::None);
             return;
+        }
+        let data_dir =
+            crate::utils::data_dir::effective_dir(backend_system_config.custom_data_dir.as_deref());
+        let probe = match tauri::async_runtime::spawn_blocking(move || {
+            runtime::local_service::discover_local_service(&data_dir)
+        })
+        .await
+        {
+            Ok(probe) => probe,
+            Err(error) => runtime::local_service::LocalServiceProbe::UnverifiedConflict(format!(
+                "local service probe failed: {error}"
+            )),
+        };
+        backend_app
+            .state::<runtime::LocalServiceState>()
+            .resolve(probe.clone());
+        match probe {
+            runtime::local_service::LocalServiceProbe::Verified(service) => {
+                println!(
+                    "🌐 Using verified managed local service at http://{}:{} (pid {}); not spawning a desktop sidecar",
+                    service.host, service.port, service.pid
+                );
+                backend_start_state.store(1, std::sync::atomic::Ordering::SeqCst);
+                return;
+            }
+            runtime::local_service::LocalServiceProbe::UnverifiedConflict(reason) => {
+                backend_start_state.store(2, std::sync::atomic::Ordering::SeqCst);
+                let error = managed_service_conflict_message(&reason);
+                eprintln!("❌ {error}");
+                tray::update_native_tray_status(
+                    &backend_app,
+                    "error",
+                    "MyrmAgent - Local service identity could not be verified",
+                );
+                let _ = backend_app.emit("backend-start-failed", error.clone());
+                if let Some(window) = backend_app.get_webview_window("main") {
+                    if let Ok(mut url) = "tauri://localhost".parse::<tauri::Url>() {
+                        url.query_pairs_mut().append_pair("startup_error", &error);
+                        let _ = window.navigate(url);
+                    }
+                }
+                return;
+            }
+            runtime::local_service::LocalServiceProbe::None => {}
         }
         let backend_state = backend_app.state::<PythonBackend>();
         let backend_port = BackendConfig::from_system_config(&backend_system_config).port;
@@ -205,6 +256,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 // A fast failure (foreign process owns the port) must keep the shell's error modal; a normal
                 // cold start is still "starting" after 2s and navigates without waiting for the backend.
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                let service_probe_deadline = deadline + std::time::Duration::from_secs(2);
                 loop {
                     match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst)
                     {
@@ -213,7 +265,17 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                             return;
                         }
                         1 => break,
-                        _ if std::time::Instant::now() >= deadline => break,
+                        _ if std::time::Instant::now() >= deadline => {
+                            let service_resolved = app_handle
+                                .try_state::<runtime::LocalServiceState>()
+                                .is_none_or(|state| state.is_resolved());
+                            if service_resolved
+                                || std::time::Instant::now() >= service_probe_deadline
+                            {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        }
                         _ => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
                     }
                 }
@@ -249,6 +311,12 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     runtime::handle_startup_args(app.handle());
 
     Ok(())
+}
+
+fn managed_service_conflict_message(reason: &str) -> String {
+    format!(
+        "A local Myrm service identity exists but could not be verified: {reason}. Refusing to start a desktop backend to avoid a data directory conflict. Recover with: myrm service status, myrm service restart, or myrm service uninstall."
+    )
 }
 
 /// 把 SIGTERM / SIGINT 接入统一停机流程（仅 Unix；Windows 关闭走窗口/托盘事件）。
@@ -377,5 +445,17 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn managed_service_conflict_message_names_recovery_commands() {
+        let message = super::managed_service_conflict_message("identity mismatch");
+        assert!(message.contains("identity mismatch"));
+        assert!(message.contains("myrm service status"));
+        assert!(message.contains("myrm service restart"));
+        assert!(message.contains("myrm service uninstall"));
     }
 }

@@ -10,6 +10,7 @@
 
 import argparse
 import os
+import socket
 
 from app.core.infra.frontend_port import find_available_port
 from app.startup.config_check import run_config_check
@@ -32,6 +33,25 @@ _default_host = os.getenv("HOST", "127.0.0.1")
 def _should_use_granian() -> bool:
     """是否使用 granian 多进程模式。默认 uvicorn 单进程。"""
     return os.getenv("SERVER_MODE", "").lower() == "granian"
+
+
+def _fail_startup(message: str, *, permanent: bool) -> None:
+    print(f"❌ {message}", flush=True)
+    if permanent:
+        from app.services.system_service.exit_codes import permanent_exit_code
+
+        raise SystemExit(permanent_exit_code())
+    raise SystemExit(1)
+
+
+def _port_bindable(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+        except OSError:
+            return False
+    return True
 
 
 if __name__ == "__main__":
@@ -85,31 +105,83 @@ if __name__ == "__main__":
         action="store_true",
         help="禁用自动恢复（健康检查失败时不尝试修复）",
     )
+    parser.add_argument(
+        "--service",
+        action="store_true",
+        help="以受管无头用户服务运行（固定回环端口、不输出临时凭据、不自动切换端口）",
+    )
     args = parser.parse_args()
+
+    service_mode = args.service or os.getenv("MYRM_SERVICE_MODE") == "1"
+    if args.service:
+        os.environ["MYRM_SERVICE_MODE"] = "1"
 
     # 处理 WebUI 模式参数
     if args.webui:
-        preferred_port = args.port if args.port is not None else 25808
-        if args.remote:
+        if service_mode:
+            if args.port is not None:
+                preferred_port = args.port
+            else:
+                raw_service_port = os.getenv("MYRM_SERVICE_PORT", "").strip()
+                try:
+                    preferred_port = int(raw_service_port) if raw_service_port else 25808
+                except ValueError:
+                    _fail_startup(f"Invalid MYRM_SERVICE_PORT: {raw_service_port!r}", permanent=True)
+        else:
+            preferred_port = args.port if args.port is not None else 25808
+        if service_mode:
+            if args.remote:
+                _fail_startup(
+                    "Managed service keeps loopback-only access; remote binding requires explicit auth and transport validation",
+                    permanent=True,
+                )
+            if args.skip_port_check:
+                _fail_startup("Managed service does not allow --skip-port-check", permanent=True)
+            if args.host is not None and args.host not in {"127.0.0.1", "localhost"}:
+                _fail_startup("Managed service must bind 127.0.0.1", permanent=True)
+            host = "127.0.0.1"
+        elif args.remote:
             host = "0.0.0.0"
         else:
             host = args.host or "127.0.0.1"
         os.environ.setdefault("DEPLOY_MODE", "local")
         os.environ["WEBUI_MODE"] = "true"
-        os.environ["WEBUI_REMOTE_MODE"] = "true" if args.remote else "false"
+        os.environ["WEBUI_REMOTE_MODE"] = "true" if args.remote and not service_mode else "false"
     else:
+        if service_mode:
+            _fail_startup("Managed service requires --webui", permanent=True)
         preferred_port = args.port if args.port is not None else _default_port
         host = args.host if args.host is not None else _default_host
         os.environ.setdefault("DEPLOY_MODE", "local")
 
+    service_exit_code = 1
+    if service_mode:
+        from app.server.spa_static import resolve_frontend_dist_dir
+        from app.services.system_service.exit_codes import permanent_exit_code
+
+        service_exit_code = permanent_exit_code()
+        if resolve_frontend_dist_dir() is None:
+            _fail_startup(
+                "Frontend build not found; run bun run build in myrm-agent-frontend before installing the service",
+                permanent=True,
+            )
+
     # 获取 OS 级文件锁，避免多开冲突
     if not args.skip_port_check:
-        acquire_server_lock(preferred_port)
+        acquire_server_lock(preferred_port, failure_exit_code=service_exit_code)
     # 端口锁不覆盖数据目录：不同端口仍会争用 data.db/qdrant，必须再加一道闸。
-    acquire_data_dir_lock()
+    acquire_data_dir_lock(failure_exit_code=service_exit_code)
 
-    # 自动探测可用端口（避免端口冲突）
-    if not args.skip_port_check:
+    if service_mode:
+        # 固定端口：绝不自动漂移，端口被占或无法绑定都按永久配置错误退出，避免服务管理器反复重试。
+        port = preferred_port
+        if not _port_bindable(host, port):
+            _fail_startup(
+                f"Managed service port {host}:{port} is already in use; free it or reinstall with a different --port and data directory",
+                permanent=True,
+            )
+    elif not args.skip_port_check:
+        # 自动探测可用端口（避免端口冲突）
         port = find_available_port(preferred_port, host)
         if port != preferred_port:
             print(f"\n⚠️  端口 {preferred_port} 已被占用，已自动切换到 {port}")
@@ -136,6 +208,8 @@ if __name__ == "__main__":
         print(f"💡 Backend :{port} — UI: myrm start  or  bun run dev → http://localhost:3000")
 
     if _should_use_granian():
+        if service_mode:
+            _fail_startup("Managed service supports the single-process uvicorn runner only", permanent=True)
         start_with_granian(
             host=host,
             port=port,
@@ -154,4 +228,5 @@ if __name__ == "__main__":
             no_qrcode=args.no_qrcode,
             skip_health_check=args.skip_health_check,
             no_auto_recovery=args.no_auto_recovery,
+            service_mode=service_mode,
         )

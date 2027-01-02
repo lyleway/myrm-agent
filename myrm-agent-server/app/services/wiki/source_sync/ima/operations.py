@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from langchain_core.language_models import BaseChatModel
-
+from app.core.llm_types import BaseChatModel
 from app.database.connection import get_session
 from app.services.wiki.agent_scope import normalize_agent_scope
 from app.services.wiki.vault import get_wiki_archiver

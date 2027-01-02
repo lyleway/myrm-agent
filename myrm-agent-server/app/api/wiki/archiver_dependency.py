@@ -18,11 +18,11 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, Query
-from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.toolkits.memory import MemoryManager
 
 from app.api.dependencies import get_optional_llm_for_user
 from app.api.memory.utils import get_optional_memory_manager
+from app.core.llm_types import BaseChatModel
 from app.services.wiki import MemoryToWikiArchiver
 
 

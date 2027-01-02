@@ -11,7 +11,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
 - toolkits.acp.runtime.acp.ask_mode::expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
-- toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
+- toolkits.acp.runtime.acp.callback::AcpCallbackHandler, StartupPrelude, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.failures::classify_failure (POS: ACP failure classification of AcpRuntime: a refused login and an agent that stopped while working)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
@@ -79,7 +79,7 @@ from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import expected_ask_mode, hold_to_ask_mode
-from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
+from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, StartupPrelude, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.failures import classify_failure
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt, settle_prompt
@@ -148,7 +148,15 @@ class AcpRuntime(BaseRuntime):
         self._ctx_manager: AbstractAsyncContextManager[tuple[ClientSideConnection, Process]] | None = None
         self._handler: AcpCallbackHandler | None = None
         self._agent = AgentCapabilities()
-        self._sessions = AgentSessions(runtime_name, self._workspace, session_store)
+        # The home the agent really runs in is the one its launch environment names, so the account is read from it.
+        driver = command_driver(config.command)
+        self._sessions = AgentSessions(
+            runtime_name,
+            self._workspace,
+            session_store,
+            account=None if driver is None else str(driver.resolve_home(build_safe_env(config))),
+            bridge_state=driver is not None and driver.bridge_state,
+        )
         self._stop = StopSignal()
 
     @property
@@ -211,7 +219,8 @@ class AcpRuntime(BaseRuntime):
         except asyncio.CancelledError:
             await asyncio.shield(self._stop_agent(with_tools=True))
             raise
-        handler.begin_turn(permissions, session_id, read_only_names(mcp_servers), opened.roots)
+        startup = StartupPrelude(opened.agent_session_id, opened.startup_info) if opened.startup_info else None
+        handler.begin_turn(permissions, session_id, read_only_names(mcp_servers), opened.roots, startup)
         if opened.notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
         if opened.mcp_left_out:

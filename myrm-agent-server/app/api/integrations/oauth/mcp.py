@@ -33,7 +33,6 @@ import time
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
-from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 from myrm_agent_harness.toolkits.mcp.oauth import (
     MCPOAuthConfig,
     MCPOAuthToken,
@@ -65,6 +64,8 @@ def _refresh_connection_pool_auth(server_name: str) -> None:
     account) counts only once the session reconnects. The token is already stored, which is what the
     reconnect reads; a failure here must not fail the authorization the user just completed.
     """
+    from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
+
     pool = MCPConnectionManager.peek_instance()
     if pool is None:
         return
@@ -264,6 +265,8 @@ async def get_mcp_oauth_status() -> JSONResponse:
     pool saw it refuse the credentials it was given (an HTTP 401), including a server that has no token
     left at all.
     """
+    from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
+
     statuses = await get_mcp_oauth_token_store().get_all_statuses()
     pool = MCPConnectionManager.peek_instance()
     if pool is not None:

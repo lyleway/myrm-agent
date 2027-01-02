@@ -49,6 +49,8 @@ class TestASandbox:
             ("kimi-code", "kimi"),
             ("/usr/local/bin/opencode", "opencode"),
             ("OPENCODE", "opencode"),
+            ("pi", "pi"),
+            ("/usr/local/bin/pi-acp", "pi"),
         ],
     )
     def test_blocks_the_agent_a_command_names(self, monkeypatch: pytest.MonkeyPatch, command: str, backend: str) -> None:
@@ -73,11 +75,12 @@ class TestASandbox:
         assert blocked_backend("codex") == "codex"
         assert blocked_backend("kimi") == "kimi"
         assert blocked_backend("opencode") == "opencode"
+        assert blocked_backend("pi") == "pi"
 
 
 class TestADeploymentOnTheUsersOwnMachine:
     @pytest.mark.parametrize("mode", ["local", "tauri"])
-    @pytest.mark.parametrize("command", ["claude", "codex", "/usr/local/bin/claude", "kimi", "opencode", "gemini", "qwen"])
+    @pytest.mark.parametrize("command", ["claude", "codex", "/usr/local/bin/claude", "kimi", "opencode", "pi", "gemini", "qwen"])
     def test_blocks_nothing(self, monkeypatch: pytest.MonkeyPatch, mode: str, command: str) -> None:
         _use_deploy_mode(monkeypatch, mode)
 

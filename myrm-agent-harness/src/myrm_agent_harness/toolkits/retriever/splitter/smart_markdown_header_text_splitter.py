@@ -16,12 +16,16 @@ minimum chunk-token threshold, producing chunks with header/section metadata.
 
 """
 
+from __future__ import annotations
+
 import logging
 import re
-
-from langchain_core.documents import Document
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.utils.text_utils import get_token_count
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +73,8 @@ class SmartMarkdownHeaderTextSplitter:
         Returns:
             Document list with Header arrays and Section paths in metadata
         """
+        from langchain_core.documents import Document
+
         # Step 1: Extract all heading positions and content
         headers = self._extract_headers(text)
 

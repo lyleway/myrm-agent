@@ -21,35 +21,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 
+from app.channels.providers.registry import channel_config_keys
+
 logger = logging.getLogger(__name__)
 
-
 CREDENTIAL_KEY_TO_CHANNEL: dict[str, str] = {
-    "telegramCredentials": "telegram",
-    "feishuCredentials": "feishu",
-    "dingtalkCredentials": "dingtalk",
-    "slackCredentials": "slack",
-    "qqCredentials": "qq",
-    "discordCredentials": "discord",
-    "wecomCredentials": "wecom",
-    "wecomAibotCredentials": "wecom_aibot",
-    "teamsCredentials": "teams",
-    "matrixCredentials": "matrix",
-    "googlechatCredentials": "googlechat",
-    "voiceCredentials": "voice",
-    "signalCredentials": "signal",
-    "lineCredentials": "line",
-    "imessageCredentials": "imessage",
-    "ircCredentials": "irc",
-    "zaloCredentials": "zalo",
-    "emailCredentials": "email",
-    "mattermostCredentials": "mattermost",
-    "wechatCredentials": "wechat",
-    "wechatOfficialCredentials": "wechat_official",
-    "whatsappCredentials": "whatsapp",
-    "smsCredentials": "sms",
-    "githubCredentials": "github",
-    "onebotCredentials": "onebot",
+    config_key: channel_name for channel_name, config_key in channel_config_keys().items()
 }
 
 

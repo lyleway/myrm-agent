@@ -10,11 +10,6 @@ import mimetypes
 
 from fastapi import APIRouter, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.utils.media.image_compressor import (
-    SEND_COMPRESS_MAX_DIMENSION,
-    SEND_COMPRESS_QUALITY,
-    image_compressor,
-)
 from pydantic import BaseModel, Field
 from pydantic.alias_generators import to_camel
 
@@ -94,6 +89,12 @@ def _build_file_content_url(request: Request, file_id: str) -> str:
 
 async def _compress_image(content: bytes, filename: str) -> bytes:
     """Compress image, returning original content on failure or for animated GIFs."""
+    from myrm_agent_harness.utils.media.image_compressor import (
+        SEND_COMPRESS_MAX_DIMENSION,
+        SEND_COMPRESS_QUALITY,
+        image_compressor,
+    )
+
     try:
         # Responsive compression: downsample oversized images to max 2048px to save LLM
         # tokens and prevent payload explosion. Animated GIFs and small images pass

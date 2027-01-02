@@ -23,8 +23,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
-from mcp.server.mcpserver.exceptions import ToolError
-
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -57,5 +55,7 @@ def readable_only(tools: list[Tool]) -> list[Tool]:
 def require_readable(name: str) -> None:
     """Refuse a call to ``name`` when the current request is read-only and ``name`` is not a reading tool."""
     if _read_only_request.get() and name not in READ_ONLY_TOOLS:
+        from mcp.server.mcpserver.exceptions import ToolError
+
         msg = f"This connection only reads memory: the tool {name!r} is not available to it"
         raise ToolError(msg)

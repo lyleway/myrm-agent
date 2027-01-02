@@ -27,16 +27,16 @@ from myrm_agent_harness.agent.middlewares.approval.helpers import (
     ThresholdBreach,
     reset_denial_counter,
 )
-from myrm_agent_harness.core.security.tool_registry import (
-    register_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
 from myrm_agent_harness.agent.security.types import (
     PermissionAction,
     PermissionRule,
     ReviewDecision,
     ReviewResult,
     SecurityConfig,
+)
+from myrm_agent_harness.core.security.tool_registry import (
+    register_third_party_visible_tools,
+    reset_third_party_visible_registry,
 )
 
 

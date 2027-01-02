@@ -1,8 +1,8 @@
 name: Harness CLI floors
 
-# Codex, Gemini, Kimi Code and OpenCode at the oldest version the runtime accepts, read from the code that refuses older
-# ones, so what is tested and what is accepted cannot drift apart. harness-cli-contract.yml calls this workflow, so it runs
-# on the same triggers and gates the same release.
+# Codex, Gemini, Kimi Code, OpenCode and Pi's adapter at the oldest version the runtime accepts, read from the code that
+# refuses older ones, so what is tested and what is accepted cannot drift apart. harness-cli-contract.yml calls this
+# workflow, so it runs on the same triggers and gates the same release.
 
 on:
   workflow_call:
@@ -255,3 +255,56 @@ jobs:
           tests/toolkits/acp/runtime/acp/test_real_acp_history.py
           tests/toolkits/acp/runtime/acp/test_real_acp_images.py
           tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py
+
+  pi-floor:
+    name: Pi's adapter at the oldest version the runtime accepts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: pi,pi-acp
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Read the oldest Pi adapter version the runtime accepts
+        id: floor
+        run: |
+          version=$(uv run --no-sync python -c "from myrm_agent_harness.toolkits.acp.drivers import driver_for; print('.'.join(map(str, driver_for('pi').minimum_version)))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Install that Pi adapter, and Pi beside it
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli "pi-acp@${FLOOR}" @earendil-works/pi-coding-agent
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the Pi adapter version
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          installed=$(node -p "require('./cli/node_modules/pi-acp/package.json').version")
+          echo "### Pi adapter under test: pi-acp ${installed} (the oldest the runtime accepts: ${FLOOR})" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$installed" = "$FLOOR" ] || { echo "::error::Installed '${installed}', expected ${FLOOR}"; exit 1; }
+
+      - name: Run the Pi contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q --tb=short
+          tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_pi_modes.py

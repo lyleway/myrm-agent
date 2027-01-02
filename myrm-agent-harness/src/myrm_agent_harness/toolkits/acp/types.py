@@ -188,7 +188,8 @@ class RuntimeConfig:
 
 @dataclass(frozen=True, slots=True)
 class CliSessionRecord:
-    """An agent-native session id (a CLI's, an ACP agent's, a Codex thread's) bound to the directory that created it.
+    """An agent-native session id (a CLI's, an ACP agent's, a Codex thread's) bound to the directory that created it,
+    and to the account home it was created under when that is recorded.
 
     Claude Code files a conversation under its project directory, and before v2.1.223 ``--resume <id>`` finds
     it only from that directory. A turn resumes a record only when it starts in the directory that created
@@ -197,6 +198,9 @@ class CliSessionRecord:
 
     cli_session_id: str
     cwd: str
+    # The account home the agent ran as when it created the session. None when no account is recorded (a CLI's own
+    # record, or one an import wrote): then the record names no account, and no account can be checked against it.
+    account: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

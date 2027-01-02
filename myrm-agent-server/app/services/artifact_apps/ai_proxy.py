@@ -25,9 +25,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+
 from myrm_agent_harness.api.config import ModelPricing, ResolvedModelMetadata
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.token_economics.budget_guard import BudgetStatus
@@ -122,6 +124,8 @@ async def run_ai(db: AsyncSession, artifact_id: str, request: AiRequest, llm: Ch
     charge_id = await ai_usage.reserve(db, artifact_id, reserved, APP_DAILY_BUDGET_USD)
     if charge_id is None:
         raise AiRejected("budget_exceeded", "This app has used its budget for today")
+
+    from langchain_core.messages import HumanMessage, SystemMessage
 
     messages: list[BaseMessage] = [HumanMessage(request.prompt)]
     if request.system:

@@ -1,0 +1,9 @@
+build/
+MyrmMobileKit/.build/
+MyrmMobileKit/.swiftpm/
+MyrmMobileKit/Package.resolved
+MyrmMobileKit/Sources/MyrmMobileKit/Generated/*.swift
+MyrmMobileKit/Sources/myrm_mobile_coreFFI/*.h
+MyrmMobile.xcodeproj/
+DerivedData/
+*.xcuserstate

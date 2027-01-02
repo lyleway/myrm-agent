@@ -121,6 +121,11 @@ async def _trigger_wechat_instance_login(channel_name: str) -> dict[str, str]:
     from app.core.channel_bridge import channel_gateway
 
     channel = channel_gateway.bus.get_channel(channel_name)
+    if not channel and channel_name == "wechat":
+        from app.services.channels.sdk_registration import hot_register_channel
+
+        await hot_register_channel(channel_name)
+        channel = channel_gateway.bus.get_channel(channel_name)
     if not channel:
         raise HTTPException(status_code=404, detail=f"Channel '{channel_name}' not found")
 

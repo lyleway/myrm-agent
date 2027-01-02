@@ -196,6 +196,7 @@ describe('kanban text entry when the server holds the text', () => {
       const hook = drawer();
       act(() => {
         hook.result.current.setCommentText('write the docs');
+        hook.result.current.setCriteriaText('new acceptance criterion');
         hook.result.current.setResultText('parsed 3 files');
         hook.result.current.setRejectReason('add source citations');
         hook.result.current.setReclaimReason('stuck on the login page');

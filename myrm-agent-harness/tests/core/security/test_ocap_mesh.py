@@ -387,7 +387,7 @@ def test_guard_egress_and_mcp_enforcement() -> None:
     assert check_capability_access(CapabilityAction.EGRESS, "api.openai.com", handle=root, registry=registry) is True
     assert check_capability_access(CapabilityAction.EGRESS, "evil.attacker.com", handle=root, registry=registry) is False
     enforce_capability_access(CapabilityAction.EGRESS, "api.openai.com", handle=root, registry=registry)
-    with pytest.raises(CapabilityDeniedError, match="Egress domain 'evil.attacker.com' is not in capability whitelist"):
+    with pytest.raises(CapabilityDeniedError, match=r"Egress domain 'evil\.attacker\.com' is not in capability whitelist"):
         enforce_capability_access(CapabilityAction.EGRESS, "evil.attacker.com", handle=root, registry=registry)
 
     # 2. MCP verification

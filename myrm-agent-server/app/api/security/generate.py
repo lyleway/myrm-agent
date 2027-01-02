@@ -19,6 +19,7 @@ Business-layer bridge between frontend NL input and harness-level policy generat
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
@@ -29,10 +30,33 @@ from myrm_agent_harness.agent.security.policy_generator import (
     parse_policy_response,
     validate_generated_policy,
 )
-from myrm_agent_harness.toolkits.llms.text_completion import acomplete_text
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+
+async def acomplete_text(
+    model: str,
+    messages: Sequence[Mapping[str, object]],
+    *,
+    api_key: str | None = None,
+    api_base: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    timeout: float | None = None,
+) -> str:
+    """Lazy text-completion seam: importing the LLM transport stays off the HTTP import path."""
+    from myrm_agent_harness.toolkits.llms.text_completion import acomplete_text as _complete
+
+    return await _complete(
+        model,
+        messages,
+        api_key=api_key,
+        api_base=api_base,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=timeout,
+    )
 
 router = APIRouter(prefix="/security", tags=["security-policy-generator"])
 

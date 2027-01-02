@@ -13,21 +13,53 @@ GET list / POST cancel-all / POST steer / POST cancel for /chats/{chat_id}/subag
 Server HTTP facade for Task Tray observability and subagent control; delegates registry merge/cancel to harness session_tree.
 """
 
+from __future__ import annotations
+
 import logging
-from typing import Annotated
+from collections.abc import Mapping
+from importlib import import_module
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Body, Path
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.agent.sub_agents.checkpoint.saver import SubagentCheckpointStorage
-from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS
 
 from app.core.utils.response_utils import error_response, success_response
 from app.services.agent.gateway import get_agent_gateway
 from app.services.risk.refusal import reject_if_risky
 
+if TYPE_CHECKING:
+    from myrm_agent_harness.agent.sub_agents.manager import SubagentManager
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+ACTIVE_SUBAGENTS: Mapping[str, SubagentManager] | None = None
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "SubagentCheckpointStorage": (
+        "myrm_agent_harness.agent.sub_agents.checkpoint.saver",
+        "SubagentCheckpointStorage",
+    ),
+}
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _LAZY_EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def _active_subagents() -> Mapping[str, SubagentManager]:
+    registry = ACTIVE_SUBAGENTS
+    if registry is None:
+        from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS as live
+
+        registry = live
+    return registry
 
 
 @router.get("/{chat_id}/subagents")
@@ -35,6 +67,8 @@ async def list_subagents(
     chat_id: Annotated[str, Path(..., description="The chat session ID")],
 ) -> JSONResponse:
     """Get all active and checkpointed subagents for a given chat session."""
+    from myrm_agent_harness.agent.sub_agents.checkpoint.saver import SubagentCheckpointStorage
+
     gateway = get_agent_gateway()
     info = gateway._session_info.get(chat_id)
 
@@ -150,7 +184,7 @@ async def steer_subagent(
 ) -> JSONResponse:
     """Inject a steering message into a running subagent; a message a risk rule holds is refused first."""
     await reject_if_risky(message, session_id=chat_id)
-    manager = ACTIVE_SUBAGENTS.get(task_id)
+    manager = _active_subagents().get(task_id)
     if not manager:
         return error_response(
             message=f"Subagent {task_id} is not running or not found in memory.",
@@ -170,7 +204,7 @@ async def cancel_subagent(
     task_id: Annotated[str, Path(..., description="The subagent task ID")],
 ) -> JSONResponse:
     """Cancel a running subagent."""
-    manager = ACTIVE_SUBAGENTS.get(task_id)
+    manager = _active_subagents().get(task_id)
     if not manager:
         return error_response(
             message=f"Subagent {task_id} is not running or not found in memory.",

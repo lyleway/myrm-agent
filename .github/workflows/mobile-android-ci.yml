@@ -1,0 +1,195 @@
+name: Mobile Android CI
+
+on:
+  pull_request:
+    paths:
+      - 'myrm-mobile-android/**'
+      - 'myrm-mobile-core/**'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
+      - '.github/workflows/mobile-android-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-mobile-android/**'
+      - 'myrm-mobile-core/**'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
+      - '.github/workflows/mobile-android-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+defaults:
+  run:
+    working-directory: myrm-mobile-android
+
+jobs:
+  android:
+    name: Mobile Android (Rust/JNI, unit tests, APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust stable with Android target
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - name: Cache Rust cargo home and targets
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: myrm-mobile-core
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Gradle wrapper and dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('myrm-mobile-android/gradle/wrapper/gradle-wrapper.properties', 'myrm-mobile-android/**/*.gradle.kts', 'myrm-mobile-android/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Prepare minimal Python interop environment
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/android-core-venv"
+          uv pip install --python "$RUNNER_TEMP/android-core-venv/bin/python" \
+            'fastapi>=0.162.5' 'uvicorn>=0.54.0' 'pydantic-settings>=2.16.2' \
+            'cryptography>=50.0.2' 'PyNaCl>=1.6.2'
+
+      - name: Install cargo-ndk
+        run: |
+          cargo install cargo-ndk --locked --version 4.1.2
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Structure gate (fractal docs, 400-line ceiling, no artifacts)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+
+          root = pathlib.Path(".")
+          package_roots = [
+              root / "app/src/main/kotlin/com/myrmagent/mobile",
+              root / "app/src/test/kotlin/com/myrmagent/mobile",
+          ]
+          required = [
+              root,
+              root / "scripts",
+              root / "app",
+              root / "app/src/main",
+              root / "app/src/test",
+              *package_roots,
+          ]
+          for base in package_roots:
+              for directory in base.rglob("*"):
+                  if directory.is_dir() and any(p.suffix == ".kt" for p in directory.iterdir() if p.is_file()):
+                      required.append(directory)
+          missing = [str(directory) for directory in required if not (directory / "_ARCH.md").is_file()]
+          if missing:
+              raise SystemExit(f"missing _ARCH.md: {missing}")
+          checked_suffixes = {".kt", ".kts", ".sh", ".xml", ".md", ".gradle"}
+          oversized = []
+          for path in root.rglob("*"):
+              if not path.is_file():
+                  continue
+              if path.name not in {"gradlew", "gradlew.bat"} and path.suffix not in checked_suffixes:
+                  continue
+              if "build" in path.parts or ".gradle" in path.parts:
+                  continue
+              lines = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+              if lines > 400:
+                  oversized.append(f"{path}: {lines}")
+          if oversized:
+              raise SystemExit(f"files over 400 lines: {oversized}")
+          tracked = subprocess.check_output(["git", "ls-files", "--full-name"], text=True).splitlines()
+          forbidden = [
+              path for path in tracked
+              if path.startswith("myrm-mobile-android/")
+              and (
+                  path.endswith((".apk", ".so", ".a", ".dylib", "myrm_mobile_core.kt"))
+                  or "/build/" in path
+                  or path.startswith("myrm-mobile-android/app/src/main/jniLibs/")
+              )
+          ]
+          if forbidden:
+              raise SystemExit(f"generated artifacts must not be tracked: {forbidden}")
+          gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+          if 'applicationId = "com.myrmagent.mobile"' not in gradle:
+              raise SystemExit("applicationId must be com.myrmagent.mobile")
+          print(f"OK: {len(required)} fractal docs, no file over 400 lines, no tracked artifacts")
+          PY
+
+      - name: Build host core and generate UniFFI Kotlin bindings
+        run: bash scripts/build-mobile-core.sh host
+
+      - name: Run JVM unit tests with real JNA/UniFFI and Python E2EE interop
+        env:
+          MYRM_MOBILE_PYTHON: ${{ runner.temp }}/android-core-venv/bin/python
+        run: timeout --kill-after=30s 12m ./gradlew --no-daemon --console=plain testDebugUnitTest
+
+      - name: Build Android arm64-v8a libmyrm_mobile_core.so
+        run: bash scripts/build-mobile-core.sh android
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon --console=plain assembleDebug
+
+      - name: Verify APK native library and write SHA256SUMS
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import zipfile
+
+          apk = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
+          native_lib = pathlib.Path("app/src/main/jniLibs/arm64-v8a/libmyrm_mobile_core.so")
+          assert apk.is_file(), f"missing APK: {apk}"
+          assert native_lib.is_file(), f"missing native library: {native_lib}"
+          with zipfile.ZipFile(apk) as archive:
+              names = archive.namelist()
+              entry = "lib/arm64-v8a/libmyrm_mobile_core.so"
+              assert entry in names, f"APK missing {entry}; entries={names[:60]}"
+              assert archive.getinfo(entry).file_size > 0
+          lines = []
+          for path in (apk, native_lib):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              lines.append(f"{digest}  {path}")
+          pathlib.Path("SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload APK and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: myrm-mobile-android-debug
+          path: |
+            myrm-mobile-android/app/build/outputs/apk/debug/app-debug.apk
+            myrm-mobile-android/SHA256SUMS
+          retention-days: 7

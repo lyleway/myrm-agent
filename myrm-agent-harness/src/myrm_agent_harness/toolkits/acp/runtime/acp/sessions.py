@@ -11,7 +11,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it when it has just opened it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with and whether the agent just created it
+- OpenedSession: the session a turn runs in, what the agent reports of it when it has just opened it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with, whether the agent just created it, and the startup text its adapter reported for it
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -28,12 +28,15 @@ builds a new pool); an HTTP server the agent did not advertise it takes is left 
 session. The extra folders of a session are handed over the same way (``additionalDirectories``, only to an agent
 that advertised it) but a turn that names another set reopens the session with it, since ACP has no request that
 changes the folders of a live one and a folder the host stopped naming must stop being reachable; an agent that
-cannot reopen a session starts a new one, with a notice.
+cannot reopen a session starts a new one, with a notice. A record that names another account is not given back, and
+neither is one that names none when the agent's sessions are shared by every account: the session starts new with
+``session_expired``.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -73,6 +76,8 @@ class OpenedSession:
     roots: tuple[str, ...] = ()
     # A session the agent just created: it holds no conversation yet, so it is the one to give earlier messages.
     fresh: bool = False
+    # The startup text the adapter reports for a session it created (in the response's ``_meta``); None otherwise.
+    startup_info: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,12 +127,44 @@ class _Held:
     roots: frozenset[str]
 
 
+def _canonical_account(account: str) -> str:
+    """The account home as records keep it: absolute, with its symbolic links resolved, so one home has one spelling."""
+    if not account.strip() or not os.path.isabs(account):
+        msg = f"An account home must be an absolute path, not {account!r}"
+        raise ValueError(msg)
+    return os.path.realpath(account)
+
+
+def _startup_info(created: object) -> str | None:
+    """The startup text a new session's response carries under ``_meta.piAcp`` (pi-acp's own key), or None.
+
+    Read from the response's metadata, not from the messages that follow, so the text that will be dropped is known
+    before the turn reads a single message.
+    """
+    meta = getattr(created, "field_meta", None)
+    pi_acp = meta.get("piAcp") if isinstance(meta, dict) else None
+    text = pi_acp.get("startupInfo") if isinstance(pi_acp, dict) else None
+    return text if isinstance(text, str) and text else None
+
+
 class AgentSessions:
     """The sessions of one runtime: the ones the running agent holds, and the record each conversation keeps."""
 
-    def __init__(self, owner: str, workspace: str, session_store: CliSessionStore | None) -> None:
+    def __init__(
+        self,
+        owner: str,
+        workspace: str,
+        session_store: CliSessionStore | None,
+        *,
+        account: str | None = None,
+        bridge_state: bool = False,
+    ) -> None:
         self._owner = owner
         self._workspace = workspace
+        # The account the agent runs as. None for an agent whose home is not relocated: its records name no account.
+        self._account = None if account is None else _canonical_account(account)
+        # An agent whose sessions every account shares: a record that names no account is not trusted to be this one's.
+        self._bridge_state = bridge_state
         self._records = CliSessionBook(owner, session_store)
         # Harness session id -> the session of the running agent; an agent process holds only its own.
         self._held: dict[str, _Held] = {}
@@ -152,6 +189,16 @@ class AgentSessions:
         """The runtime is closed: nothing is kept in memory (a store still holds its records)."""
         self.agent_lost()
         self._records.clear_memory()
+
+    def _continues(self, record: CliSessionRecord) -> bool:
+        """Whether the agent may give back ``record``'s conversation under this runtime's account.
+
+        A record that names its account continues only under that account. One that names none continues unless the
+        agent's sessions are shared by every account, which cannot tell whose conversation it is.
+        """
+        if record.account is not None:
+            return record.account == self._account
+        return not self._bridge_state
 
     async def open(
         self,
@@ -182,7 +229,16 @@ class AgentSessions:
         servers = mcp.servers
         notice: ContinuityStatus | None = None
         record = await self._records.recorded(session_id)
-        if record is not None and record.cwd != self._workspace:
+        if record is not None and not self._continues(record):
+            logger.info(
+                "acp_session_account_mismatch name=%s session=%s recorded_account=%s account=%s",
+                self._owner,
+                session_id,
+                record.account,
+                self._account,
+            )
+            notice, record = ContinuityStatus.SESSION_EXPIRED, None
+        elif record is not None and record.cwd != self._workspace:
             logger.info(
                 "acp_session_cwd_changed name=%s session=%s recorded_cwd=%s cwd=%s",
                 self._owner,
@@ -205,11 +261,13 @@ class AgentSessions:
         )
         self._held[session_id] = _Held(created.session_id, mcp.left_out, frozenset(given))
         if agent.resume_session or agent.load_session:
-            self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace))
+            self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace, self._account))
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
         report = SessionReport(created.modes, created.config_options)
-        return OpenedSession(created.session_id, report, notice, mcp.left_out, given, fresh=True)
+        return OpenedSession(
+            created.session_id, report, notice, mcp.left_out, given, fresh=True, startup_info=_startup_info(created)
+        )
 
     async def _reopen(
         self,

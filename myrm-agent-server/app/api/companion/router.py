@@ -25,7 +25,6 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -114,6 +113,8 @@ async def companion_react(
     invoke_cfg = model_cfg.model_copy(
         update={"temperature": 0.9, "model_kwargs": model_kwargs},
     )
+
+    from langchain_core.messages import HumanMessage, SystemMessage
 
     try:
         llm = await load_llm_from_model_config(invoke_cfg, streaming=False)

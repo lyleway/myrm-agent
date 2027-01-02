@@ -7,13 +7,15 @@
   Sample / Budget / Finding, BUDGET, best() / evaluate() / render()
 
 [POS]
-  Pure policy (no I/O) so the limits and the judging rule are unit-testable. Calibrated on
-  2026-10-31 on a heavily loaded 12-core Mac (load 25-77), source run, isolated empty database.
+  Pure policy (no I/O) so the limits and the judging rule are unit-testable. Re-calibrated on
+  the cold-start change (paired source runs on one 12-core Mac, load ~10, isolated empty database):
+  import app.main dropped from 4.0-4.2 s CPU / 6,883 modules to 2.8-3.1 s CPU / 4,584 modules.
   Two kinds of limit, deliberately different:
     * modules is deterministic for a given lockfile. It is the sharp limit: an eager import of a
       heavy package shows up as hundreds of modules, regardless of how busy the machine is.
-    * CPU seconds are a coarse backstop with wide headroom. Contention alone moved the same
-      ``import app.main`` between 6.2 and 9.9 s CPU, so only a gross regression may trip them.
+    * CPU seconds are a coarse backstop with wide headroom. The paired baseline moved between
+      4.0 and 4.2 s CPU at load ~10 while the lazy build stayed at 2.8-3.1 s, so only a gross
+      regression may trip them.
   Raising a limit is a deliberate act: change BUDGET in the same commit that adds the cost.
 """
 
@@ -51,10 +53,10 @@ class Finding:
         return f"{self.metric}: {self.observed:g} > limit {self.limit:g}"
 
 
-# Measured: import_cpu 5.5-6.9 s (9.9 s at the worst contention seen), modules 8226 on every
-# run, gateway_cpu 0.30-0.51 s. Limits: import CPU 1.7x the slowest best sample seen, +5%
-# modules (a heavy eager import adds hundreds), gateway CPU ~3x the slowest.
-BUDGET = Budget(import_cpu_sec=12.0, modules=8650, gateway_cpu_sec=1.5)
+# Measured after the cold-start change: import_cpu 2.8-3.1 s, modules 4584 on every run,
+# gateway_cpu 0.26-0.35 s. Limits: import CPU ~1.9x the slowest sample, +5.8% modules (a heavy
+# eager import adds hundreds), gateway CPU ~3x the slowest.
+BUDGET = Budget(import_cpu_sec=6.0, modules=4850, gateway_cpu_sec=1.0)
 
 
 def best(samples: list[Sample]) -> Sample:

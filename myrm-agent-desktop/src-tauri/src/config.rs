@@ -210,8 +210,13 @@ pub struct ConfigManager {
 }
 
 impl ConfigManager {
+    #[cfg(test)]
+    pub fn for_test(config_path: PathBuf) -> Self {
+        Self { config_path }
+    }
+
     /// 创建配置管理器
-    pub fn new(app: &AppHandle) -> Result<Self, String> {
+    pub fn new<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
         let config_dir = app
             .path()
             .app_config_dir()

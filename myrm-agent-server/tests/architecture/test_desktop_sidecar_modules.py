@@ -237,6 +237,32 @@ def test_only_the_provider_that_needs_its_sdk_at_import_fails_to_load_without_th
     assert _module_level_sdk_imports("def f():\n    import mautrix\n", sdks) == set()
 
 
+def _imported_top_level_names(trees: list[Path]) -> set[str]:
+    names: set[str] = set()
+    for tree in trees:
+        for path in _python_files(tree):
+            parsed = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(parsed):
+                if isinstance(node, ast.Import):
+                    names.update(alias.name.split(".")[0] for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    names.add(node.module.split(".")[0])
+    return names
+
+
+def test_every_lazy_third_party_package_is_imported_by_first_party_code_and_not_excluded(
+    build: ModuleType, inventory: ModuleType
+) -> None:
+    imported = _imported_top_level_names([build.SERVER_ROOT / "app", build.HARNESS_SOURCE_DIR])
+    packages = tuple(inventory.LAZY_THIRD_PARTY_PACKAGES)
+    excluded = set(inventory.CHANNEL_SDKS_NOT_SHIPPED)
+
+    assert "PIL" in packages and "mcp" in packages
+    assert [package for package in packages if package not in imported] == []
+    assert set(packages) & excluded == set()
+    assert len(packages) == len(set(packages))
+
+
 def test_the_launch_smoke_creates_exactly_the_channel_types_the_registry_offers(channels: ModuleType) -> None:
     from app.channels.providers import registry
 
@@ -253,8 +279,12 @@ def test_the_launch_smoke_accepts_a_refusal_only_where_the_provider_cannot_load_
 
 
 def _complete_bundle_modules(build: ModuleType, inventory: ModuleType) -> set[str]:
-    """The modules of a complete bundle's archive: every first-party module and the Monty client's."""
-    return _all_module_names(build, inventory) | set(inventory.MONTY_REQUIRED_MODULES)
+    """The modules of a complete bundle's archive: first-party modules, lazy third-party packages and the Monty client's."""
+    return (
+        _all_module_names(build, inventory)
+        | set(inventory.LAZY_THIRD_PARTY_PACKAGES)
+        | set(inventory.MONTY_REQUIRED_MODULES)
+    )
 
 
 def _bundle_with(
@@ -401,3 +431,16 @@ def test_a_data_directory_the_harness_moved_fails_the_build_instead_of_shipping_
 
     with pytest.raises(FileNotFoundError, match="holds no data file"):
         inventory.harness_data_files(tmp_path)
+
+
+def test_the_verifier_names_the_lazy_third_party_package_the_bundle_lost(
+    build: ModuleType, inventory: ModuleType, verify: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = _bundle_with(tmp_path, build, inventory)
+    lost = "markdown_it"
+    assert lost in inventory.LAZY_THIRD_PARTY_PACKAGES
+
+    problems = _problems(verify, monkeypatch, build, executable, _complete_bundle_modules(build, inventory) - {lost})
+
+    assert len(problems) == 1
+    assert "lazy first-party imports" in problems[0] and lost in problems[0]

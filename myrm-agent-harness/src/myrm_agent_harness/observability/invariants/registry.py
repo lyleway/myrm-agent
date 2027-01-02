@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
-from enum import Enum
+from enum import StrEnum
 
 from myrm_agent_harness.observability.invariants.types import (
     InvariantCheckerProtocol,
@@ -36,7 +36,7 @@ class InvariantError(RuntimeError):
         super().__init__(f"[{violation.code}:{violation.package_name}:{violation.invariant_name}] {violation.message}")
 
 
-class InvariantMode(str, Enum):
+class InvariantMode(StrEnum):
     """Execution mode for runtime invariants."""
 
     STRICT = "STRICT"  # Raises InvariantError immediately on first ERROR violation
@@ -110,9 +110,7 @@ class RuntimeInvariantRegistry:
             return False
         if self._blocklist_re and self._blocklist_re.search(package_name):
             return False
-        if self._allowlist_re and not self._allowlist_re.search(package_name):
-            return False
-        return True
+        return self._allowlist_re is None or self._allowlist_re.search(package_name) is not None
 
     def check_package(
         self,

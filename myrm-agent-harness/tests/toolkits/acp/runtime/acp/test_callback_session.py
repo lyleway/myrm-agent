@@ -14,7 +14,7 @@ from acp.schema import (
     ToolCallStart,
 )
 
-from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler
+from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, StartupPrelude
 from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
 )
@@ -71,6 +71,41 @@ class TestAcpCallbackHandlerSessionUpdate:
 
         (result,) = _queued(handler)
         assert result.data["is_error"] is True
+
+    async def test_a_shell_call_whose_output_is_in_its_metadata_gives_that_output(self) -> None:
+        """A shell that runs in a terminal keeps its output in the metadata, and its content holds only the terminal."""
+        handler = _handler()
+        await handler.session_update("agent-session", _called("tc1"))
+        update = ToolCallProgress.model_validate(
+            {
+                "toolCallId": "tc1",
+                "status": "completed",
+                "content": [{"type": "terminal", "terminalId": "t1"}],
+                "_meta": {"terminal_output": "hello\n", "terminal_exit": {"exitCode": 0}},
+            }
+        )
+
+        await handler.session_update("agent-session", update)
+
+        _, result = _queued(handler)
+        assert result.data["output"] == "hello\n"
+
+    async def test_a_call_whose_content_is_text_gives_that_text_not_its_metadata(self) -> None:
+        handler = _handler()
+        await handler.session_update("agent-session", _called("tc1", title="read"))
+        update = ToolCallProgress.model_validate(
+            {
+                "toolCallId": "tc1",
+                "status": "completed",
+                "content": [{"type": "content", "content": {"type": "text", "text": "alpha beta\n"}}],
+                "_meta": {"terminal_output": "not this"},
+            }
+        )
+
+        await handler.session_update("agent-session", update)
+
+        _, result = _queued(handler)
+        assert result.data["output"] == "alpha beta\n"
 
     async def test_a_thought_is_reasoning(self) -> None:
         handler = _handler()
@@ -155,6 +190,62 @@ class TestMessagesAroundAToolCall:
         await handler.session_update("a", _said("fresh start"))
 
         assert _texts(handler) == ["fresh start"]
+
+
+_BANNER = "pi 1.12.0 - startup notes"
+
+
+class TestTheStartupTextOfANewSession:
+    async def test_the_startup_text_the_adapter_sent_is_not_the_turn_output(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said(_BANNER))
+        await handler.session_update("agent-session", _said("reply"))
+
+        assert _texts(handler) == ["reply"]
+
+    async def test_a_startup_text_that_came_before_the_turn_is_dropped_with_the_rest_of_the_history(self) -> None:
+        handler = _handler()
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+        await handler.session_update("agent-session", _said("reply"))
+
+        assert _texts(handler) == ["reply"]
+
+    async def test_a_reply_that_repeats_the_startup_text_later_is_kept(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said("hello"))
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == ["hello", _BANNER]
+
+    async def test_a_first_message_that_is_not_exactly_the_startup_text_is_kept(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said(_BANNER + " "))
+
+        assert _texts(handler) == [_BANNER + " "]
+
+    async def test_the_first_message_of_another_session_does_not_use_up_the_startup_text(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("other-session", _said(_BANNER))
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == [_BANNER]
+
+    async def test_a_turn_with_no_startup_text_keeps_every_message(self) -> None:
+        handler = _handler()
+
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == [_BANNER]
 
 
 class TestAcpCallbackHelpers:

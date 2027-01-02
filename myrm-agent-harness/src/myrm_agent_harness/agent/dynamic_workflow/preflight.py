@@ -27,16 +27,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.agent.dynamic_workflow.linter import (
-    WorkflowLintReport,
-    lint_workflow_script,
-)
-from myrm_agent_harness.agent.dynamic_workflow.tools import (
-    DEFAULT_MAX_CONCURRENT_SPAWNS,
-)
-
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.base_agent import BaseAgent
+    from myrm_agent_harness.agent.dynamic_workflow.linter import WorkflowLintReport
     from myrm_agent_harness.agent.sub_agents.types import SubagentCatalog
 
 logger = logging.getLogger(__name__)
@@ -73,6 +66,8 @@ WorkflowApprovalGate = Callable[[WorkflowPlanReview], Awaitable[bool]]
 
 def count_spawn_calls(script_code: str) -> int:
     """Count spawn calls via AST linter with regex fallback."""
+    from myrm_agent_harness.agent.dynamic_workflow.linter import lint_workflow_script
+
     cleaned = strip_script_markdown(script_code)
     try:
         report = lint_workflow_script(cleaned)
@@ -88,6 +83,8 @@ def count_llm_query_calls(script_code: str) -> tuple[int, int]:
 
     Returns (single_calls, batched_calls).
     """
+    from myrm_agent_harness.agent.dynamic_workflow.linter import lint_workflow_script
+
     cleaned = strip_script_markdown(script_code)
     try:
         report = lint_workflow_script(cleaned)
@@ -112,6 +109,8 @@ def strip_script_markdown(script_code: str) -> str:
 
 
 def format_plan_preview(review: WorkflowPlanReview) -> str:
+    from myrm_agent_harness.agent.dynamic_workflow.tools import DEFAULT_MAX_CONCURRENT_SPAWNS
+
     lines: list[str] = []
 
     if review.goal_brief:

@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 from unittest.mock import patch
+
 import pytest
 
 from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend

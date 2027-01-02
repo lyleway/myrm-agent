@@ -1,0 +1,127 @@
+name: Mobile core CI
+
+on:
+  pull_request:
+    paths:
+      - 'myrm-mobile-core/**'
+      - 'shared/config/e2ee_noise_vectors.json'
+      - 'shared/config/relay_wire_vectors.json'
+      - 'shared/config/approval_edit_vectors.json'
+      - 'shared/config/app_manifest_vectors.json'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
+      - '.github/workflows/mobile-core-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-mobile-core/**'
+      - 'shared/config/e2ee_noise_vectors.json'
+      - 'shared/config/relay_wire_vectors.json'
+      - 'shared/config/approval_edit_vectors.json'
+      - 'shared/config/app_manifest_vectors.json'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
+      - '.github/workflows/mobile-core-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-core-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+defaults:
+  run:
+    working-directory: myrm-mobile-core
+
+jobs:
+  mobile-core:
+    name: Mobile core (Rust, Python interop, UniFFI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: myrm-mobile-core
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Prepare minimal Python interop environment
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/mobile-core-venv"
+          uv pip install --python "$RUNNER_TEMP/mobile-core-venv/bin/python" \
+            'fastapi>=0.162.5' 'uvicorn>=0.54.0' 'pydantic-settings>=2.16.2' \
+            'cryptography>=50.0.2' 'PyNaCl>=1.6.2'
+
+      - name: Fractal docs, 400-line ceiling and Python syntax gate
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+
+          root = Path(".")
+          required = [
+              root,
+              *[path for path in (root / "src").rglob("*") if path.is_dir()],
+              root / "tests",
+              root / "tests" / "common",
+              root / "tests" / "support",
+          ]
+          missing = [str(path) for path in required if not (path / "_ARCH.md").is_file()]
+          oversized = []
+          checked = list((root / "src").rglob("*.rs")) + list((root / "tests").rglob("*.rs"))
+          checked.append(root / "tests" / "support" / "e2ee_interop_server.py")
+          for path in checked:
+              lines = len(path.read_text(encoding="utf-8").splitlines())
+              if lines > 400:
+                  oversized.append(f"{path}: {lines} lines")
+          if missing or oversized:
+              raise SystemExit(f"missing _ARCH.md: {missing}; oversized files: {oversized}")
+          ast.parse((root / "tests" / "support" / "e2ee_interop_server.py").read_text(encoding="utf-8"))
+          print(f"OK: {len(required)} fractal docs, {len(checked)} files <= 400 lines")
+          PY
+
+      - name: Rust format check
+        run: cargo fmt --check
+
+      - name: Rust clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Rust tests including real Python E2EE interop
+        env:
+          MYRM_MOBILE_PYTHON: ${{ runner.temp }}/mobile-core-venv/bin/python
+        run: cargo test --locked
+
+      - name: Generate UniFFI Swift and Kotlin bindings
+        run: |
+          cargo build --locked --features uniffi-cli
+          LIB="$(find target/debug -maxdepth 1 -name 'libmyrm_mobile_core.*' \( -name '*.so' -o -name '*.dylib' \) | head -n 1)"
+          test -n "$LIB"
+          rm -rf target/uniffi-bindings
+          cargo run --locked --features uniffi-cli --bin uniffi-bindgen -- generate --library "$LIB" --language swift --out-dir target/uniffi-bindings/swift --no-format
+          cargo run --locked --features uniffi-cli --bin uniffi-bindgen -- generate --library "$LIB" --language kotlin --out-dir target/uniffi-bindings/kotlin --no-format
+          test -s target/uniffi-bindings/swift/myrm_mobile_core.swift
+          test -s target/uniffi-bindings/swift/myrm_mobile_coreFFI.h
+          test -s target/uniffi-bindings/swift/myrm_mobile_coreFFI.modulemap
+          test -s target/uniffi-bindings/kotlin/uniffi/myrm_mobile_core/myrm_mobile_core.kt

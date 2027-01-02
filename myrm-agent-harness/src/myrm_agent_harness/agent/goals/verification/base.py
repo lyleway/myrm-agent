@@ -6,6 +6,7 @@
 [OUTPUT]
 - ReviewSeverity: Enum for verification comment severity levels (CRITICAL, WARNING, INFO).
 - ReviewComment: Dataclass representing a structured review comment thread item.
+- VerificationEvidence: Dataclass binding one criterion verdict to repo/version/commit/directory context.
 - VerificationResult: Dataclass representing the outcome of a single verification criterion.
 - AggregatedVerificationResult: Aggregated result preserving per-criterion details.
 - BaseCriterion: Abstract base class for all acceptance criteria.
@@ -19,7 +20,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.goals.protocols import GoalProvider
@@ -80,6 +81,32 @@ class ReviewComment:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class VerificationEvidence:
+    """One criterion evaluation record bound to the repo/version/directory it ran against."""
+
+    condition: str
+    passed: bool
+    kind: str = ""
+    repo: str | None = None
+    version: str | None = None
+    commit: str | None = None
+    directory: str | None = None
+    detail: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "condition": self.condition,
+            "passed": self.passed,
+            "kind": self.kind,
+            "repo": self.repo,
+            "version": self.version,
+            "commit": self.commit,
+            "directory": self.directory,
+            "detail": self.detail,
+        }
+
+
 @dataclass
 class VerificationResult:
     """The outcome of evaluating a single acceptance criterion."""
@@ -94,6 +121,7 @@ class VerificationResult:
     comments: list[ReviewComment] = field(default_factory=list)
     fault_kind: str | None = None
     fault_guidance: str | None = None
+    evidence: list[VerificationEvidence] = field(default_factory=list)
 
     @property
     def is_infra_fault(self) -> bool:
@@ -128,6 +156,8 @@ class VerificationResult:
             result["fault_kind"] = self.fault_kind
         if self.fault_guidance:
             result["fault_guidance"] = self.fault_guidance
+        if self.evidence:
+            result["evidence"] = [item.to_dict() for item in self.evidence]
         return result
 
 
@@ -183,8 +213,8 @@ class AggregatedVerificationResult:
 class BaseCriterion(ABC):
     """Abstract base class for goal acceptance criteria."""
 
-    def __init__(self, **kwargs: Any) -> None:
-        self.config = kwargs
+    def __init__(self, **kwargs: object) -> None:
+        self.config: dict[str, object] = dict(kwargs)
 
     @abstractmethod
     async def verify(self, goal_provider: GoalProvider | None = None) -> VerificationResult:

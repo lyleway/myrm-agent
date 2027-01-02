@@ -17,8 +17,6 @@ import io
 import logging
 from dataclasses import dataclass, field
 
-from PIL import Image
-
 logger = logging.getLogger(__name__)
 
 
@@ -75,6 +73,8 @@ class ImageAblationFilter:
                     trace.dropped_count += 1
                     trace.drop_reasons["duplicate_cached"] = trace.drop_reasons.get("duplicate_cached", 0) + 1
                     continue
+
+                from PIL import Image
 
                 img = Image.open(io.BytesIO(img_data))
                 w, h = img.size

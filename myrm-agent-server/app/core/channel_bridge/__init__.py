@@ -146,19 +146,26 @@ def check_channel_connected(ch: BaseChannel) -> bool:
     return bool(ch.is_connected)
 
 
+_channel_route_registry: object | None = None
+
+
 def init_channel_routes(app: FastAPI) -> None:
     """Initialize dynamic channel routes after gateway is ready.
 
-    Discovers channels from gateway and registers their custom HTTP routes
-    (webhooks, login pages, status endpoints). Should be called after
-    channel providers are registered with the gateway.
-
-    Args:
-        app: FastAPI application instance
+    Registers current channels' routes and installs the gateway lifecycle hook
+    so later add/swap/remove operations update the same stable route slots.
     """
+    global _channel_route_registry
     from app.channels.implementations.fastapi import (
         ChannelRouteRegistry,
     )
 
     registry = ChannelRouteRegistry(channel_gateway, auth_dependency=None)
+    _channel_route_registry = registry
+    app.state.channel_route_registry = registry
     registry.register_all(app)
+
+    def _sync_routes(channel_name: str, channel: object | None) -> None:
+        registry.sync_channel(channel_name, channel)
+
+    channel_gateway.set_route_sync_callback(_sync_routes)

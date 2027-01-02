@@ -22,12 +22,15 @@ stops early, it is released at generator finalization, a few event-loop iteratio
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
-from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS
+if TYPE_CHECKING:
+    from myrm_agent_harness.agent.sub_agents.manager import SubagentManager
 
 _active_runs = 0
+ACTIVE_SUBAGENTS: Mapping[str, "SubagentManager"] | None = None
 
 
 @contextmanager
@@ -43,4 +46,11 @@ def track_background_agent_run() -> Iterator[None]:
 
 def active_background_agent_runs() -> int:
     """Gateway-less agent runs executing in this process plus running sub-agent tasks."""
-    return _active_runs + len(ACTIVE_SUBAGENTS)
+    registry = ACTIVE_SUBAGENTS
+    if registry is None:
+        from myrm_agent_harness.agent.sub_agents.manager import (
+            ACTIVE_SUBAGENTS as live_registry,
+        )
+
+        registry = live_registry
+    return _active_runs + len(registry)

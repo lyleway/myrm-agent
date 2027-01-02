@@ -56,13 +56,18 @@ class _RowCliSessionStore:
             entry = await self._repository.get(db, self._owner_id, session_id)
         if not entry:
             return None
-        cli_session_id, cwd = entry.get("cli_session_id"), entry.get("cwd")
+        cli_session_id, cwd, account = entry.get("cli_session_id"), entry.get("cwd"), entry.get("account")
         if not isinstance(cli_session_id, str) or not cli_session_id or not isinstance(cwd, str):
             return None
-        return CliSessionRecord(cli_session_id, cwd)
+        # An entry without an account names none; one that names an account must name a real one.
+        if account is not None and (not isinstance(account, str) or not account):
+            return None
+        return CliSessionRecord(cli_session_id, cwd, account)
 
     async def save(self, session_id: str, record: CliSessionRecord) -> None:
         entry = {"cli_session_id": record.cli_session_id, "cwd": record.cwd}
+        if record.account is not None:
+            entry["account"] = record.account
         async with get_session_factory()() as db:
             await acquire_write_lock(db)
             await self._repository.put(db, self._owner_id, session_id, entry)

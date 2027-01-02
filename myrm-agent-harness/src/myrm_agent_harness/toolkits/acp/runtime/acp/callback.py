@@ -15,6 +15,7 @@ JSON-RPC error.
 
 [OUTPUT]
 - AcpCallbackHandler: Implements acp.Client callbacks for the ACP runtime.
+- StartupPrelude: The startup text an adapter sent as it created a session, which the turn of that session drops.
 - client_capabilities: What the host offers the agent in ``initialize``: exactly what the handler serves.
 
 [POS]
@@ -24,7 +25,8 @@ runtime does not offer them, because the agent shares the host's disk and a refu
 exist yet (the way a new file is told apart from an existing one) is not understood by every agent.
 Updates are the turn's output only once the turn begins: the history an agent replays on ``session/load`` arrives
 before it and is dropped by ``begin_turn``, and the messages an agent streams on either side of a tool call are set
-apart by a blank line.
+apart by a blank line. A new session's startup text (``StartupPrelude``) is dropped the one time it is the first
+message of that session.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import asyncio
 import logging
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from myrm_agent_harness.core.security.path import is_within_boundary
 from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
@@ -128,6 +130,27 @@ def _tool_output_text(content: object) -> str:
     return "\n".join(lines)
 
 
+def _tool_output(update: object, content: object) -> str:
+    """The readable output of a finished tool call: its content's text, else the terminal output its metadata carries.
+
+    A shell that runs in a terminal keeps its output in the metadata of the update; its content is a reference to that
+    terminal, which carries no text, so the content alone would leave the result of the call empty.
+    """
+    text = _tool_output_text(content)
+    if text:
+        return text
+    meta = _get_attr(update, "field_meta", "_meta")
+    terminal = meta.get("terminal_output") if isinstance(meta, dict) else None
+    return terminal if isinstance(terminal, str) else ""
+
+
+class StartupPrelude(NamedTuple):
+    """The text an adapter sends once as a session is created, ahead of the output of its first prompt."""
+
+    agent_session_id: str
+    text: str
+
+
 class AcpCallbackHandler(RefusedCallbacks):
     """Implements acp.Client callbacks for the ACP runtime; the callbacks it does not serve are refused by its base.
 
@@ -148,6 +171,8 @@ class AcpCallbackHandler(RefusedCallbacks):
         # The last characters of the text streamed this turn, and whether a tool call has come since.
         self._text_tail = ""
         self._break_pending = False
+        # The startup text of the session the turn runs in, until that session's first message has been checked.
+        self._startup: StartupPrelude | None = None
 
     @property
     def event_queue(self) -> asyncio.Queue[RuntimeEvent | None]:
@@ -159,6 +184,7 @@ class AcpCallbackHandler(RefusedCallbacks):
         session_id: str,
         read_only_servers: Collection[str] = (),
         roots: Sequence[str] = (),
+        startup: StartupPrelude | None = None,
     ) -> None:
         """Start the turn ``session_id`` (the host's id for it): ``permissions`` is who is asked while it runs.
 
@@ -168,11 +194,14 @@ class AcpCallbackHandler(RefusedCallbacks):
 
         What the agent sent before is not the turn's output and is dropped: the history of a session it was given
         back with ``session/load``, which the SDK has handed over in full by the time that call returns.
+
+        ``startup`` is the startup text of the session the turn runs in, when the adapter just created that session.
         """
         self._session_id = session_id
         self._roots = tuple(roots)
         self._text_tail = ""
         self._break_pending = False
+        self._startup = startup
         while not self._event_queue.empty():
             try:
                 self._event_queue.get_nowait()
@@ -210,7 +239,7 @@ class AcpCallbackHandler(RefusedCallbacks):
 
         if update_type == "agent_message_chunk":
             text = _extract_text_content(content)
-            if text:
+            if text and not self._is_startup_text(session_id, text):
                 text = self._message_text(text)
                 self._push_event(create_event(RuntimeEventType.TEXT_DELTA, self._session_id, content=text))
 
@@ -239,7 +268,7 @@ class AcpCallbackHandler(RefusedCallbacks):
                         RuntimeEventType.TOOL_RESULT,
                         self._session_id,
                         tool_call_id=tool_id,
-                        output=_tool_output_text(content),
+                        output=_tool_output(update, content),
                         is_error=(status == "failed"),
                     )
                 )
@@ -259,6 +288,19 @@ class AcpCallbackHandler(RefusedCallbacks):
             text = paragraph_break(self._text_tail, text) + text
         self._text_tail = (self._text_tail + text)[-2:]
         return text
+
+    def _is_startup_text(self, agent_session_id: str, text: str) -> bool:
+        """Whether ``text`` is the startup text of ``agent_session_id``, which is not the turn's output.
+
+        The adapter sends its startup text right after it creates the session, before any reply, so only the
+        session's first message can be it. Checking that one message, once, keeps a reply that repeats the text from
+        being dropped.
+        """
+        startup = self._startup
+        if startup is None or startup.agent_session_id != agent_session_id:
+            return False
+        self._startup = None
+        return text == startup.text
 
     async def request_permission(
         self,

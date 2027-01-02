@@ -84,6 +84,25 @@ async def list_channel_status() -> list[ChannelStatusResponse]:
                 issues=_issues_to_response(probed),
             )
         )
+    from app.channels.providers.registry import get_channel_spec, registered_names
+
+    for name in sorted(registered_names()):
+        if name in statuses or name in probe_map:
+            continue
+        spec = get_channel_spec(name)
+        if spec is None or spec.config_key is None:
+            continue
+        issues = supplement_ingress_issues(name, [], ingress_snapshot)
+        result.append(
+            ChannelStatusResponse(
+                name=name,
+                status="disabled",
+                connected=False,
+                channelType=name,
+                displayName=spec.display_name,
+                issues=_issues_to_response(issues),
+            )
+        )
     return result
 
 
@@ -185,7 +204,7 @@ async def toggle_channel(
         await channel_gateway.disable_channel(channel_name)
 
     ch = channel_gateway.bus.get_channel(channel_name)
-    status_val = ch.status.value if ch else "unknown"
+    status_val = ch.status.value if ch else ("disabled" if not body.enabled else "unknown")
     connected = False
     if ch and ch.status == ChannelStatus.RUNNING:
         from app.core.channel_bridge import check_channel_connected

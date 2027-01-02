@@ -47,22 +47,6 @@ for unified external consumer imports.
 
 from typing import TYPE_CHECKING
 
-from .domain_filter import DomainAllowlist
-from .exceptions import (
-    BrowserError,
-    BrowserLaunchError,
-    BrowserNavigationError,
-    BrowserPoolClosedError,
-    BrowserPoolError,
-    BrowserSessionError,
-    BrowserToolError,
-    EngineUnavailableError,
-    RefBlockedError,
-    RefNotFoundError,
-)
-from .pool import EmulationConfig
-from .session import BrowserSession
-
 if TYPE_CHECKING:
     from .action_capture import (
         ActionCaptureEngine,
@@ -82,7 +66,22 @@ if TYPE_CHECKING:
         format_report,
         run_doctor,
     )
+    from .domain_filter import DomainAllowlist
+    from .exceptions import (
+        BrowserError,
+        BrowserLaunchError,
+        BrowserNavigationError,
+        BrowserPoolClosedError,
+        BrowserPoolError,
+        BrowserSessionError,
+        BrowserToolError,
+        EngineUnavailableError,
+        RefBlockedError,
+        RefNotFoundError,
+    )
     from .observability import BrowserObservability, RecordingConfig
+    from .pool import EmulationConfig
+    from .session import BrowserSession
     from .session_vault import (
         CorruptedSessionError,
         DecryptionError,
@@ -143,6 +142,21 @@ __all__ = [
 ]
 
 _LAZY_MODULES = {
+    "domain_filter": ["DomainAllowlist"],
+    "exceptions": [
+        "BrowserError",
+        "BrowserLaunchError",
+        "BrowserNavigationError",
+        "BrowserPoolClosedError",
+        "BrowserPoolError",
+        "BrowserSessionError",
+        "BrowserToolError",
+        "EngineUnavailableError",
+        "RefBlockedError",
+        "RefNotFoundError",
+    ],
+    "pool": ["EmulationConfig"],
+    "session": ["BrowserSession"],
     "doctor.checks": [
         "run_doctor",
     ],

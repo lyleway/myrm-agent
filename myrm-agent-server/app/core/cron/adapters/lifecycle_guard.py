@@ -26,7 +26,7 @@ _GAP = rf"[^\n]{{0,{_MAX_VERB_TO_SERVICE_GAP}}}"
 
 _MYRM_LIFECYCLE_PATTERN = re.compile(
     r"(?i)"
-    r"(?:\bmyrm(?:-dev)?\s+(?:restart|stop)\b)"
+    r"(?:\bmyrm(?:-dev)?\s+(?:(?:restart|stop)\b|service\s+(?:install|start|stop|restart|uninstall)\b))"
     rf"|(?:launchctl\s+(?:kickstart|unload|load|bootout|bootstrap|stop|restart)\b{_GAP}\bmyrm\b)"
     rf"|(?:systemctl\s+(?:-\S+\s+)*(?:restart|stop|start)\b{_GAP}\bmyrm-agent\b)"
     rf"|(?:\b(?:p?kill|killall|taskkill|stop-process)\b{_GAP}\bmyrm-agent\b)"
@@ -68,5 +68,5 @@ def assert_cron_job_lifecycle_safe(
         if text and contains_myrm_lifecycle_command(text):
             raise ValueError(
                 f"Cron {field} must not contain Myrm service lifecycle commands "
-                "(restart/stop) — this would cause a restart loop when the job fires."
+                "(restart/stop/service lifecycle) — this would cause a restart loop when the job fires."
             )

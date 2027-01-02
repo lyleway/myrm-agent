@@ -27,8 +27,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ._judge import judge_completion
 from .decontam import normalize_answer
-from .judge_call import judge_completion
 from .suite_judge import evaluate_test_suite_assertion
 
 if TYPE_CHECKING:

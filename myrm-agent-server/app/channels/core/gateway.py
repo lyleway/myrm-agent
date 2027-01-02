@@ -57,6 +57,7 @@ from app.channels.types import (
 from app.core.infra.background_task import spawn_observed_task
 
 if TYPE_CHECKING:
+    from app.channels.core.base import BaseChannel
     from app.channels.media.sticker_vision import (
         StickerVisionService,
     )
@@ -138,6 +139,7 @@ class ChannelGateway(ChannelInstancesMixin):
         self._status_change_callback: Callable[[str, ChannelStatus, ChannelStatus], None] | None = None
         self._groups_change_callback: Callable[[str, list[object]], None] | None = None
         self._connection_change_callback: Callable[[str, bool], None] | None = None
+        self._route_sync_callback: Callable[[str, BaseChannel | None], None] | None = None
 
     def enable_bidirectional(
         self,

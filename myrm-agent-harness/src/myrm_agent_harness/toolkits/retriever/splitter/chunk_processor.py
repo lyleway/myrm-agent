@@ -19,15 +19,18 @@ Provides content quality assessment, deduplication, context injection, and conte
 Chunk processing utilities.
 """
 
+from __future__ import annotations
+
 import hashlib
 import logging
 import re
 from dataclasses import dataclass
-from typing import TypedDict
-
-from langchain_core.documents import Document
+from typing import TYPE_CHECKING, TypedDict
 
 from myrm_agent_harness.utils.document_utils import enhance_document_content
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +262,8 @@ def inject_structured_context(chunks: list[Document], document_metadata: dict[st
     Returns:
         Chunks with injected context (each chunk metadata includes chunk_index)
     """
+    from langchain_core.documents import Document
+
     enriched_chunks = []
     content_hashes: set[str] = set()
 

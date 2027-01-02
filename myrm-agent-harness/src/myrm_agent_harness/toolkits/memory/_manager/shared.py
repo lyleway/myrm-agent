@@ -25,8 +25,6 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from langchain_core.language_models import BaseChatModel
-
 from myrm_agent_harness.toolkits.memory._internal.dedup_funcs import (
     build_episodic_deduplicator,
     build_semantic_deduplicator,
@@ -160,7 +158,6 @@ __all__ = [
     "AnyMemory",
     "BackupMetadata",
     "BackupResult",
-    "BaseChatModel",
     "ConsolidationConfig",
     "ConversationMemory",
     "CueFamily",

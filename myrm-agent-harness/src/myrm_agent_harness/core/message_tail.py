@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import cast
-
-from langchain_core.messages import AnyMessage, HumanMessage
+from typing import TYPE_CHECKING, cast
 
 from myrm_agent_harness.core.message_origin import last_user_authored_index
+
+if TYPE_CHECKING:
+    from langchain_core.messages import AnyMessage
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ def append_block_to_last_user_message(messages: Sequence[AnyMessage], block: str
         logger.debug("No user message found in request messages; skipping tail injection")
         return out_messages
 
+    from langchain_core.messages import HumanMessage
+
     original_human = cast(HumanMessage, out_messages[target_idx])
     content = original_human.content
     new_content: str | list[str | dict[str, object]]
@@ -51,6 +54,7 @@ def append_block_to_last_user_message(messages: Sequence[AnyMessage], block: str
         new_content = f"{content}\n\n{block}" if content else block
     else:
         new_content = [*content, {"type": "text", "text": f"\n\n{block}"}]
+
     out_messages[target_idx] = HumanMessage(
         content=new_content,
         additional_kwargs=dict(original_human.additional_kwargs),

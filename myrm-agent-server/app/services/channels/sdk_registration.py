@@ -50,19 +50,27 @@ async def hot_register_channel(channel_name: str) -> bool:
     if channel_gateway.bus.get_channel(channel_name):
         return True
 
-    if get_channel_class_safe(channel_name) is None:
+    cls = get_channel_class_safe(channel_name)
+    if cls is None:
         logger.warning("Cannot hot-register channel %r: SDK still unavailable", channel_name)
         return False
 
-    channels = await create_channels(
-        source=load_from_db,
-        names=frozenset({channel_name}),
-        skip_empty=False,
-    )
-    channel = channels.get(channel_name)
-    if channel is None:
-        logger.warning("Cannot hot-register channel %r: factory returned no instance", channel_name)
-        return False
+    if cls.credential_spec is None:
+        try:
+            channel = cls()
+        except Exception:
+            logger.warning("Cannot hot-register channel %r: construction failed", channel_name, exc_info=True)
+            return False
+    else:
+        channels = await create_channels(
+            source=load_from_db,
+            names=frozenset({channel_name}),
+            skip_empty=False,
+        )
+        channel = channels.get(channel_name)
+        if channel is None:
+            logger.warning("Cannot hot-register channel %r: factory returned no instance", channel_name)
+            return False
 
     channel._status = ChannelStatus.DISABLED
     channel_gateway.register(channel)

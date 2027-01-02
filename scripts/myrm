@@ -18,7 +18,7 @@ resolve_agent_paths "${PROJECT_ROOT}"
 # so maintainer/test tooling (`./myrm-dev`, namespace `shared` or an isolated id) treats its
 # processes as foreign and `myrm stop` can never signal a dev stack. Its data stays ~/.myrm.
 export MYRM_RUNTIME_NAMESPACE="${MYRM_RUNTIME_NAMESPACE:-user}"
-if [[ "${MYRM_RUNTIME_NAMESPACE}" == "user" && -z "${MYRM_DEV_STATE_DIR:-}" ]]; then
+if [[ "${MYRM_RUNTIME_NAMESPACE}" == "user" && -z "${MYRM_DEV_STATE_DIR:-}" && "${1:-}" != "_service-run" ]]; then
     # Subshell: dev_state_paths.sh sets `-u`/`pipefail`, which this CLI must not inherit.
     MYRM_DEV_STATE_DIR="$(source "${SCRIPT_DIR}/dev/lib/dev_state_paths.sh" && user_runtime_state_dir)"
     export MYRM_DEV_STATE_DIR
@@ -39,7 +39,8 @@ show_help() {
     echo "  setup    First-time install"
     echo "  start    Backend + frontend (:8080 + :3000)"
     echo "  stop | status | update"
-    echo "  doctor   Browser & environment diagnostics"
+    echo "  service  install|start|stop|restart|status|uninstall|access (user-level 7x24 service)"
+    echo "  doctor   Browser/env diagnostics + host service, readiness, remote, backup & disk checks"
     echo "  searxng start | stop | status"
 }
 
@@ -120,10 +121,34 @@ case "$COMMAND" in
         (cd "$FRONTEND_DIR" && bun install && bun run build) || { echo -e "${RED}Frontend build failed${NC}"; exit 1; }
         echo -e "${GREEN}Update complete.${NC}"
         ;;
+    service)
+        _py="${SERVER_DIR}/.venv/bin/python"
+        [[ -x "$_py" ]] || { echo -e "${RED}.venv not found. Run: myrm setup${NC}"; exit 1; }
+        cd "${SERVER_DIR}"
+        exec "$_py" -m app.services.system_service "$@"
+        ;;
+    _service-run)
+        if [[ -x "${SERVER_DIR}/.venv/bin/python" ]]; then
+            _py="${SERVER_DIR}/.venv/bin/python"
+        elif [[ -x "${SERVER_DIR}/.venv/Scripts/python.exe" ]]; then
+            _py="${SERVER_DIR}/.venv/Scripts/python.exe"
+        else
+            echo "ERROR: ${SERVER_DIR}/.venv is missing; run: myrm setup" >&2
+            if [[ "${MYRM_SERVICE_LAUNCHD:-0}" == "1" ]]; then
+                exit 0
+            fi
+            exit 78
+        fi
+        export MYRM_SERVICE_MODE=1
+        _port="${MYRM_SERVICE_PORT:-25808}"
+        cd "${SERVER_DIR}"
+        exec "$_py" "${SERVER_DIR}/run.py" --webui --service --host 127.0.0.1 --port "${_port}" --no-browser --no-qrcode
+        ;;
     doctor)
         _py="${SERVER_DIR}/.venv/bin/python"
         [[ -x "$_py" ]] || { echo -e "${RED}.venv not found. Run: myrm setup${NC}"; exit 1; }
-        "$_py" -c "import asyncio; from myrm_agent_harness.toolkits.browser.doctor import run_doctor, format_report; r = asyncio.run(run_doctor()); print(format_report(r)); exit(0 if r.overall_healthy else 1)"
+        cd "${SERVER_DIR}"
+        exec "$_py" -m app.services.system_service doctor --auto "$@"
         ;;
     searxng)
         SUBCMD=${1:-}

@@ -27,10 +27,36 @@ import pytest
 
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
 
-# 7,128 modules were imported when the budget was last re-measured; the rest is ~10% headroom.
-# Raise it deliberately, with a reason, when a feature genuinely needs more modules, never to
-# silence an accidental eager import.
-_MAX_IMPORTED_MODULES = 7_800
+# 4,584 modules are imported after the cold-start work (down from 6,883); the rest is ~10%
+# headroom. Raise it deliberately, with a reason, when a feature genuinely needs more modules,
+# never to silence an accidental eager import.
+_MAX_IMPORTED_MODULES = 5_050
+
+# Third-party stacks and channel SDKs that must stay out of the HTTP import path: they are
+# loaded lazily by the feature that needs them, so their modules only appear on first use.
+_DEFERRED_HEAVY_MODULES = (
+    "aiohttp",
+    "bs4",
+    "certifi",
+    "charset_normalizer",
+    "httpx2",
+    "langchain",
+    "langchain_core",
+    "langgraph",
+    "langgraph_sdk",
+    "langsmith",
+    "lxml",
+    "markdown_it",
+    "mcp",
+    "packaging",
+    "PIL",
+    "qrcode",
+    "requests",
+    "soupsieve",
+    "tenacity",
+    "urllib3",
+    "uvicorn",
+)
 
 _RESULT_FILE_ENV = "MYRM_STARTUP_GATE_RESULT_FILE"
 
@@ -76,7 +102,11 @@ socket.socket.connect = guarded_connect
 
 import app.main  # noqa: E402,F401
 
-result = dict(attempts=attempts, modules=len(sys.modules))
+loaded_tops = {{name.split(".")[0] for name in sys.modules}}
+deferred_loaded = sorted(
+    name for name in {_DEFERRED_HEAVY_MODULES!r} if name in loaded_tops
+)
+result = dict(attempts=attempts, modules=len(sys.modules), deferred_loaded=deferred_loaded)
 Path(os.environ[{_RESULT_FILE_ENV!r}]).write_text(json.dumps(result))
 """
 
@@ -85,6 +115,7 @@ Path(os.environ[{_RESULT_FILE_ENV!r}]).write_text(json.dumps(result))
 class _ImportProbe:
     outbound_attempts: tuple[str, ...]
     module_count: int
+    deferred_modules: tuple[str, ...]
 
 
 @pytest.fixture(scope="module")
@@ -106,6 +137,7 @@ def import_probe(tmp_path_factory: pytest.TempPathFactory) -> _ImportProbe:
     return _ImportProbe(
         outbound_attempts=tuple(payload["attempts"]),
         module_count=int(payload["modules"]),
+        deferred_modules=tuple(payload["deferred_loaded"]),
     )
 
 
@@ -119,4 +151,12 @@ def test_importing_app_main_stays_within_the_module_budget(import_probe: _Import
     assert import_probe.module_count <= _MAX_IMPORTED_MODULES, (
         f"Importing app.main loads {import_probe.module_count} modules "
         f"(budget {_MAX_IMPORTED_MODULES}); look for a new eager import before raising the budget."
+    )
+
+
+def test_importing_app_main_keeps_heavy_third_party_stacks_lazy(import_probe: _ImportProbe) -> None:
+    assert import_probe.deferred_modules == (), (
+        "Importing app.main eagerly loads heavy packages that must stay lazy: "
+        f"{list(import_probe.deferred_modules)}. Move the import into the feature that needs it "
+        "or behind a package-level lazy export."
     )

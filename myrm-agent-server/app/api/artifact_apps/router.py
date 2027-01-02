@@ -26,11 +26,11 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from langchain_core.language_models.chat_models import BaseChatModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_workspace_root
 from app.core.artifacts.listener import ensure_artifact_for_deploy
+from app.core.llm_types import BaseChatModel
 from app.core.utils.response_utils import success_response
 from app.database.connection import get_db
 from app.database.models.artifact import Artifact

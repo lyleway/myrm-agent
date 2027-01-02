@@ -29,14 +29,18 @@ lives in ``core`` so the toolkits can place a block on the user's own message wi
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 _SYNTHETIC_KEY = "is_system_synthetic"
 
 
 def is_user_authored_human_message(msg: BaseMessage) -> bool:
     """Determine whether a message represents authentic user input rather than synthetic runtime injection."""
+    from langchain_core.messages import HumanMessage
+
     if not isinstance(msg, HumanMessage):
         return False
 
@@ -59,16 +63,22 @@ def runtime_human_message(content: str) -> HumanMessage:
     explicitly because the langchain-core releases this package allows differ on whether a message built without
     an id is given a generated one.
     """
+    from langchain_core.messages import HumanMessage
+
     return HumanMessage(content=content, additional_kwargs={_SYNTHETIC_KEY: True}, id=None)
 
 
 def runtime_system_message(content: str) -> SystemMessage:
     """A SystemMessage block the runtime appends for the acting model; ``is_runtime_system_block`` recognises it."""
+    from langchain_core.messages import SystemMessage
+
     return SystemMessage(content=content, additional_kwargs={_SYNTHETIC_KEY: True})
 
 
 def is_runtime_system_block(msg: BaseMessage) -> bool:
     """Whether a message is a system block the runtime appended for the acting model."""
+    from langchain_core.messages import SystemMessage
+
     if not isinstance(msg, SystemMessage):
         return False
     kwargs = msg.additional_kwargs

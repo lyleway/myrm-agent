@@ -47,7 +47,6 @@ from app.server.shutdown import (
     safe_stop_task_worker,
     safe_wait_background_tasks,
 )
-from app.services.agent.evolution.evolution_runtime import shutdown_evolution_runtime
 
 from . import state
 from .background import cancel_scheduled_background_work
@@ -170,6 +169,8 @@ async def _shutdown(app_instance: FastAPI) -> None:
         )
 
         await LifecycleOutboundWebhookService.get_instance().stop()
+
+    from app.services.agent.evolution.evolution_runtime import shutdown_evolution_runtime
 
     shutdown_results = await asyncio.gather(
         safe_stop_cron(),

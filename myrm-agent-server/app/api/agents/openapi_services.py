@@ -17,20 +17,28 @@ a pre-configured SaaS connector before saving service configurations.
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
-from myrm_agent_harness.toolkits.openapi_bridge import (
-    OpenAPIBridge,
-    OpenAPIServiceConfig,
-    ParsedSpec,
-)
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.openapi_bridge import OpenAPIBridge
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/openapi-services", tags=["openapi-services"])
 
-_bridge = OpenAPIBridge()
+_bridge: OpenAPIBridge | None = None
+
+
+def _get_bridge() -> OpenAPIBridge:
+    global _bridge
+    if _bridge is None:
+        from myrm_agent_harness.toolkits.openapi_bridge import OpenAPIBridge
+
+        _bridge = OpenAPIBridge()
+    return _bridge
 
 
 class ParseSpecRequest(BaseModel):
@@ -126,12 +134,14 @@ async def parse_spec(request: ParseSpecRequest) -> ParseSpecResponse:
         raise HTTPException(status_code=400, detail="Either spec_url or spec_content is required")
 
     try:
+        from myrm_agent_harness.toolkits.openapi_bridge import OpenAPIServiceConfig
+
         config = OpenAPIServiceConfig(
             name="preview",
             spec_url=request.spec_url,
             spec_content=request.spec_content,
         )
-        spec: ParsedSpec = await _bridge.preview_spec(config)
+        spec = await _get_bridge().preview_spec(config)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:

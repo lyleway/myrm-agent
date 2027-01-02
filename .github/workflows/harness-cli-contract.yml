@@ -1,11 +1,12 @@
 name: Harness CLI contract
 
-# The real claude, codex, gemini, qwen, kimi and opencode binaries are the contract of the delegation runtime: the flags
-# and values it passes, the handshake it sends, the frames it reads. They release on their own schedule, so the checks
-# run against their latest releases: on every pull request and push to main that touches what the runtime sends them,
-# weekly, on demand, and before every harness release (harness-publish.yml calls this workflow; its wheels are not
-# uploaded while it is red). Codex, Gemini, Kimi Code and OpenCode are also run at the oldest version the runtime
-# accepts, read from the code that refuses older ones, so what is tested and what is accepted cannot drift apart. The
+# The real claude, codex, gemini, qwen, kimi, opencode and pi binaries, and pi's adapter, are the contract of the
+# delegation runtime: the flags and values it passes, the handshake it sends, the frames it reads. They release on their
+# own schedule, so the checks run against their latest releases: on every pull request and push to main that touches
+# what the runtime sends them, weekly, on demand, and before every harness release (harness-publish.yml calls this
+# workflow; its wheels are not uploaded while it is red). Codex, Gemini, Kimi Code, OpenCode and Pi's adapter are also
+# run at the oldest version the runtime accepts, read from the code that refuses older ones, so what is tested and what
+# is accepted cannot drift apart. The
 # checks that need no model gate everything, and so does the login a person runs in a terminal: each CLI's own login is
 # started in a real terminal as a named account on Linux, macOS and Windows and must reach its sign-in step without
 # touching the user's home.
@@ -68,7 +69,7 @@ jobs:
     timeout-minutes: 30
     env:
       # A binary that is not installed fails its tests instead of skipping them.
-      MYRM_CONTRACT_REQUIRE_CLIS: claude,codex,gemini,qwen,kimi,opencode
+      MYRM_CONTRACT_REQUIRE_CLIS: claude,codex,gemini,qwen,kimi,opencode,pi,pi-acp
 
     steps:
       - name: Checkout code
@@ -87,18 +88,19 @@ jobs:
 
       # The latest releases on purpose: the point is to notice when they stop behaving as the runtime expects. Every one
       # of them, OpenCode's 2.x line included, is published to npm with its platform binary as an optional dependency.
+      # Pi's adapter is the one exception: it is pinned, because the runtime's contract with it was measured at that version.
       - name: Install the CLIs
         working-directory: ${{ runner.temp }}
         run: |
           retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
-          retry npm install --prefix cli @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code @moonshot-ai/kimi-code @opencode/cli
+          retry npm install --prefix cli @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code @moonshot-ai/kimi-code @opencode/cli @earendil-works/pi-coding-agent pi-acp@0.0.36
           echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Show the CLI versions
         run: |
           {
             echo '### CLI versions under test'
-            for cli in claude codex gemini qwen kimi opencode; do
+            for cli in claude codex gemini qwen kimi opencode pi; do
               echo "- ${cli}: $("$cli" --version 2>&1 | head -n 1)"
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -133,6 +135,7 @@ jobs:
           tests/toolkits/acp/runtime/acp/test_real_acp_images.py
           tests/toolkits/acp/runtime/acp/test_real_acp_sessions.py
           tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_pi_modes.py
           tests/toolkits/acp/runtime/cli/test_real_cli_contract.py
           tests/toolkits/acp/runtime/cli/test_real_cli_failures.py
           tests/toolkits/acp/runtime/cli/test_real_cli_images.py
@@ -163,7 +166,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      MYRM_CONTRACT_REQUIRE_CLIS: claude,codex,gemini,qwen,kimi,opencode
+      MYRM_CONTRACT_REQUIRE_CLIS: claude,codex,gemini,qwen,kimi,opencode,pi
 
     steps:
       - name: Checkout code
@@ -186,7 +189,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
-          retry npm install --prefix cli @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code @moonshot-ai/kimi-code @opencode/cli
+          retry npm install --prefix cli @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code @moonshot-ai/kimi-code @opencode/cli @earendil-works/pi-coding-agent
           bin="$PWD/cli/node_modules/.bin"
           if command -v cygpath >/dev/null 2>&1; then bin=$(cygpath -w "$bin"); fi
           echo "$bin" >> "$GITHUB_PATH"
@@ -196,7 +199,7 @@ jobs:
         run: |
           {
             echo "### CLI versions under test on ${{ matrix.os }}"
-            for cli in claude codex gemini qwen kimi opencode; do
+            for cli in claude codex gemini qwen kimi opencode pi; do
               echo "- ${cli}: $("$cli" --version 2>&1 | head -n 1)"
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"

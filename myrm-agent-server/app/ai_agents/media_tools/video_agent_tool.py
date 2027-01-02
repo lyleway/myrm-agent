@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from langchain_core.tools import BaseTool, tool
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
+
 from myrm_agent_harness.toolkits.llms.media_task_types import TASK_TYPE_VIDEO_GENERATE
 from myrm_agent_harness.toolkits.llms.video import VideoGenerationConfig, VideoGenerationTools, get_registry
 from myrm_agent_harness.toolkits.llms.video.async_video_engine import AsyncVideoGenerationTools
@@ -71,6 +73,8 @@ def create_video_generation_tool(
     ``allowed_roots`` are the workspace folders the agent's file references may point into; the first one also receives
     the copies of the finished videos.
     """
+    from langchain_core.tools import tool
+
     exporter = WorkspaceExporter.for_workspace(allowed_roots, user_id=task_user_id, chat_id=chat_id)
     lister = VideoGenerationTools(config)
     active_provider = get_registry().get(config.provider)

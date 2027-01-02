@@ -21,10 +21,10 @@ import logging
 from typing import Annotated, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_optional_llm_for_user
+from app.core.llm_types import BaseChatModel
 from app.services.wiki.source_sync import ima
 from app.services.wiki.source_sync.ima.schemas import ImaItemView, ImaLibrary, ImaStatus
 

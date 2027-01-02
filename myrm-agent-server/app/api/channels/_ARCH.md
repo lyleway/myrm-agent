@@ -22,5 +22,5 @@
 | `test_connections.py` | 测试 | 频道连接测试路由入口。用设置表单里的凭据真实探测各渠道，供前端配置时实时测试；挂载 `connection_probes/` 里的消息平台探测，自己保留邮件（IMAP，证书校验、10 秒超时；证书被拒时响应带 `reason=EMAIL_CERT_REJECTED`）、Twilio 语音与短信、Signal、BlueBubbles、IRC 的探测，以及模拟入站消息端点；外部智能体检测（`POST /channels/manage/external-agents/test`）返回结构化结论：被部署拦截或保存的配置不可用的直接给结论码，CLI 与 app-server 类只查 PATH 与 `--version`，ACP 类经真实握手的 `preflight` 判断能否跑回合，并给出登录命令（只显示、不执行）。 | ✅ |
 | `connection_probes/` | 子包 | 消息平台（飞书、钉钉、Slack、Discord、企业微信、Teams、Matrix、Telegram、Google Chat、QQ、LINE、Zalo、Mattermost）的凭据探测与探测失败文本的凭据脱敏 `safe_err_msg`；Telegram 的失败响应带 `reason`，区分令牌被拒与无法连接，成功响应不带该字段。见 [connection_probes/_ARCH.md](connection_probes/_ARCH.md) | ✅ |
 | `topics.py` | 模块 | 频道 Topic 路由。提供 Topic 列表查询、Agent 绑定和频道级默认 Agent 设置功能。 | ✅ |
-| `wechat.py` | 模块 | WeChat/WhatsApp 专用路由。提供扫码登录、QR 码获取、连接状态查询和登出操作。 | ✅ |
+| `wechat.py` | 模块 | WeChat/WhatsApp 专用路由。提供扫码登录、QR 码获取、连接状态查询和登出操作；默认 WeChat 实例尚未加载时，登录端点先按需热注册渠道再继续。 | ✅ |
 | `wechat_official.py` | 模块 | WeChat Official Account 凭证测试、出口 IP 查询与 HITL 草稿推送 API（uploadimg + draft/add）；路径校验 `relative_to` + workspace 未知 fail-closed (503)；合规 scan（title + resolved digest + HTML 可见正文）高危 422 hits、非高危 200 `complianceWarnings`；502 返回 locale-aware 微信 errcode 可操作提示；author ≤8；WebUI 推稿面板含 author/digest/title/cover；文内首图封面预填。 | ✅ |

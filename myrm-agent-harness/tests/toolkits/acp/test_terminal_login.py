@@ -85,6 +85,7 @@ class TestWhatIsTyped:
             "codex": True,
             "gemini": False,
             "qwen": False,
+            "pi": False,
         }
         codex = driver_for("codex")
         assert codex is not None
