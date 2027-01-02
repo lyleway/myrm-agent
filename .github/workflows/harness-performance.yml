@@ -11,6 +11,15 @@ on:
       - 'myrm-agent-harness/pyproject.toml'
       - 'myrm-agent-harness/benchmarks/**'
       - '.github/workflows/harness-performance.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-harness/src/myrm_agent_harness/**/*.py'
+      - 'myrm-agent-harness/pyproject.toml'
+      - 'myrm-agent-harness/benchmarks/**'
+      - '.github/workflows/harness-performance.yml'
+
 permissions:
   contents: read
 

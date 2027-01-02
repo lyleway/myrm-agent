@@ -22,6 +22,8 @@ from .jobs import (
     CronJobUpdate,
     CronRunResponse,
     CronRunsListResponse,
+    MobileCronJobsListResponse,
+    MobileCronJobSummary,
 )
 from .operations import (
     DeliveryHealthResponse,
@@ -85,6 +87,8 @@ __all__ = [
     "CronRunResponse",
     "CronJobsListResponse",
     "CronRunsListResponse",
+    "MobileCronJobSummary",
+    "MobileCronJobsListResponse",
     "UsageSummary",
     "UsageByDay",
     "UsageByJob",

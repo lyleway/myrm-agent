@@ -11,6 +11,19 @@ on:
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-core-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-mobile-core/**'
+      - 'shared/config/e2ee_noise_vectors.json'
+      - 'shared/config/relay_wire_vectors.json'
+      - 'shared/config/approval_edit_vectors.json'
+      - 'shared/config/app_manifest_vectors.json'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
+      - '.github/workflows/mobile-core-ci.yml'
+
 permissions:
   contents: read
 

@@ -94,7 +94,7 @@ async def seed_task(
         )
 
 
-def bound_payload(task_id: str = TASK_ID, run_id: str = RUN_ID) -> dict[str, object]:
+def bound_payload(task_id: str = TASK_ID, run_id: str | None = RUN_ID) -> dict[str, object]:
     return bind_task_approval(
         {
             "action_type": ACTION_TYPE,
@@ -111,13 +111,14 @@ def bound_payload(task_id: str = TASK_ID, run_id: str = RUN_ID) -> dict[str, obj
 async def create_task_approval(
     *,
     task_id: str = TASK_ID,
+    run_id: str | None = RUN_ID,
     expires_in: float | None = 600.0,
 ) -> ApprovalRecord:
     expires_at = None if expires_in is None else datetime.now(timezone.utc) + timedelta(seconds=expires_in)
     return await ApprovalRegistry.create_approval(
         agent_id="default",
         action_type=ACTION_TYPE,
-        payload=bound_payload(task_id),
+        payload=bound_payload(task_id, run_id),
         reason="claude: pytest -q",
         chat_id=None,
         task_id=task_id,

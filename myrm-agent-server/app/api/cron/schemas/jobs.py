@@ -4,9 +4,11 @@
 
 [OUTPUT]
 - CronJobCreate, CronJobUpdate, CronJobResponse, CronRunResponse, CronJobsListResponse, CronRunsListResponse
+- MobileCronJobSummary, MobileCronJobsListResponse: explicit non-sensitive summary whitelist for paired phones
 
 [POS]
-Cron API schemas: cron job create/update, response and list models.
+Cron API schemas: cron job create/update, response and list models. The paired-phone summary models expose only the
+fixed whitelist of scheduling/status identifiers, never delivery secrets, triggers, prompts, commands or scripts.
 """
 
 from __future__ import annotations
@@ -208,6 +210,38 @@ class CronJobResponse(BaseModel):
 
     created_at: datetime
     updated_at: datetime
+
+
+class MobileCronJobSummary(BaseModel):
+    """Fixed non-sensitive view of a Cron job returned to paired phones.
+
+    Only the listed fields are constructible: delivery targets/secrets, failure alerts, trigger secrets, prompts,
+    commands, scripts, workspace roots, capabilities and monitor internals cannot enter the response.
+    """
+
+    id: str
+    name: str
+    job_type: JobType
+    status: JobStatus
+    schedule: ScheduleResponse
+    next_run_at: datetime | None
+    last_run_at: datetime | None
+    last_status: RunStatus | None
+    last_error: str | None
+    consecutive_failures: int
+    paused_reason: PauseReason | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MobileCronJobsListResponse(BaseModel):
+    """Paginated list of paired-phone Cron summaries."""
+
+    items: list[MobileCronJobSummary]
+    total: int
+    offset: int
+    limit: int
+    has_more: bool
 
 
 class CronRunResponse(BaseModel):

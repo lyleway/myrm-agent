@@ -2,6 +2,7 @@
 
 [INPUT]
 - app.api.tasks.deps::get_task_store, get_task_worker (POS: TaskStore / TaskWorker FastAPI dependencies)
+- app.remote_access.mobile_gate::admitted_by_pair_token (POS: whether the request was admitted on a pair token)
 - app.tasks.events::task_event_bus (POS: SSE task status event hub)
 
 [OUTPUT]
@@ -11,17 +12,19 @@
 HTTP boundary for async task state query and lifecycle actions. It maps TaskStore
 state transitions into REST responses plus SSE notifications for frontend task cards.
 Cancel and retry are compare-and-set writes, so they never overwrite a concurrent terminal state.
+Paired phones listing tasks always get the summary shape; detail=true is ignored for pair-token requests.
 """
 
 import logging
 from datetime import UTC, datetime
 from typing import Literal, NoReturn, TypedDict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from myrm_agent_harness.toolkits.tasks import Task, TaskFilters, TaskStatus, TaskStore
 
 from app.api.tasks.deps import get_task_store, get_task_worker
+from app.remote_access.mobile_gate import admitted_by_pair_token
 from app.schemas.streaming import SSE_RESPONSE_HEADERS
 from app.tasks.events import task_event_bus
 from app.tasks.worker import TaskWorker
@@ -108,6 +111,7 @@ async def stream_task_events() -> StreamingResponse:
 
 @router.get("")
 async def list_tasks(
+    request: Request,
     status: str | None = None,
     task_type: str | None = None,
     ids: str | None = None,
@@ -116,7 +120,9 @@ async def list_tasks(
     offset: int = 0,
     store: TaskStore = Depends(get_task_store),
 ) -> dict[str, object]:
-    """List tasks with filters."""
+    """List tasks with filters; pair-token callers never receive payload/result/lifecycle detail."""
+    if admitted_by_pair_token(request):
+        detail = False
     task_ids = _parse_task_ids(ids)
     if task_ids == []:
         return {"tasks": [], "total": 0}

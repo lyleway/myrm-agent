@@ -28,6 +28,15 @@ on:
       - 'myrm-agent-harness/tests/toolkits/acp/**'
       - 'myrm-agent-harness/tests/toolkits/terminal/**'
       - '.github/workflows/harness-cli-contract.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/acp/**'
+      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/terminal/**'
+      - 'myrm-agent-harness/tests/toolkits/acp/**'
+      - 'myrm-agent-harness/tests/toolkits/terminal/**'
+      - '.github/workflows/harness-cli-contract.yml'
   schedule:
     - cron: '23 3 * * 1'
   workflow_dispatch:

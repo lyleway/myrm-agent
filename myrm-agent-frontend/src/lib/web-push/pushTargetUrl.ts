@@ -56,7 +56,8 @@ export function sanitizePushTargetUrl(rawUrl: string, origin: string): string {
 
   const pathname = parsed.pathname;
   if (pathname === '/') {
-    return '/';
+    const approval = parsed.searchParams.get('approval')?.trim();
+    return approval ? `/?approval=${encodeURIComponent(approval)}` : '/';
   }
 
   if (pathname.startsWith(SETTINGS_PATH_PREFIX)) {

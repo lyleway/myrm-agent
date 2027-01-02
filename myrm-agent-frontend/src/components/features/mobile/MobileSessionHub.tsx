@@ -47,6 +47,7 @@ export default function MobileSessionHub() {
   const [recentSessions, setRecentSessions] = useState<RecentSession[]>([]);
   const [slots, setSlots] = useState<{ max: number; available: number } | null>(null);
   const [curtain, setCurtain] = useState<CurtainStatus | null>(null);
+  const [pendingTaskApprovals, setPendingTaskApprovals] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openingChatId, setOpeningChatId] = useState<string | null>(null);
@@ -72,12 +73,14 @@ export default function MobileSessionHub() {
       setRecentSessions(data.recentSessions ?? []);
       setSlots({ max: data.maxConcurrent ?? 0, available: data.availableSlots ?? 0 });
       setCurtain(data.curtain ?? null);
+      setPendingTaskApprovals(data.pendingTaskApprovals ?? 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('loadFailed'));
       setSessions([]);
       setRecentSessions([]);
       setSlots(null);
       setCurtain(null);
+      setPendingTaskApprovals(0);
     } finally {
       setLoading(false);
     }
@@ -224,6 +227,16 @@ export default function MobileSessionHub() {
             >
               <IconShieldCheck className="h-3.5 w-3.5" />
               {t('curtainActive')}
+            </output>
+          ) : null}
+          {pendingTaskApprovals > 0 ? (
+            <output
+              data-testid="pending-task-approvals-hint"
+              className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
+              aria-live="polite"
+            >
+              <IconShieldCheck className="h-3.5 w-3.5" />
+              {t('pendingTaskApprovals', { count: pendingTaskApprovals })}
             </output>
           ) : null}
           <E2EESecurityPanel {...e2ee} />

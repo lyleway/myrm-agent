@@ -5,6 +5,9 @@ name: Desktop release contracts
 # No path filter: the tests read files across the repository, and a list of paths stops covering a file the day a
 # test starts reading it. tests/architecture/test_gate_workflow_triggers.py pins that neither trigger takes one.
 on:
+  push:
+    branches:
+      - main
   pull_request:
 
 concurrency:

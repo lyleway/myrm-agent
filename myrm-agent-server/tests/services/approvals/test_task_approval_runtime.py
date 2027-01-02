@@ -20,16 +20,21 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from myrm_agent_harness.toolkits.acp.types import PermissionVerdict
+from myrm_agent_harness.utils import CancellationToken
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.database.models.approval import ApprovalRecord
 from app.database.models.kanban import KanbanTaskModel, KanbanTaskRunModel
 from app.services.approvals.external_agent_permission import (
     NO_ANSWER_MESSAGE,
     TASK_RUN_INACTIVE_MESSAGE,
+    PendingPermissionAnswers,
     pending_permission_answers,
 )
 from app.services.approvals.registry import ApprovalRegistry
 from app.services.external_agents.permission_broker import ChatPermissionBroker
+from app.services.kanban.task_approvals import withdraw_task_approvals
+from app.services.kanban.task_runner.external.permissions import UnansweredWatch
 from tests.services.approvals.task_approval_testkit import (
     RUN_ID,
     TASK_ID,
@@ -120,6 +125,73 @@ class TestActiveTaskApprovalValidation:
         assert verdict.allowed is False
         assert record.payload["command"] == "pytest -q"
 
+    @pytest.mark.parametrize("run_id", ["", None])
+    @pytest.mark.asyncio
+    async def test_approval_is_refused_when_run_binding_is_missing(
+        self, db_factory: async_sessionmaker[AsyncSession], run_id: str | None
+    ) -> None:
+        async with db_factory() as db:
+            await seed_task(db)
+            await db.commit()
+        record = await create_task_approval(run_id=run_id)
+        waiter = pending_permission_answers.expect(record.id)
+
+        resolved = await ApprovalRegistry.resolve_approval(record.id, "approve")
+
+        assert resolved is not None and resolved.status == "CANCELLED"
+        assert "missing_run_binding" in (resolved.reason or "")
+        assert (await asyncio.wait_for(waiter, timeout=2)).allowed is False
+
+    @pytest.mark.asyncio
+    async def test_approval_is_refused_when_multiple_active_runs_exist(
+        self, db_factory: async_sessionmaker[AsyncSession]
+    ) -> None:
+        async with db_factory() as db:
+            await seed_task(db)
+            db.add(
+                KanbanTaskRunModel(
+                    id="run-2",
+                    task_id=TASK_ID,
+                    worker_id="w2",
+                    started_at=datetime.now(timezone.utc),
+                    ended_at=None,
+                )
+            )
+            await db.commit()
+        record = await create_task_approval()
+        waiter = pending_permission_answers.expect(record.id)
+
+        resolved = await ApprovalRegistry.resolve_approval(record.id, "approve")
+
+        assert resolved is not None and resolved.status == "CANCELLED"
+        assert "ambiguous_active_run" in (resolved.reason or "")
+        assert (await asyncio.wait_for(waiter, timeout=2)).allowed is False
+
+    @pytest.mark.asyncio
+    async def test_old_run_approval_is_refused_after_task_switches_run(
+        self, db_factory: async_sessionmaker[AsyncSession]
+    ) -> None:
+        async with db_factory() as db:
+            await seed_task(db, run_ended=True)
+            db.add(
+                KanbanTaskRunModel(
+                    id="run-2",
+                    task_id=TASK_ID,
+                    worker_id="w2",
+                    started_at=datetime.now(timezone.utc),
+                    ended_at=None,
+                )
+            )
+            await db.commit()
+        record = await create_task_approval(run_id=RUN_ID)
+        waiter = pending_permission_answers.expect(record.id)
+
+        resolved = await ApprovalRegistry.resolve_approval(record.id, "approve")
+
+        assert resolved is not None and resolved.status == "CANCELLED"
+        assert "run_changed" in (resolved.reason or "")
+        assert (await asyncio.wait_for(waiter, timeout=2)).allowed is False
+
     @pytest.mark.asyncio
     async def test_broker_rechecks_bound_run_after_approval_before_returning_allow(
         self, db_factory: async_sessionmaker[AsyncSession]
@@ -136,7 +208,9 @@ class TestActiveTaskApprovalValidation:
             subject="Fix login",
             ttl_seconds=30,
         )
-        decision = asyncio.create_task(broker.decide(permission_request()))
+        stop = CancellationToken()
+        watch = UnansweredWatch(broker, stop)
+        decision = asyncio.create_task(watch.decide(permission_request()))
         async with asyncio.timeout(5):
             while pending_permission_answers.waiting_count == 0:
                 assert not decision.done()
@@ -146,3 +220,52 @@ class TestActiveTaskApprovalValidation:
             await ApprovalRegistry.resolve_approval(record.id, "approve")
             verdict = await asyncio.wait_for(decision, timeout=5)
         assert verdict == PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)
+        assert stop.is_cancelled is True
+        assert stop.cancel_reason == "task_run_inactive"
+        assert watch.unanswered is False
+
+    @pytest.mark.asyncio
+    async def test_settle_maps_cancelled_task_approval_to_inactive_message_only_for_tasks(self) -> None:
+        answers = PendingPermissionAnswers()
+        task_waiter = answers.expect("task-cancelled")
+        chat_waiter = answers.expect("chat-cancelled")
+
+        answers.settle(ApprovalRecord(id="task-cancelled", task_id="task-1", status="CANCELLED"))
+        answers.settle(ApprovalRecord(id="chat-cancelled", chat_id="chat-1", status="CANCELLED"))
+
+        assert await asyncio.wait_for(task_waiter, timeout=2) == PermissionVerdict(
+            allowed=False, message=TASK_RUN_INACTIVE_MESSAGE
+        )
+        assert await asyncio.wait_for(chat_waiter, timeout=2) == PermissionVerdict(allowed=False)
+
+    @pytest.mark.asyncio
+    async def test_watch_stops_when_task_approval_is_withdrawn(
+        self, db_factory: async_sessionmaker[AsyncSession]
+    ) -> None:
+        async with db_factory() as db:
+            await seed_task(db)
+            await db.commit()
+        broker = ChatPermissionBroker(
+            agent_id="default",
+            chat_id=None,
+            task_id=TASK_ID,
+            task_run_id=RUN_ID,
+            workspace="/work/repo",
+            subject="Fix login",
+            ttl_seconds=30,
+        )
+        stop = CancellationToken()
+        watch = UnansweredWatch(broker, stop)
+        decision = asyncio.create_task(watch.decide(permission_request()))
+        async with asyncio.timeout(5):
+            while pending_permission_answers.waiting_count == 0:
+                assert not decision.done()
+                await asyncio.sleep(0.01)
+        assert await withdraw_task_approvals(TASK_ID, note="Withdrawn: task cancelled") == 1
+
+        verdict = await asyncio.wait_for(decision, timeout=5)
+
+        assert verdict == PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)
+        assert stop.is_cancelled is True
+        assert stop.cancel_reason == "task_run_inactive"
+        assert watch.unanswered is False

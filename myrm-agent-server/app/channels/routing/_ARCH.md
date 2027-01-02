@@ -143,7 +143,8 @@ if msg.metadata.get("callback_prefix") == "act" and msg.content.startswith("appr
    sweep) gets the same card edit and the handler exits (prevents status flip on duplicate
    button clicks).
 4. **Edits** the original IM message to the localized status line
-   (`approval_resolved_approved` / `approval_resolved_denied`, e.g. "Approved by
+   (`approval_resolved_approved` / `approval_resolved_denied` only for real `APPROVED` / `REJECTED` record statuses;
+   expired or withdrawn task approvals show `approval_already_resolved`, e.g. "Approved by
    @user") so stale buttons stop inviting clicks.
 5. **Routes by type** — a held reply (`action_type == "outbound_draft"`) ends at
    step 4: `resolve_approval` has already sent or released it (see *Held Replies*),

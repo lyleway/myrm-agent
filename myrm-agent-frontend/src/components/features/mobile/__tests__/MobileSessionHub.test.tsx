@@ -151,6 +151,22 @@ describe('MobileSessionHub task composition', () => {
 
     await screen.findByText('badge');
     expect(screen.queryByText('curtainActive')).not.toBeInTheDocument();
+    expect(screen.queryByText('pendingTaskApprovals')).not.toBeInTheDocument();
+  });
+
+  it('shows a read-only hint when desktop task approvals are waiting', async () => {
+    mockRemoteAccess.getMobileSessions.mockResolvedValue({
+      activeSessions: [],
+      recentSessions: [],
+      maxConcurrent: 3,
+      availableSlots: 3,
+      pendingTaskApprovals: 2,
+    });
+    render(<MobileSessionHub />);
+
+    const hint = await screen.findByText('pendingTaskApprovals');
+    expect(hint.closest('output')).not.toBeNull();
+    expect(hint.closest('button')).toBeNull();
   });
 
   it('hides the curtain shield on non-desktop deployments', async () => {
@@ -308,12 +324,10 @@ describe('MobileSessionHub stop from running card', () => {
   it('stops a running session from the card and refreshes the list', async () => {
     render(<MobileSessionHub />);
     await act(async () => {});
-
     const callsBefore = mockRemoteAccess.getMobileSessions.mock.calls.length;
     await act(async () => {
       fireEvent.click(screen.getByText('stop'));
     });
-
     expect(mockCancelActiveChatAgent).toHaveBeenCalledWith('c1');
     expect(mockShowI18nToast).toHaveBeenCalledWith('agent.mobileCommand.stopTaskSuccess', undefined, {
       type: 'success',
@@ -321,7 +335,6 @@ describe('MobileSessionHub stop from running card', () => {
     // A successful stop immediately pulls a fresh session list.
     expect(mockRemoteAccess.getMobileSessions.mock.calls.length).toBeGreaterThan(callsBefore);
   });
-
   it('signals a warning toast when stopping fails', async () => {
     mockCancelActiveChatAgent.mockRejectedValue(new Error('cancel rejected'));
 

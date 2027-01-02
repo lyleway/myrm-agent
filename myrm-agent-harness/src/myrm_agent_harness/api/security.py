@@ -15,8 +15,8 @@ External consumers import here instead of reaching into ``agent.security``.
 - core.security.missing_semantics::MissingSemanticsBlockedError (POS: 缺失语义门禁阻断异常，宿主按类型拦截并提示用户)
 - core.security.safe_git::GitHardeningError / HARDENED_GIT_ENV / hardened_git_argv / hardened_git_argv_async / require_own_repository (POS: 应用自己发起的 git 命令所用的加固 argv 与写树命令的无提示环境，仓库自带配置无法借此执行程序，且文件夹的仓库必须是它自己的)
 - utils.url_syntax::parse_outbound_url (POS: 外发 URL 的规范写法与语法校验，返回规范 URL 与主机名，或拒绝原因)
-- core.security.credential_binding::CredentialBinding (POS: 凭据可填入的网站来源与桌面应用，按规范写法规范化)
-- toolkits.browser.session.site_sign_out::SignOutBlockedError, sign_out_of_contexts, delete_saved_sessions_of (POS: 撤销某网站的登录，凭据删除或改绑到别的网站时使用；某个浏览器无法清除存储时抛出阻断异常)
+- core.security.credential_binding::CredentialBinding, SignOutBlockedError (POS: 凭据可填入的网站来源与桌面应用，按规范写法规范化；撤销登录无法完成时的阻断异常，定义在此以免服务端导入浏览器栈)
+- toolkits.browser.session.site_sign_out::sign_out_of_contexts, delete_saved_sessions_of (POS: 撤销某网站的登录，凭据删除或改绑到别的网站时使用)
 
 [OUTPUT]
 - myrm_agent_harness.api.security → server 统一安全策略、隐私策略预演、挂机安全气囊、锁屏/在场探针与遮罩窗截图排除、隐私与缺失语义门禁阻断异常、加固 git 命令 argv 导出接口、外发 URL 的规范写法与语法校验、凭据绑定（CredentialBinding）、撤销某网站的登录（sign_out_of_contexts / delete_saved_sessions_of）及其阻断异常（SignOutBlockedError）
@@ -64,7 +64,7 @@ if TYPE_CHECKING:
         get_process_managed_approval_revision,
         load_managed_approval_policy_from_env,
     )
-    from myrm_agent_harness.core.security.credential_binding import CredentialBinding
+    from myrm_agent_harness.core.security.credential_binding import CredentialBinding, SignOutBlockedError
     from myrm_agent_harness.core.security.guards.privacy_ladder import PrivacyFailClosedViolationError
     from myrm_agent_harness.core.security.missing_semantics import MissingSemanticsBlockedError
     from myrm_agent_harness.core.security.safe_git import (
@@ -76,7 +76,6 @@ if TYPE_CHECKING:
     )
     from myrm_agent_harness.core.security.spend.spend_governor import SpendGovernor, SpendGovernorConfig
     from myrm_agent_harness.toolkits.browser.session.site_sign_out import (
-        SignOutBlockedError,
         delete_saved_sessions_of,
         sign_out_of_contexts,
     )
@@ -121,7 +120,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "ReadOnlySSHValidator": ("myrm_agent_harness.toolkits.ssh_remote", "ReadOnlySSHValidator"),
     "ScreenDetector": ("myrm_agent_harness.toolkits.computer_use.screen_detector", "ScreenDetector"),
     "ScreenLockState": ("myrm_agent_harness.toolkits.computer_use.types", "ScreenLockState"),
-    "SignOutBlockedError": ("myrm_agent_harness.toolkits.browser.session.site_sign_out", "SignOutBlockedError"),
+    "SignOutBlockedError": ("myrm_agent_harness.core.security.credential_binding", "SignOutBlockedError"),
     "SpendGovernor": ("myrm_agent_harness.core.security.spend.spend_governor", "SpendGovernor"),
     "SpendGovernorConfig": ("myrm_agent_harness.core.security.spend.spend_governor", "SpendGovernorConfig"),
     "TaintLabel": ("myrm_agent_harness.agent.security.guards", "TaintLabel"),

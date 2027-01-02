@@ -4,7 +4,7 @@ import logging
 import uuid
 from typing import Sequence
 
-from myrm_agent_harness.api.security import CredentialBinding, delete_saved_sessions_of, sign_out_of_contexts
+from myrm_agent_harness.api.security import CredentialBinding
 from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 from myrm_agent_harness.utils.crypto.config_crypto import ConfigCrypto
 from sqlalchemy import select
@@ -36,6 +36,9 @@ async def _sign_out_of_origin(origin: str) -> None:
     The live contexts of this process's pool are cleared first. A context that cannot be cleared raises before any
     saved session is touched, so the caller keeps the credential and a retry repeats the whole sign-out.
     """
+    # The browser session package loads the whole browser stack, so the sign-out imports it when it runs, not at startup.
+    from myrm_agent_harness.api.security import delete_saved_sessions_of, sign_out_of_contexts
+
     pool = await running_browser_pool()
     contexts = pool.held_contexts() if pool is not None else []
     await sign_out_of_contexts(contexts, origin)

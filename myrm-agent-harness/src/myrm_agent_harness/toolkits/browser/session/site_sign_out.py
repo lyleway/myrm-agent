@@ -5,11 +5,11 @@
 - session.session_persistence::SessionPersistence (POS: the rule that decides which cookies a host is sent)
 - session.storage_state::origin_of (POS: the origin of an open tab)
 - session_vault::CorruptedSessionError, SessionEntry, SessionVault (POS: the saved sessions the sign-out removes)
+- core.security.credential_binding::SignOutBlockedError (POS: raised when a context cannot clear its storage)
 
 [OUTPUT]
 - sign_out_of_contexts: clears a website's cookies and origin storage in each context
 - delete_saved_sessions_of: deletes the saved sessions that hold a login of a website, and returns their domains
-- SignOutBlockedError: a context cannot clear its storage because its browser has no DevTools protocol (Firefox)
 
 [POS]
 Used when a credential bound to a website is deleted or bound elsewhere: the login its agents left behind must not
@@ -24,6 +24,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from myrm_agent_harness.core.security.credential_binding import SignOutBlockedError
 from myrm_agent_harness.toolkits.browser.session.session_persistence import SessionPersistence
 from myrm_agent_harness.toolkits.browser.session.storage_state import origin_of
 from myrm_agent_harness.toolkits.browser.session_vault import CorruptedSessionError
@@ -36,10 +37,6 @@ if TYPE_CHECKING:
 # What a website keeps under its origin. Cookies are cleared by domain instead: a browser sends a cookie by the domain
 # it was set for, which is not the origin.
 _ORIGIN_STORAGE_TYPES = "local_storage,indexeddb,cache_storage,service_workers"
-
-
-class SignOutBlockedError(RuntimeError):
-    """A browser that is still open cannot clear a website's storage, so the sign-out is not complete."""
 
 
 async def sign_out_of_contexts(contexts: Iterable[BrowserContext], origin: str) -> None:

@@ -1,6 +1,17 @@
 name: Server unit tests
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-server/**'
+      - 'myrm-agent-harness/src/**'
+      - 'myrm-agent-harness/pyproject.toml'
+      - 'myrm-agent-harness/uv.lock'
+      - 'myrm-agent-relay/src/**'
+      - 'shared/**'
+      - '.github/workflows/server-unit-tests.yml'
   pull_request:
     paths:
       - 'myrm-agent-server/**'

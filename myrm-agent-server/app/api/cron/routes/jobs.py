@@ -5,11 +5,12 @@ Thin delegation layer: parameter parsing → CronManager → response conversion
 [INPUT]
 - cron.routes.helpers (POS: conversion utilities and manager accessor)
 - cron.schemas (POS: request/response Pydantic models)
+- remote_access.mobile_gate::admitted_by_pair_token (POS: whether the request was admitted on a pair token)
 - services.risk.refusal::reject_if_risky (POS: refuses a job prompt a risk rule holds)
 - cron.routes.helpers::_check_allowed_roots (POS: allowed roots pass the workspace path gate before they are stored)
 
 [OUTPUT]
-- GET /  — list jobs (paginated)
+- GET /  — list jobs (paginated); paired phones receive only the MobileCronJobsListResponse summary whitelist
 - POST / — create job
 - GET /{job_id} — get single job
 - PATCH /{job_id} — update job
@@ -17,14 +18,16 @@ Thin delegation layer: parameter parsing → CronManager → response conversion
 
 [POS]
 Cron job CRUD REST endpoints. Lifecycle action endpoints (duplicate, pause, resume, trigger,
-test-delivery, reset-baseline) are located in `actions.py`.
+test-delivery, reset-baseline) are located in `actions.py`. The paired-phone list branch returns the whitelist JSON
+directly instead of passing through CronJobResponse, so sensitive delivery/trigger/prompt fields never serialize.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from myrm_agent_harness.toolkits.cron.types import DeliveryConfig, FailureAlertConfig
 
 from app.api.cron.schemas import (
@@ -32,9 +35,11 @@ from app.api.cron.schemas import (
     CronJobResponse,
     CronJobsListResponse,
     CronJobUpdate,
+    MobileCronJobsListResponse,
 )
 from app.core.cron.adapters.tools_policy import normalize_cron_tools_allowed
 from app.core.infra.ingress_requirement import invalidate_ingress_requirement_cache
+from app.remote_access.mobile_gate import admitted_by_pair_token
 from app.services.risk.refusal import reject_if_risky
 
 from . import helpers as _h
@@ -44,12 +49,13 @@ router = APIRouter()
 
 @router.get("/", response_model=CronJobsListResponse)
 async def list_jobs(
+    request: Request,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     search: str | None = Query(None, max_length=200),
     chat_id: str | None = Query(None, max_length=255),
     project_id: str | None = Query(None, max_length=255),
-) -> CronJobsListResponse:
+) -> CronJobsListResponse | JSONResponse:
     mgr = _h._get_manager()
 
     name_filter = search.strip() if search else None
@@ -72,6 +78,17 @@ async def list_jobs(
     else:
         total = await mgr.count_jobs()
 
+    has_more = offset + limit < total
+    if admitted_by_pair_token(request):
+        summary = MobileCronJobsListResponse(
+            items=_h._jobs_to_mobile_summaries(jobs),
+            total=total,
+            offset=offset,
+            limit=limit,
+            has_more=has_more,
+        )
+        return JSONResponse(content=summary.model_dump(mode="json"))
+
     job_ids = [j.id for j in jobs if j.monitor_config]
     monitor_states = await mgr.batch_get_monitor_states(job_ids) if job_ids else {}
 
@@ -80,7 +97,7 @@ async def list_jobs(
         total=total,
         offset=offset,
         limit=limit,
-        has_more=offset + limit < total,
+        has_more=has_more,
     )
 
 

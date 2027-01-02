@@ -13096,7 +13096,8 @@
     "slotsFull": "并行额度已满，请先结束或等待一个进行中的任务。",
     "stop": "停止",
     "stopping": "正在停止…",
-    "curtainActive": "工位屏幕已防窥保护"
+    "curtainActive": "工位屏幕已防窥保护",
+    "pendingTaskApprovals": "有后台任务权限待电脑端处理（{count} 条）"
   },
   "mobileShell": {
     "statusBanner": "移动端壳状态指示",
