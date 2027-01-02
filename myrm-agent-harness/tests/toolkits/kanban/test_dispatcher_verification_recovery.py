@@ -252,7 +252,9 @@ async def test_quality_failure_keeps_worker_retry_pipeline() -> None:
     assert final.retry_count == 1
     assert final.error == "criteria not met"
     assert runner.calls == []
-    assert final.metadata["verification"]["outcome"] == "quality_failed"
+    record = final.metadata.get("verification")
+    assert isinstance(record, dict)
+    assert record["outcome"] == "quality_failed"
 
 
 @pytest.mark.asyncio

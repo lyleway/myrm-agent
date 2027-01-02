@@ -7,12 +7,13 @@
 [OUTPUT]
 - VERIFICATION_TIMEOUT_SECONDS / VERIFICATION_JUDGE_RETRY_LIMIT / VERIFICATION_JUDGE_RETRY_DELAY_SECONDS
 - VerificationSnapshot, capture_task_snapshot, current_task_for_snapshot, task_snapshot_current
-- VerificationLoopResult, run_verification_with_recovery, verification_record
+- VerificationLoopResult, run_verification_with_recovery, verification_record, verification_timeout_seconds
 
 [POS]
 Verifier-recovery helper of the kanban dispatcher: runs each verifier call inside one fresh ``verification_cycle``
-context (so shell-result reuse never crosses worker runs), classifies unconfigured / quality-failed / judge-unavailable
-endings, retries only the unavailable judge path within a bounded attempt budget, and fails closed when the semantic
+context (so shell-result reuse never crosses worker runs), bounds the outer call by the judge timeout plus each
+configured shell criterion's own timeout, classifies unconfigured / quality-failed / judge-unavailable endings,
+retries only the unavailable judge path within a bounded attempt budget, and fails closed when the semantic
 task/run snapshot changes while verification is in flight.
 """
 
@@ -130,6 +131,20 @@ class VerificationLoopResult:
     judge_fault: bool = False
 
 
+def verification_timeout_seconds(task: KanbanTask) -> float:
+    """Outer wait_for budget: judge timeout plus each configured shell criterion's own timeout."""
+    raw = task.metadata.get("completion_criteria")
+    shell_budget = 0.0
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict) or item.get("type") != "shell":
+                continue
+            raw_timeout = item.get("timeout_seconds", 60)
+            valid = isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool) and raw_timeout > 0
+            shell_budget += float(raw_timeout) if valid else 60.0
+    return VERIFICATION_TIMEOUT_SECONDS + shell_budget
+
+
 def _unavailable_result(reason: str, error_logs: str) -> VerificationResult:
     return VerificationResult(
         passed=False,
@@ -195,15 +210,16 @@ async def run_verification_with_recovery(
         _enter_verification_cycle(stack, verifier)
         while True:
             attempts += 1
+            budget = verification_timeout_seconds(task)
             try:
                 verification = await asyncio.wait_for(
                     verifier.verify(task, result),
-                    timeout=VERIFICATION_TIMEOUT_SECONDS,
+                    timeout=budget,
                 )
             except TimeoutError:
                 verification = _unavailable_result(
                     "Verification judge timed out",
-                    f"Verification exceeded {VERIFICATION_TIMEOUT_SECONDS:.1f}s",
+                    f"Verification exceeded {budget:.1f}s",
                 )
                 judge_fault = True
             except Exception as exc:

@@ -90,7 +90,11 @@ Protocol-first architecture with strict framework-business separation.
    agent_id/external_agent) so unrelated title/description edits are preserved while a cancelled,
    rewritten, reassigned or re-queued task is never overwritten; a still-RUNNING task whose
    semantic fields changed during verification has its run reclaimed and moves to HUMAN review.
-   60-second timeout prevents verifier hangs from blocking the dispatcher.
+   The verifier's own LLM judge call is bounded by 60 seconds, while the dispatcher's outer
+   guard budget adds every configured shell criterion's `timeout_seconds` on top so legitimate
+   long shell tests are not killed as judge timeouts; the task heartbeat keeps refreshing until
+   the outcome handler returns (stopped in `finally`), so a judge retry chain is never
+   zombie-reclaimed into a worker re-dispatch.
 
 7. **Complete event chain**: Every lifecycle transition produces a `TaskEvent`.
    Task creation emits `CREATED`, status moves emit their corresponding kind,
@@ -382,9 +386,9 @@ Protocol-first architecture with strict framework-business separation.
 | `stores.py` | InMemoryKanbanStore (test/reference, with DFS cycle detection) |
 | `dispatch_gate.py` | `DispatchGate` — the per-task question the dispatcher asks its host before claiming a READY task (exported from the package root) |
 | `dispatcher.py` | Event-driven scheduler facade — event emission, wake, board hot-swap and the start/stop lifecycle (cooperative `stop`) |
-| `dispatcher_dispatch.py` | Dispatch loop and single-task execution mixin: the loop asks `DispatchGate(task)` about each READY task before claiming it (a task the host cannot run now stays queued and is asked about again on the next wake cycle, while the tasks it can run go on; a refused task does not use up a slot), execution bookkeeping failures become one log line; owns the cooperative loop shutdown (`_sleep_unless_stopped`, `_join_loops`) |
+| `dispatcher_dispatch.py` | Dispatch loop and single-task execution mixin: the loop asks `DispatchGate(task)` about each READY task before claiming it (a task the host cannot run now stays queued and is asked about again on the next wake cycle, while the tasks it can run go on; a refused task does not use up a slot), execution bookkeeping failures become one log line; task heartbeat runs through the outcome/verification handler and is cancelled in `finally`; owns the cooperative loop shutdown (`_sleep_unless_stopped`, `_join_loops`) |
 | `dispatcher_outcome.py` | Success/blocked handling mixin: completion verification outcome routing (unconfigured/passed with fresh-task completion preserving unrelated edits, quality-failed via `_handle_failure`, judge-unavailable via bounded semantic recovery then HUMAN block with preserved result and verification metadata), stale-verification handling (silently abandon cancelled/archived/requeued tasks; reclaim run and HUMAN-block a still-RUNNING task whose semantic fields were edited), IN_REVIEW routing, result persistence and dependency promotion (`_promote_dependents`); a run's token usage and cost are taken from the stored task (`take_run_usage`) into the run record |
-| `dispatcher_verification.py` | Verification recovery loop and semantic-snapshot guard: enters the verifier's optional `verification_cycle` context (per-run shell cache scope), captures the verification-relevant task snapshot, runs verifier with timeout, retries `JUDGE_UNAVAILABLE` up to a bounded limit, and returns fresh current task / stale signal; serializes the persisted verification record (outcome/attempts/evidence) |
+| `dispatcher_verification.py` | Verification recovery loop and semantic-snapshot guard: enters the verifier's optional `verification_cycle` context (per-run shell cache scope), captures the verification-relevant task snapshot, runs verifier with an outer timeout budget equal to the judge timeout plus configured shell timeouts, retries `JUDGE_UNAVAILABLE` up to a bounded limit, and returns fresh current task / stale signal; serializes the persisted verification record (outcome/attempts/evidence) |
 | `dispatcher_failure.py` | Failure/timeout/retry pipeline mixin for KanbanDispatcher, plus the `retry_task` entry point for FAILED tasks; a failed run's usage is taken the same way (`take_run_usage`) |
 | `retry.py` | `retry_failed_task` — the single manual-retry implementation (reset, CAS to READY, audit event, double-submit lock) shared by the dispatcher and the orchestrator tool |
 | `dispatcher_zombie.py` | Zombie detection, heartbeat monitoring, scheduled wakeup, and startup orphan rescue mixin (its loop sleeps end on stop) |

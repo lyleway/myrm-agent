@@ -15,6 +15,8 @@ needs one) stays queued instead of failing in a burst at boot, while the tasks i
 bookkeeping failures are absorbed into one log line per task. Stopping the dispatcher
 ends the loops at an iteration boundary (never inside a store call) with cancellation as a bounded fallback.
 Outcome handlers accept optional preserved-result / verification-metadata arguments for judge-fault blocking.
+The heartbeat runs until the outcome handler completes (verification included) and is cancelled in ``finally``,
+so a judge retry chain is never mistaken for a zombie while still finalizing the result.
 Mixin host must provide the state and handlers declared in the class body.
 """
 
@@ -234,9 +236,6 @@ class KanbanDispatcherDispatchMixin:
 
         try:
             exec_output = await self._runner.run(task)
-            heartbeat_handle.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await heartbeat_handle
 
             if isinstance(exec_output, TaskExecutionResult):
                 if exec_output.is_success:
@@ -270,12 +269,8 @@ class KanbanDispatcherDispatchMixin:
                     else:
                         await self._handle_failure(task_id, result_text, run.run_id)
         except asyncio.CancelledError:
-            heartbeat_handle.cancel()
             raise
         except TaskTimeoutError as exc:
-            heartbeat_handle.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await heartbeat_handle
             await self._handle_timeout(
                 task_id,
                 str(exc),
@@ -284,7 +279,8 @@ class KanbanDispatcherDispatchMixin:
                 limit_seconds=exc.limit_seconds,
             )
         except Exception as exc:
+            await self._handle_failure(task_id, str(exc), run.run_id)
+        finally:
             heartbeat_handle.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat_handle
-            await self._handle_failure(task_id, str(exc), run.run_id)
