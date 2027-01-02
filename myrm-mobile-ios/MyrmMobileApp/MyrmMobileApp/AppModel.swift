@@ -182,6 +182,10 @@ final class AppModel: ObservableObject {
         approvalReceipts = ([entry] + approvalReceipts.filter { $0.id != id }).prefix(3).map { $0 }
     }
 
+    func dismissReceipts() {
+        approvalReceipts = []
+    }
+
     func apply(session: HostSession, reload: Bool) {
         closeChatStream()
         activeHostID = session.record.profileID
@@ -251,12 +255,5 @@ final class AppModel: ObservableObject {
     func isCurrentSession(_ session: HostSession) -> Bool {
         guard let current = currentSession else { return false }
         return current === session && session.isActive
-    }
-
-    static func describe(_ error: Error) -> String {
-        if let localized = error as? LocalizedError, let description = localized.errorDescription {
-            return description
-        }
-        return error.localizedDescription
     }
 }

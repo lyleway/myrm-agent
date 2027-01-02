@@ -171,7 +171,7 @@ class MobilePushDeviceService:
             raise ValueError("host_id is not a host identity")
         if _DEVICE_ID_PATTERN.fullmatch(device_id) is None:
             raise ValueError("device_id is not a valid device identifier")
-        if not token or len(token) > 4096 or any(char.isspace() or ord(char) < 32 for char in token):
+        if not token or len(token) > 4096 or any(char.isspace() or not char.isprintable() for char in token):
             raise ValueError("token is not a valid push token")
         kind = _transport(transport)
         provenance = credential_class.value if credential_class is not None else None

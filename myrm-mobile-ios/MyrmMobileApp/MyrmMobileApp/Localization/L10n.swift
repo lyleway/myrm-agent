@@ -116,7 +116,6 @@ enum L10n {
         "settings.title": "设置",
         "settings.scan_add": "扫一扫连接新电脑",
         "settings.devices": "已连接的电脑",
-        "settings.add_slot": "添加电脑槽位",
         "settings.device_connected": "已连接",
         "settings.device_disconnected": "未连接",
         "settings.appearance": "外观",
@@ -140,7 +139,6 @@ enum L10n {
         "settings.pair_success": "已成功连接电脑",
         "settings.pair_invalid": "这个二维码或口令无效，请重新生成后再试",
         "settings.pair_failed": "连接失败，请确认电脑端在线后重试",
-        "settings.intent_received": "已读取连接口令，请在连接诊断中核对并确认连接。",
         "settings.revoke_success": "已断开该电脑连接",
         "schedules.title": "定时计划",
         "schedules.empty": "暂时没有定时计划。",
@@ -153,6 +151,11 @@ enum L10n {
         "qr.title": "扫描连接二维码",
         "qr.hint": "将电脑端显示的二维码置于框内",
         "qr.fallback_manual": "改用粘贴口令",
+        "pairing.confirm_title": "确认连接电脑",
+        "pairing.host_label": "电脑名称",
+        "pairing.origin_label": "连接地址",
+        "pairing.channel_label": "连接方式",
+        "pairing.safety_code_label": "安全核对码",
     ]
 
     static let en: [String: String] = [
@@ -248,7 +251,6 @@ enum L10n {
         "settings.title": "Settings",
         "settings.scan_add": "Scan to add computer",
         "settings.devices": "Connected computers",
-        "settings.add_slot": "Add computer slot",
         "settings.device_connected": "Connected",
         "settings.device_disconnected": "Disconnected",
         "settings.appearance": "Appearance",
@@ -272,7 +274,6 @@ enum L10n {
         "settings.pair_success": "Connected to computer",
         "settings.pair_invalid": "Invalid QR code or link. Please generate a fresh one.",
         "settings.pair_failed": "Connection failed. Make sure your computer is online.",
-        "settings.intent_received": "Pairing link loaded. Review and confirm in Connection diagnostics.",
         "settings.revoke_success": "Computer disconnected",
         "schedules.title": "Schedules",
         "schedules.empty": "No scheduled tasks yet.",
@@ -285,6 +286,11 @@ enum L10n {
         "qr.title": "Scan pairing code",
         "qr.hint": "Align the QR code shown on your computer",
         "qr.fallback_manual": "Paste link instead",
+        "pairing.confirm_title": "Confirm connection",
+        "pairing.host_label": "Computer",
+        "pairing.origin_label": "Address",
+        "pairing.channel_label": "Connection",
+        "pairing.safety_code_label": "Safety code",
     ]
 
     static func text(_ key: String, language: AppLanguage) -> String {

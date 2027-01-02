@@ -101,16 +101,19 @@ def test_unregister_removes_only_that_device_and_transport(server_client: TestCl
         assert status == 200
 
     status, body = phone.call("POST", _UNREGISTER, hub, {"deviceId": "device-1", "transport": "apns"})
-    assert (status, _data(body)) == (200, {"hostId": current_host_id(), "deviceId": "device-1", "removed": 1})
+    assert (status, _data(body)) == (
+        200,
+        {"hostId": current_host_id(), "deviceId": "device-1", "transport": "apns", "removed": True},
+    )
 
     status, body = phone.call("POST", _UNREGISTER, hub, {"deviceId": "device-1"})
-    assert (status, _data(body)["removed"]) == (200, 1)
+    assert (status, _data(body)["removed"]) == (200, True)
 
     status, body = phone.call("POST", _UNREGISTER, hub, {"deviceId": "device-2"})
-    assert (status, _data(body)["removed"]) == (200, 1)
+    assert (status, _data(body)["removed"]) == (200, True)
 
     status, body = phone.call("POST", _UNREGISTER, hub, {"deviceId": "device-2"})
-    assert (status, _data(body)["removed"]) == (200, 0)
+    assert (status, _data(body)["removed"]) == (200, False)
 
 
 def test_push_registration_requires_a_hub_list_token_and_the_post_method(server_client: TestClient) -> None:

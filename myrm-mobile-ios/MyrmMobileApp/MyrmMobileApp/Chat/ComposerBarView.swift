@@ -30,14 +30,26 @@ struct ComposerBarView: View {
             .padding(.vertical, 8)
 
             if isStreaming {
-                Button(action: onStop) {
-                    Image(systemName: "stop.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.foreground)
-                        .frame(width: 36, height: 36)
-                        .background(palette.secondary, in: Circle())
+                HStack(spacing: 6) {
+                    if canSend {
+                        Button(action: onSend) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.primaryForeground)
+                                .frame(width: 36, height: 36)
+                                .background(palette.primary, in: Circle())
+                        }
+                        .accessibilityLabel(L10n.text("chat.send", language: language))
+                    }
+                    Button(action: onStop) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.foreground)
+                            .frame(width: 36, height: 36)
+                            .background(palette.secondary, in: Circle())
+                    }
+                    .accessibilityLabel(L10n.text("chat.stop", language: language))
                 }
-                .accessibilityLabel(L10n.text("chat.stop", language: language))
             } else {
                 Button(action: onSend) {
                     Image(systemName: "arrow.up")

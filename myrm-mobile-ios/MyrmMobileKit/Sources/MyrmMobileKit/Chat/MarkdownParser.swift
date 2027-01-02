@@ -288,4 +288,9 @@ public enum ChatPresentationHelpers {
         let cleanProject = projectID.trimmingCharacters(in: .whitespacesAndNewlines)
         return (cleanAgent, cleanProject.isEmpty ? nil : cleanProject, cleanMessage)
     }
+
+    public static func scrollTriggerKey(lastID: String?, lastLength: Int) -> String {
+        guard let lastID, !lastID.isEmpty else { return "" }
+        return "\(lastID):\(lastLength)"
+    }
 }

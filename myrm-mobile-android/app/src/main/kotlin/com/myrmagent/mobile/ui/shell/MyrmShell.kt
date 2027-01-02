@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ fun MyrmShell(viewModel: MyrmViewModel) {
     val activeHostId by viewModel.activeHostId.collectAsStateWithLifecycle()
     val activeHost = hosts.firstOrNull { it.id == activeHostId } ?: hosts.firstOrNull()
     val pairingInput by viewModel.pairingInput.collectAsStateWithLifecycle()
+    val pendingIntentPreview by viewModel.pendingIntentPreview.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
     val hub by viewModel.hub.collectAsStateWithLifecycle()
@@ -95,6 +98,13 @@ fun MyrmShell(viewModel: MyrmViewModel) {
             onOpenScanner = { overlay = ActiveOverlay.SCANNER },
             onCameraUnavailable = viewModel::reportScanFallback,
         )
+        pendingIntentPreview?.let { preview ->
+            IntentPairingConfirmDialog(
+                preview = preview,
+                onConfirm = viewModel::confirmPendingIntentPairing,
+                onCancel = viewModel::cancelPendingIntentPairing,
+            )
+        }
         return
     }
 
@@ -120,6 +130,9 @@ fun MyrmShell(viewModel: MyrmViewModel) {
                 onOpenChat = { chatId ->
                     scope.launch { drawerState.close() }
                     viewModel.openChat(chatId)
+                },
+                onOpenPending = {
+                    scope.launch { drawerState.close() }
                 },
                 onOpenDeviceSettings = {
                     scope.launch { drawerState.close() }
@@ -166,8 +179,43 @@ fun MyrmShell(viewModel: MyrmViewModel) {
                 }
                 else -> Unit
             }
+            pendingIntentPreview?.let { preview ->
+                IntentPairingConfirmDialog(
+                    preview = preview,
+                    onConfirm = viewModel::confirmPendingIntentPairing,
+                    onCancel = viewModel::cancelPendingIntentPairing,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun IntentPairingConfirmDialog(
+    preview: uniffi.myrm_mobile_core.PairingLinkInfo,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val palette = MyrmThemeTokens.colors
+    val fingerprint = com.myrmagent.mobile.core.KeyFingerprint.ofPublicKeyB64(preview.desktopPublicKeyB64) ?: "-"
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = palette.card,
+        title = { Text(str("pairing.confirm_title"), color = palette.foreground) },
+        text = {
+            Column {
+                Text("${str("pairing.origin_label")}: ${preview.origin}", color = palette.foreground, fontSize = 13.sp)
+                Text("${str("pairing.channel_label")}: ${preview.channel.name}", color = palette.mutedForeground, fontSize = 12.sp)
+                Text("${str("pairing.safety_code_label")}: $fingerprint", color = palette.mutedForeground, fontSize = 12.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text(str("common.cancel"), color = palette.mutedForeground) }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(str("common.confirm"), color = palette.accentWarm) }
+        },
+    )
 }
 
 @Composable

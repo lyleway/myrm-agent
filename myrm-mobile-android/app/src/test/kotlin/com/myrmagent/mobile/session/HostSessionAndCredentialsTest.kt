@@ -149,6 +149,53 @@ class HostSessionAndCredentialsTest {
         }
     }
 
+    @Test
+    fun addAndPairHostIsAtomicOnFailureAndPreservesExistingHostOnSuccess() {
+        val server = InteropServer.start()
+        val store = InMemoryCredentialStore()
+        val roster = HostRoster(FakeKeyValueStore())
+        var manager: HostSessionManager? = null
+        try {
+            val active =
+                HostSessionManager(
+                    roster = roster,
+                    credentialStore = store,
+                    transportFactory = { OkHttpTransport() },
+                    clientFactory = { record, credentials -> MobileClient(record.toProfile(), credentials) },
+                )
+            manager = active
+            active.start()
+            val tokenOne = makePairToken("chat-one")
+            active.pairHost("server", pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenOne))
+            val originalSession = active.activeSession.value!!
+            val hostsBefore = active.hosts.value.size
+
+            var failed = false
+            try {
+                active.addAndPairHost("https://broken.example/mobile#invalid")
+            } catch (_: Throwable) {
+                failed = true
+            }
+            assertTrue(failed)
+            assertEquals(hostsBefore, active.hosts.value.size)
+            assertEquals("server", active.activeHostId.value)
+            assertTrue(active.activeSession.value === originalSession)
+            assertEquals(tokenOne, store.load("myrm-mobile-core:server:pair_token"))
+
+            val tokenTwo = makePairToken("chat-two")
+            active.addAndPairHost(pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenTwo))
+            val newId = active.activeHostId.value!!
+            assertEquals(hostsBefore + 1, active.hosts.value.size)
+            assertTrue(newId != "server")
+            assertEquals(tokenOne, store.load("myrm-mobile-core:server:pair_token"))
+            assertEquals(tokenTwo, store.load("myrm-mobile-core:$newId:pair_token"))
+            assertTrue(active.hosts.value.first { it.id == newId }.paired)
+        } finally {
+            manager?.close()
+            server.close()
+        }
+    }
+
     private fun sampleApprovalBatch() =
         parseToolApprovalEvent(
             """

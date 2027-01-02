@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myrmagent.mobile.session.StreamStatus
+import com.myrmagent.mobile.ui.ComposerSubmissionGuard
 import com.myrmagent.mobile.ui.HtmlPreviewDocument
 import com.myrmagent.mobile.ui.MyrmViewModel
 import com.myrmagent.mobile.ui.ReadOnlyWebViewPreview
@@ -111,9 +112,14 @@ fun ChatCanvas(
         }
     }
 
-    LaunchedEffect(chat.lines.size, chat.lines.lastOrNull()?.text?.length) {
-        if (chat.lines.isNotEmpty() && isNearBottom) {
-            listState.scrollToItem(chat.lines.lastIndex)
+    val lastLine = chat.lines.lastOrNull()
+    val scrollKey = remember(lastLine?.id, lastLine?.text?.length) {
+        ComposerSubmissionGuard.scrollTriggerKey(lastLine?.id?.toString(), lastLine?.text?.length ?: 0)
+    }
+    LaunchedEffect(scrollKey) {
+        val total = listState.layoutInfo.totalItemsCount
+        if (scrollKey.isNotEmpty() && total > 0 && isNearBottom) {
+            listState.scrollToItem(total - 1)
         }
     }
 
@@ -245,7 +251,8 @@ fun ChatCanvas(
                 label = jumpBottomLabel,
                 onClick = {
                     scope.launch {
-                        if (chat.lines.isNotEmpty()) listState.animateScrollToItem(chat.lines.lastIndex)
+                        val total = listState.layoutInfo.totalItemsCount
+                        if (total > 0) listState.animateScrollToItem(total - 1)
                     }
                 },
                 modifier = Modifier

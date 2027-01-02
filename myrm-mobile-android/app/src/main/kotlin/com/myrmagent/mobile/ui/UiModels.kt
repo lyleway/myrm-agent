@@ -65,4 +65,13 @@ object ComposerSubmissionGuard {
         text.isNotBlank() && !isSpawning && hasAgent
 
     fun isPairedActiveHost(paired: Boolean?): Boolean = paired == true
+
+    fun scrollTriggerKey(lastLineId: String?, lastLength: Int): String =
+        if (lastLineId.isNullOrBlank()) "" else "$lastLineId:$lastLength"
+
+    fun shouldRestoreDraftOnError(
+        pendingDraft: String?,
+        currentInput: String,
+        streamStoppedWithError: Boolean,
+    ): Boolean = !pendingDraft.isNullOrBlank() && currentInput.isBlank() && streamStoppedWithError
 }

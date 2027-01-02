@@ -18,9 +18,9 @@ struct PairingConfirmationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 10) {
-                        row(title: L10n.text("settings.devices", language: language), value: preview.displayName)
-                        row(title: L10n.text("onboarding.eyebrow", language: language), value: preview.origin)
-                        row(title: L10n.text("settings.diagnostics", language: language), value: preview.channelLabel)
+                        row(title: L10n.text("pairing.host_label", language: language), value: preview.displayName)
+                        row(title: L10n.text("pairing.origin_label", language: language), value: preview.origin)
+                        row(title: L10n.text("pairing.channel_label", language: language), value: preview.channelLabel)
                     }
                     .padding(16)
                     .background(palette.card)
@@ -31,6 +31,9 @@ struct PairingConfirmationView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.text("pairing.safety_code_label", language: language))
+                            .font(.caption)
+                            .foregroundStyle(palette.mutedForeground)
                         Text(preview.publicKeyFingerprint)
                             .font(.system(.footnote, design: .monospaced))
                             .foregroundStyle(palette.foreground)
@@ -73,7 +76,7 @@ struct PairingConfirmationView: View {
                 .padding(20)
             }
             .background(palette.background)
-            .navigationTitle(L10n.text("onboarding.manual_connect", language: language))
+            .navigationTitle(L10n.text("pairing.confirm_title", language: language))
             .navigationBarTitleDisplayMode(.inline)
         }
     }

@@ -19,7 +19,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -46,7 +46,7 @@ extension AppModel {
             historyNextCursor = envelope.data.nextCursor
         } catch {
             guard isCurrentSession(session), activeChatID == chatID, !Task.isCancelled else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
         }
     }
 
@@ -56,7 +56,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            takeoverSnapshotError = Self.describe(error)
+            takeoverSnapshotError = localized("chat.error_banner")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -87,7 +87,7 @@ extension AppModel {
             guard isCurrentSession(session), activeChatID == chatID, !Task.isCancelled else { return }
             takeoverSnapshot = nil
             takeoverSnapshotUnavailable = true
-            takeoverSnapshotError = Self.describe(error)
+            takeoverSnapshotError = localized("chat.error_banner")
         }
     }
 

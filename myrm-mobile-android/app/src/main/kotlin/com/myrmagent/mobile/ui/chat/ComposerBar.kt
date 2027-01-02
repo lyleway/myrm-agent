@@ -76,20 +76,39 @@ fun ComposerBar(
             )
         }
 
+        // Keep Send visible while streaming whenever the user types a mid-turn /steer message.
         if (isStreaming) {
-            IconButton(
-                onClick = onStop,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(palette.secondary),
-            ) {
-                Icon(
-                    imageVector = MyrmIcons.Stop,
-                    contentDescription = str("chat.stop"),
-                    tint = palette.foreground,
-                    modifier = Modifier.size(16.dp),
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (canSend) {
+                    IconButton(
+                        onClick = onSend,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(palette.primary),
+                    ) {
+                        Icon(
+                            imageVector = MyrmIcons.Send,
+                            contentDescription = str("chat.send"),
+                            tint = palette.primaryForeground,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onStop,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(palette.secondary),
+                ) {
+                    Icon(
+                        imageVector = MyrmIcons.Stop,
+                        contentDescription = str("chat.stop"),
+                        tint = palette.foreground,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         } else {
             IconButton(

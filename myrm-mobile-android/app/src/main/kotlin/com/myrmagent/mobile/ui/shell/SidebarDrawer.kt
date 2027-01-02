@@ -51,6 +51,7 @@ fun SidebarDrawer(
     recentSessions: List<RecentSessionDto>,
     selectedChatId: String,
     onOpenChat: (String) -> Unit,
+    onOpenPending: () -> Unit,
     onOpenDeviceSettings: () -> Unit,
     onOpenSchedules: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -124,6 +125,7 @@ fun SidebarDrawer(
                         .clip(RoundedCornerShape(MyrmRadii.Md))
                         .background(palette.card)
                         .border(1.dp, palette.accentWarm.copy(alpha = 0.45f), RoundedCornerShape(MyrmRadii.Md))
+                        .clickable(onClick = onOpenPending)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
