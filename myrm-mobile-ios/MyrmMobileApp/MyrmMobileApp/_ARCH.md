@@ -19,7 +19,7 @@
 | `MyrmMobileApp.swift` | `@main` App；初始化注册 `MYRM_APPROVAL`（仅前台 Review 动作）与 `MYRM_GENERAL` 通知类别 |
 | `RootView.swift` | 五标签 TabView、启动 `bootstrap()` 与顶部状态横幅 |
 | `AppModel.swift` | `@MainActor ObservableObject` 状态根；宿主配对/切换/撤销/刷新令牌（同步更新过期时间）；每宿主重置 UI 状态、取消加载任务并关闭 SSE |
-| `AppModel+HubChat.swift` | Hub 会话加载（恢复 hub-list 令牌）、spawn 选项同步项目到宿主记录、新建会话（携带首条消息）、进入聊天领取 control 令牌、SSE 事件处理与陈旧事件过滤、运行中 steer/停止与 turn-state 刷新 |
+| `AppModel+HubChat.swift` | Hub 会话加载（恢复 hub-list 令牌）、spawn 选项同步项目到宿主记录、新建会话（携带首条消息）、进入聊天领取 control 令牌、SSE 事件处理（含 `catchup_snapshot` / `message_end` / `cancelled`）与陈旧事件过滤、运行中 steer/停止与 turn-state 刷新 |
 | `AppModel+ChatTurn.swift` | 加载聊天详情/历史消息与审批；空闲时经 `POST /api/v1/agents/agent-stream` 启动回合；attach/turn/resume 流消费；工具审批批次收齐后生成 `resume_value` 并经 agent-stream 续跑 |
 | `AppModel+Approvals.swift` | 两条通道：外部权限严格批准/拒绝；工具批次逐项记录（含编辑后 args）并在齐备后提交 resume；错误映射 |
 | `AppModel+Tasks.swift` | 任务与 Cron 只读加载及分面错误汇总 |

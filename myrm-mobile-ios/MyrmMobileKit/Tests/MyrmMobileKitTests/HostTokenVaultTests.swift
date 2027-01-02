@@ -91,6 +91,47 @@ final class HostTokenVaultTests: XCTestCase {
         XCTAssertEqual(vault.savedHubToken(), hubToken)
     }
 
+    func testPostEventStreamRejectsClosedSession() async throws {
+        let credentials = MemoryCredentialStore()
+        let hubToken = TestFixtures.pairToken(purpose: "mobile_hub_list", jti: "hub-closed")
+        let (session, _, _) = try makeSession(credentials: credentials, coreToken: hubToken)
+        session.close()
+        do {
+            _ = try await session.postEventStream(
+                target: "/api/v1/agents/agent-stream",
+                jsonObject: ["query": .string("hello")]
+            )
+            XCTFail("closed session must reject postEventStream")
+        } catch let error as HostSessionError {
+            XCTAssertEqual(error, .closed)
+        }
+    }
+
+    func testSpawnSessionRestoresHubTokenBeforeRequest() async throws {
+        let credentials = MemoryCredentialStore()
+        let hubToken = TestFixtures.pairToken(purpose: "mobile_hub_list", jti: "hub-spawn")
+        let chatToken = TestFixtures.pairToken(chatID: "chat-9", purpose: "mobile_hub", jti: "chat-spawn")
+        let scoped = NamespacedCredentialStore(base: credentials, namespace: profileID)
+        let vault = HostTokenVault(store: scoped, profileID: profileID)
+        vault.rememberHubToken(hubToken)
+        vault.rememberChatToken(chatToken, chatID: "chat-9")
+        let (session, client, _) = try makeSession(credentials: credentials, coreToken: hubToken)
+        try await session.activateChatToken(for: "chat-9")
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "chat-spawn")
+        do {
+            _ = try await session.spawnSession(
+                agentID: "agent-1",
+                projectID: nil,
+                initialMessage: "hello"
+            )
+            XCTFail("offline spawn without a desktop key must fail")
+        } catch {
+            // Expected: the request reaches the sealed client after the token switch.
+        }
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "hub-spawn")
+        XCTAssertEqual(client.pairTokenClaims()?.purpose, "mobile_hub_list")
+    }
+
     func testRefreshedTokensReplaceVaultEntries() {
         let credentials = MemoryCredentialStore()
         let scoped = NamespacedCredentialStore(base: credentials, namespace: profileID)

@@ -24,6 +24,7 @@ from myrm_agent_harness.toolkits.kanban import dispatcher_verification
 from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
 from myrm_agent_harness.toolkits.kanban.stores import InMemoryKanbanStore
 from myrm_agent_harness.toolkits.kanban.types import (
+    BlockKind,
     BoardSettings,
     KanbanBoard,
     KanbanTask,
@@ -255,6 +256,68 @@ async def test_quality_failure_keeps_worker_retry_pipeline() -> None:
 
 
 @pytest.mark.asyncio
+async def test_unavailable_then_real_quality_failure_uses_worker_retry_pipeline() -> None:
+    store = InMemoryKanbanStore()
+    _task, run_id = await _running_task(store)
+    verifier = _ScriptedVerifier(
+        [
+            _unavailable(),
+            VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.QUALITY_FAILED,
+                reason="criteria not met",
+                retryable=False,
+            ),
+        ]
+    )
+    runner = _RecordingRunner()
+    dispatcher = KanbanDispatcher(store, runner, _board(), verifier=verifier)
+
+    await dispatcher._handle_success("t1", "worker result", run_id)
+
+    final = await store.get_task("t1")
+    assert final is not None
+    assert final.status == TaskStatus.READY
+    assert final.retry_count == 1
+    assert final.error == "criteria not met"
+    assert runner.calls == []
+    assert verifier.calls == 2
+    record = final.metadata.get("verification")
+    assert isinstance(record, dict)
+    assert record["outcome"] == "quality_failed"
+    assert record["attempts"] == 2
+    assert record["judge_fault"] is True
+
+
+@pytest.mark.asyncio
+async def test_title_edit_during_verification_is_preserved_and_task_completes() -> None:
+    store = InMemoryKanbanStore()
+    _task, run_id = await _running_task(store)
+
+    class _TitleEditingVerifier:
+        async def verify(self, task: KanbanTask, result: str) -> VerificationResult:
+            current = await store.get_task("t1")
+            assert current is not None
+            current.title = "Edited while verifying"
+            await store.save_task(current)
+            return VerificationResult(passed=True, outcome=VerificationOutcome.PASSED, reason="ok")
+
+    runner = _RecordingRunner()
+    dispatcher = KanbanDispatcher(store, runner, _board(), verifier=_TitleEditingVerifier())
+
+    await dispatcher._handle_success("t1", "worker result", run_id)
+
+    final = await store.get_task("t1")
+    assert final is not None
+    assert final.status == TaskStatus.COMPLETED
+    assert final.title == "Edited while verifying"
+    assert final.result == "worker result"
+    assert runner.calls == []
+    runs = await store.list_runs("t1")
+    assert runs[-1].outcome == TaskRunOutcome.COMPLETED
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mutation", ["cancel", "rewrite", "reassign", "requeue"])
 async def test_stale_snapshot_during_verification_aborts_writeback(mutation: str) -> None:
     store = InMemoryKanbanStore()
@@ -295,18 +358,25 @@ async def test_stale_snapshot_during_verification_aborts_writeback(mutation: str
     assert final is not None
     assert "verification" not in final.metadata
     assert runner.calls == []
+    runs = await store.list_runs("t1")
     if mutation == "cancel":
         assert final.status == TaskStatus.ARCHIVED
         assert final.result == ""
+        assert runs[-1].outcome == TaskRunOutcome.RECLAIMED
     elif mutation == "rewrite":
-        assert final.status == TaskStatus.RUNNING
+        assert final.status == TaskStatus.BLOCKED
+        assert final.block_kind == BlockKind.HUMAN
         assert final.result == "rewritten by user"
+        assert runs[-1].outcome == TaskRunOutcome.RECLAIMED
     elif mutation == "reassign":
-        assert final.status == TaskStatus.RUNNING
+        assert final.status == TaskStatus.BLOCKED
+        assert final.block_kind == BlockKind.HUMAN
         assert final.agent_id == "other-agent"
         assert final.result == ""
+        assert runs[-1].outcome == TaskRunOutcome.RECLAIMED
     else:
         assert final.status == TaskStatus.READY
         assert final.result == ""
+        assert runs[-1].outcome == TaskRunOutcome.RECLAIMED
     # Mutation happened during the first verify call and was detected before a second attempt.
     assert verifier.calls == 1

@@ -4,6 +4,7 @@
 - toolkits.code_execution.executors.base::CodeExecutor, get_executor (POS: Sandbox executor acquisition)
 - toolkits.code_execution.executors.models::ExecutionContext (POS: Execution parameters)
 - toolkits.code_execution.factory::create_executor (POS: Scoped fallback executor when no run executor is bound)
+- .fault_attribution::FaultCategory, classify_fault (POS: Infrastructure vs code-defect failure classification)
 - .base::BaseCriterion, VerificationEvidence, VerificationResult (POS: Base classes)
 
 [OUTPUT]
@@ -27,6 +28,7 @@ from myrm_agent_harness.agent.goals.verification.base import (
     VerificationEvidence,
     VerificationResult,
 )
+from myrm_agent_harness.agent.goals.verification.fault_attribution import FaultCategory, classify_fault
 from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor, get_executor
 from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionContext
 
@@ -92,6 +94,8 @@ class ShellCriterion(BaseCriterion):
                     reason="System Error: Sandbox executor not found. Cannot verify.",
                     error_logs=str(exc),
                     evidence=[evidence],
+                    fault_kind=FaultCategory.INFRA_ENVIRONMENT_FAILURE.value,
+                    fault_guidance="Resolve the sandbox execution environment rather than modifying application code.",
                 )
         if not executor:
             evidence = self._evidence(passed=False, detail="Missing execution environment")
@@ -101,6 +105,8 @@ class ShellCriterion(BaseCriterion):
                 reason="System Error: Sandbox executor not found. Cannot verify.",
                 error_logs="Missing execution environment.",
                 evidence=[evidence],
+                fault_kind=FaultCategory.INFRA_ENVIRONMENT_FAILURE.value,
+                fault_guidance="Resolve the sandbox execution environment rather than modifying application code.",
             )
 
         context = self._build_context()
@@ -115,10 +121,6 @@ class ShellCriterion(BaseCriterion):
                 error_msg += f"Stdout:\n{result.stdout}\n"
             if result.stderr:
                 error_msg += f"Stderr:\n{result.stderr}\n"
-
-            from myrm_agent_harness.agent.goals.verification.fault_attribution import (
-                classify_fault,
-            )
 
             fault_res = classify_fault(
                 command=self.command,
@@ -149,24 +151,18 @@ class ShellCriterion(BaseCriterion):
                 evidence=[evidence],
             )
         except Exception as e:
-            from myrm_agent_harness.agent.goals.verification.fault_attribution import (
-                classify_fault,
-            )
-
             fault_res = classify_fault(
                 command=self.command,
                 exit_code=-1,
                 exception=e,
             )
-            comments = []
-            if fault_res.is_infra_fault and fault_res.guidance:
-                comments.append(
-                    ReviewComment(
-                        message=fault_res.guidance,
-                        severity=ReviewSeverity.CRITICAL,
-                        fix_suggestion="Resolve environment execution issue.",
-                    )
+            comments = [
+                ReviewComment(
+                    message=fault_res.guidance or f"Verification execution error: {e}",
+                    severity=ReviewSeverity.CRITICAL,
+                    fix_suggestion="Resolve environment execution issue.",
                 )
+            ]
 
             evidence = self._evidence(passed=False, detail=f"exception: {e}")
             return VerificationResult(
@@ -175,7 +171,7 @@ class ShellCriterion(BaseCriterion):
                 reason=f"Failed to execute verification command: {self.command}",
                 error_logs=str(e),
                 comments=comments,
-                fault_kind=fault_res.kind.value,
+                fault_kind=FaultCategory.INFRA_ENVIRONMENT_FAILURE.value,
                 fault_guidance=fault_res.guidance,
                 evidence=[evidence],
             )
