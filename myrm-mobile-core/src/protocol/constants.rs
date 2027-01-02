@@ -13,6 +13,8 @@ pub const E2EE_EVENT_NAME: &str = "e2ee_frame";
 pub const E2EE_UPGRADE_DETAIL_CODE: &str = "e2ee_upgrade_required";
 pub const VOICE_TICKET_PATH: &str = "/api/v1/remote-access/pairing-token/ws-ticket";
 pub const ATTACHMENT_UPLOAD_PATH: &str = "/api/v1/files/upload";
+pub const MOBILE_PUSH_REGISTER_PATH: &str = "/api/v1/remote-access/mobile/push/register";
+pub const MOBILE_PUSH_UNREGISTER_PATH: &str = "/api/v1/remote-access/mobile/push/unregister";
 
 pub fn is_ok_status(status: u16) -> bool {
     (200..=299).contains(&status)

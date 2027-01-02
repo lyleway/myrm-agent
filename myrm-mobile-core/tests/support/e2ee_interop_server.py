@@ -39,7 +39,10 @@ def install_lightweight_package_roots(server_root: Path) -> None:
 
 def build_app(server_root: Path):
     install_lightweight_package_roots(server_root)
-    from fastapi import FastAPI, Request
+    from multipart_fallback import install_if_missing
+
+    install_if_missing()
+    from fastapi import FastAPI, Form, Request, UploadFile
     from fastapi.responses import JSONResponse, StreamingResponse
     from starlette.responses import Response
 
@@ -183,44 +186,70 @@ def build_app(server_root: Path):
             return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
         return JSONResponse({"success": True, "data": {"ticket": "voice-ticket-test"}})
 
-    @app.post("/api/v1/files/upload")
-    async def upload_files(request: Request) -> Response:
+    @app.post("/api/v1/remote-access/mobile/push/register")
+    async def mobile_push_register(request: Request) -> Response:
         token = getattr(request.state, "e2ee_pair_token", None)
         if not token:
             return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
-        raw = await request.body()
-        head, _, tail = raw.partition(b"\r\n\r\n")
-        header_text = head.decode("utf-8", "replace")
-        content = tail.split(b"\r\n--", 1)[0] if tail else b""
-        filename = ""
-        marker = 'filename="'
-        if marker in header_text:
-            filename = header_text.split(marker, 1)[1].split('"', 1)[0]
-        part_type = ""
-        for line in header_text.split("\r\n"):
-            if line.lower().startswith("content-type:") and part_type == "":
-                part_type = line.split(":", 1)[1].strip()
-        chat_id = None
-        marker_chat = 'name="chat_id"\r\n\r\n'
-        if marker_chat in raw.decode("utf-8", "replace"):
-            chat_id = raw.decode("utf-8", "replace").split(marker_chat, 1)[1].split("\r\n", 1)[0]
+        body = await request.json()
         return JSONResponse(
             {
                 "success": True,
                 "data": {
-                    "uploaded_count": 1,
-                    "files": [
-                        {
-                            "file_id": "file-test",
-                            "file_name": filename,
-                            "file_url": "/api/v1/files/storage/files/file-test/content",
-                        }
-                    ],
-                    "seen_filename": filename,
-                    "seen_part_content_type": part_type,
-                    "seen_chat_id": chat_id,
-                    "seen_content": content.decode("utf-8", "replace"),
-                    "seen_multipart": raw.startswith(b"--") and b"name=\"files\"" in raw,
+                    "hostId": body.get("hostId") or "0" * 32,
+                    "deviceId": body.get("deviceId"),
+                    "transport": body.get("transport"),
+                    "registered": True,
+                    "seenHostId": body.get("hostId"),
+                },
+            }
+        )
+
+    @app.post("/api/v1/remote-access/mobile/push/unregister")
+    async def mobile_push_unregister(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        body = await request.json()
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "hostId": body.get("hostId") or "0" * 32,
+                    "deviceId": body.get("deviceId"),
+                    "transport": body.get("transport"),
+                    "removed": True,
+                    "seenHostId": body.get("hostId"),
+                },
+            }
+        )
+
+    @app.post("/proxy/me/api/v1/files/upload")
+    async def cloud_upload_files(
+        request: Request,
+        files: list[UploadFile] = Form(...),
+        chat_id: str | None = Form(default=None),
+    ) -> Response:
+        if request.headers.get("authorization") != "Bearer cloud-test-token":
+            return JSONResponse(status_code=401, content={"detail": "Bearer cloud-test-token required"})
+        uploaded = []
+        for upload in files:
+            content = await upload.read()
+            uploaded.append(
+                {
+                    "file_name": upload.filename,
+                    "content_type": upload.content_type,
+                    "size": len(content),
+                    "content": content.decode("utf-8", "replace"),
+                }
+            )
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "uploaded_count": len(uploaded),
+                    "chat_id": chat_id,
+                    "files": uploaded,
                 },
             }
         )
