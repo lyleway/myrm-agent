@@ -22,6 +22,7 @@
 | `E2EE/` | `SealedHTTPClient`、`SealedResponse`、`JSONValue` 与 409/写重放策略 |
 | `Approvals/` | 完整批量审批 DTO 视图、风险标记、Rust 编辑后批准与决策协调 |
 | `Notifications/` | 通知载荷大小红线、脱敏与锁屏 reviewRequired 策略 |
+| `Chat/` | 聊天详情/历史分页/浏览器接管快照 DTO、工具与状态事件紧凑进度、只读 HTML 预览文档（CSP/转义/清理） |
 | `Generated/` | `myrm_mobile_core.swift` 生成目录（gitignored，仅 `.gitkeep` 与 `_ARCH.md` 入库） |
 | `myrm_mobile_coreFFI/`（同级） | `myrm_mobile_coreFFI.h` 生成目录（gitignored） |
 

@@ -19,6 +19,7 @@
 | `HandshakeCoordinator.swift` | actor 单飞：并发首请求只创建一个 leader 发送 `e2ee_hello`， follower/其他调用等待同一结果；`reestablish(ifStillAt:)` 在代际已前进时复用新会话；失败清理后进行中的尝试 |
 | `HostTokenVault.swift` | 在宿主命名空间内保存 hub-list 令牌与按 chat 索引的 control 令牌；`seedFromCoreStore` 从核心凭据播种、刷新令牌后同步更新、移除宿主时清理 |
 | `HostSession.swift` | 每宿主运行时：`SealedHTTPClient`、`ApprovalCoordinator`、统一可取消 SSE 包装（GET/POST 均校验 active 并登记取消）、`activateHubToken`/`activateChatToken`/`refreshPairToken`/`spawnSession`（自动切回 Hub 令牌）/`postEventStream` 与 `close()` |
+| `PairingLinkPreview.swift` | 即将配对链接经共享核解析为非敏感确认元数据（origin/channel/displayName/SHA-512 指纹），不落盘、不暴露原始链接或令牌 |
 | `HostRegistry.swift` | 多宿主注册/选择/移除/恢复；每宿主 `NamespacedCredentialStore`；`addHostValidatingRelay` 对自托管中继链接先用非重定向 `HTTPTransport` 请求 `landingRequestUrl` 并调用 `validateRelayLanding` 校验 302 与 `myrm_device` Cookie 后再持久化（临时传输 defer `invalidate()`）；重配对活动宿主关闭旧会话；移除时清理含 UI 令牌键的命名空间凭据；`updateProjects`/`updatePairTokenExpiry` 校验并持久化 |
 
 ## 约束

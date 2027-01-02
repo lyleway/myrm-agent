@@ -17,6 +17,9 @@ struct MyrmMobileApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .onOpenURL { url in
+                    model.handleIncomingURL(url)
+                }
         }
     }
 

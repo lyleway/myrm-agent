@@ -31,5 +31,19 @@ struct RootView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             StatusBanner()
         }
+        .sheet(item: $model.pendingPairingPreview, onDismiss: {
+            model.cancelPendingPairing()
+        }) { preview in
+            PairingConfirmationView(
+                preview: preview,
+                isBusy: model.isBusy,
+                onConfirm: {
+                    Task { await model.confirmPendingPairing() }
+                },
+                onCancel: {
+                    model.cancelPendingPairing()
+                }
+            )
+        }
     }
 }

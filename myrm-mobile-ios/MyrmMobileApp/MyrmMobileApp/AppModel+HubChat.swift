@@ -128,6 +128,14 @@ extension AppModel {
         desktopOnlyApprovals = 0
         turnState = nil
         isStreaming = false
+        historyHasMore = false
+        historyNextCursor = nil
+        isLoadingOlderMessages = false
+        turnProgress.reset()
+        takeoverSnapshot = nil
+        takeoverSnapshotUnavailable = false
+        takeoverSnapshotLoading = false
+        takeoverSnapshotError = nil
         await loadChatContext(chatID: chatID, session: session, fallbackAgentID: fallbackAgentID)
         guard isCurrentSession(session), activeChatID == chatID else { return }
         if turnState?.running == true || turnState?.awaitingApproval == true {
@@ -150,6 +158,7 @@ extension AppModel {
             return
         }
         guard let payload = SSEEventParser.jsonObject(from: block) else { return }
+        turnProgress.consume(eventBlock: block)
         let type = payload["type"]?.stringValue?.lowercased() ?? ""
         if type == "tool_approval_request" {
             return

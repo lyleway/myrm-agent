@@ -7,6 +7,7 @@ import MyrmMobileKit
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showScanner = false
 
     var body: some View {
         NavigationStack {
@@ -15,9 +16,16 @@ struct SettingsView: View {
                 hostsSection
                 activeHostSection
                 projectsSection
+                aboutSection
                 safetySection
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $showScanner) {
+                QRScannerSheet { scanned in
+                    showScanner = false
+                    Task { await model.pairScannedLink(scanned) }
+                }
+            }
         }
     }
 
@@ -44,6 +52,12 @@ struct SettingsView: View {
                 model.isBusy
                     || model.pairingLinkInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             )
+            Button {
+                showScanner = true
+            } label: {
+                Label("Scan QR code", systemImage: "qrcode.viewfinder")
+            }
+            .disabled(model.isBusy)
             Text("The link fragment is parsed by the shared core; the pair token and desktop key are stored only in Keychain.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -158,6 +172,33 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var aboutSection: some View {
+        Section("About") {
+            LabeledRow(title: "Version", value: appVersion)
+            LabeledRow(title: "Build", value: appBuild)
+            LabeledRow(title: "Release channel", value: releaseChannel)
+            Text("This phone is a remote control surface only. Models run on your computer or cloud host.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var appVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "—"
+    }
+
+    private var appBuild: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "—"
+    }
+
+    private var releaseChannel: String {
+        #if DEBUG
+        return "Development"
+        #else
+        return "Release"
+        #endif
     }
 
     private var safetySection: some View {
