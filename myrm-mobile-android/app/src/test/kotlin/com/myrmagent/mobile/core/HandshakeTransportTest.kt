@@ -33,9 +33,12 @@ class HandshakeTransportTest {
             assertFalse(transport.httpClient.followRedirects)
             assertFalse(transport.httpClient.followSslRedirects)
             assertFalse(transport.httpClient.retryOnConnectionFailure)
+            assertFalse(transport.sseClient.followRedirects)
+            assertFalse(transport.sseClient.followSslRedirects)
+            assertFalse(transport.sseClient.retryOnConnectionFailure)
+            assertEquals(0L, transport.sseClient.readTimeoutMillis)
         } finally {
-            transport.httpClient.dispatcher.executorService.shutdown()
-            transport.httpClient.connectionPool.evictAll()
+            transport.close()
         }
     }
 
@@ -150,11 +153,25 @@ class HandshakeTransportTest {
                     assertFalse(turnDto.awaitingApproval)
 
                     val rawEvents = Collections.synchronizedList(mutableListOf<String>())
-                    api.streamEvents("GET", "/api/v1/agents/chat/c1/attach") { block -> rawEvents.add(block) }
+                    val eventTimes = Collections.synchronizedList(mutableListOf<Long>())
+                    api.streamEvents("GET", "/api/v1/agents/chat/c1/attach") { block ->
+                        rawEvents.add(block)
+                        eventTimes.add(System.nanoTime())
+                    }
+                    val streamFinishedAt = System.nanoTime()
                     assertEquals(3, rawEvents.size)
+                    assertEquals(3, eventTimes.size)
                     assertTrue(rawEvents[0].contains("hello"))
                     assertTrue(rawEvents[1].contains("你好"))
                     assertEquals(": ping\n\n", rawEvents[2])
+                    assertTrue(
+                        "first SSE event must arrive before the delayed second event",
+                        eventTimes[1] - eventTimes[0] >= 150_000_000L,
+                    )
+                    assertTrue(
+                        "first SSE event must not be buffered until stream close",
+                        streamFinishedAt - eventTimes[0] >= 150_000_000L,
+                    )
                     val firstParsed = SseEventParser.parse(rawEvents[0])
                     assertTrue(firstParsed is ParsedSseEvent.Summary)
                     firstParsed as ParsedSseEvent.Summary

@@ -1,5 +1,6 @@
 package com.myrmagent.mobile.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,7 @@ import uniffi.myrm_mobile_core.ActiveSessionDto
 import uniffi.myrm_mobile_core.RecentSessionDto
 
 @Composable
-fun HubScreen(viewModel: MyrmViewModel) {
+fun HubScreen(viewModel: MyrmViewModel, onOpenChat: () -> Unit = {}) {
     val hosts by viewModel.hosts.collectAsStateWithLifecycle()
     val activeHostId by viewModel.activeHostId.collectAsStateWithLifecycle()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
@@ -66,9 +67,10 @@ fun HubScreen(viewModel: MyrmViewModel) {
                         else -> "E2EE session not established yet"
                     }
                 Text(stateText, style = MaterialTheme.typography.bodySmall)
-                if (sessionState?.serverPublicKeyB64 != null) {
+                val fingerprint = com.myrmagent.mobile.core.KeyFingerprint.ofPublicKeyB64(sessionState?.serverPublicKeyB64)
+                if (fingerprint != null) {
                     Text(
-                        "Desktop key: ${sessionState?.serverPublicKeyB64}",
+                        "Desktop fingerprint: $fingerprint",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -83,6 +85,7 @@ fun HubScreen(viewModel: MyrmViewModel) {
         if (hub.error != null) {
             Text(hub.error ?: "", color = MaterialTheme.colorScheme.error)
         }
+        HubSpawnSection(viewModel, onSpawned = onOpenChat)
         val sessions = hub.sessions
         if (sessions != null) {
             Text(
@@ -103,7 +106,10 @@ fun HubScreen(viewModel: MyrmViewModel) {
                 Text("No active sessions", style = MaterialTheme.typography.bodySmall)
             } else {
                 for (session in sessions.activeSessions) {
-                    ActiveSessionCard(session)
+                    ActiveSessionCard(session) {
+                        viewModel.openChat(session.chatId)
+                        onOpenChat()
+                    }
                 }
             }
             Text("Recent sessions (${sessions.recentSessions.size})", style = MaterialTheme.typography.titleMedium)
@@ -111,7 +117,10 @@ fun HubScreen(viewModel: MyrmViewModel) {
                 Text("No recent sessions", style = MaterialTheme.typography.bodySmall)
             } else {
                 for (session in sessions.recentSessions) {
-                    RecentSessionCard(session)
+                    RecentSessionCard(session) {
+                        viewModel.openChat(session.chatId)
+                        onOpenChat()
+                    }
                 }
             }
         }
@@ -119,8 +128,8 @@ fun HubScreen(viewModel: MyrmViewModel) {
 }
 
 @Composable
-private fun ActiveSessionCard(session: ActiveSessionDto) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun ActiveSessionCard(session: ActiveSessionDto, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(session.agentName ?: session.agentId ?: session.agentType, style = MaterialTheme.typography.titleSmall)
             Text("Chat: ${session.chatId}", style = MaterialTheme.typography.bodySmall)
@@ -133,8 +142,8 @@ private fun ActiveSessionCard(session: ActiveSessionDto) {
 }
 
 @Composable
-private fun RecentSessionCard(session: RecentSessionDto) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun RecentSessionCard(session: RecentSessionDto, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(session.title ?: session.chatId, style = MaterialTheme.typography.titleSmall)
             Text(

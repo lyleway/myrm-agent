@@ -3,6 +3,7 @@ package com.myrmagent.mobile.session
 import com.myrmagent.mobile.core.CoreTransport
 import com.myrmagent.mobile.data.HostRecord
 import com.myrmagent.mobile.data.HostRoster
+import com.myrmagent.mobile.data.HostTokenVault
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +40,7 @@ class HostSessionManager(
         closeActiveSession()
         val record = roster.find(hostId) ?: return
         val client = clientFactory(record, credentialStore)
-        val session = HostSession.create(record, client, transportFactory)
+        val session = HostSession.create(record, client, transportFactory, credentialStore)
         mutableHosts.value = roster.all()
         mutableActiveHostId.value = hostId
         mutableActiveSession.value = session
@@ -60,11 +61,13 @@ class HostSessionManager(
             provisional.close()
             throw error
         }
+        HostTokenVault(credentialStore, hostId).removeAll()
         roster.applyParsedLink(hostId, info)
         mutableHosts.value = roster.all()
         if (mutableActiveHostId.value == hostId) {
             closeActiveSession()
-            val session = HostSession.create(roster.find(hostId) ?: candidate, provisional, transportFactory)
+            val session =
+                HostSession.create(roster.find(hostId) ?: candidate, provisional, transportFactory, credentialStore)
             mutableActiveHostId.value = hostId
             mutableActiveSession.value = session
         } else {
@@ -83,6 +86,7 @@ class HostSessionManager(
         if (mutableActiveSession.value?.record?.id == hostId) {
             closeActiveSession()
         }
+        HostTokenVault(credentialStore, hostId).removeAll()
         credentialStore.delete("myrm-mobile-core:$hostId:pair_token")
         credentialStore.delete("myrm-mobile-core:$hostId:desktop_public_key")
         roster.markUnpaired(hostId)
@@ -91,10 +95,27 @@ class HostSessionManager(
             val record = roster.find(hostId)
             if (record != null) {
                 val client = clientFactory(record, credentialStore)
-                val session = HostSession.create(record, client, transportFactory)
+                val session = HostSession.create(record, client, transportFactory, credentialStore)
                 mutableActiveSession.value = session
             }
         }
+    }
+
+    suspend fun loadSpawnOptions(): SpawnOptionsUi? {
+        val session = mutableActiveSession.value ?: return null
+        val options = session.loadSpawnOptions()
+        roster.setProjects(session.record.id, options.projects)
+        mutableHosts.value = roster.all()
+        return options
+    }
+
+    suspend fun spawnSession(agentId: String, projectId: String?, initialMessage: String): SpawnedSessionUi {
+        val session = mutableActiveSession.value ?: throw IllegalStateException("No active host session")
+        return session.spawnSession(agentId, projectId, initialMessage)
+    }
+
+    suspend fun refreshActiveToken() {
+        mutableActiveSession.value?.refreshActiveToken()
     }
 
     fun close() {
