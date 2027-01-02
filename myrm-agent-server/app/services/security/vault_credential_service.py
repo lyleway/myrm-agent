@@ -4,9 +4,8 @@ import logging
 import uuid
 from typing import Sequence
 
-from myrm_agent_harness.api.security import CredentialBinding
+from myrm_agent_harness.api.security import CredentialBinding, delete_saved_sessions_of, sign_out_of_contexts
 from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
-from myrm_agent_harness.toolkits.browser.session.site_sign_out import delete_saved_sessions_of, sign_out_of_contexts
 from myrm_agent_harness.utils.crypto.config_crypto import ConfigCrypto
 from sqlalchemy import select
 
