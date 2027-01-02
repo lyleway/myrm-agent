@@ -305,8 +305,8 @@ async def test_what_switches_the_memory_callbacks_off(
 
 
 def _notify_wrapper(*targets: dict[str, str]) -> GeneralAgent:
-    """Stands in for the agent: the notify wiring reads its destinations, its allowed roots and its agent id."""
-    return cast("GeneralAgent", SimpleNamespace(notify_targets=targets, declared_allowed_roots=(), agent_id="agent_1"))
+    """Stands in for the agent: the notify wiring reads its destinations and its allowed roots."""
+    return cast("GeneralAgent", SimpleNamespace(notify_targets=targets, declared_allowed_roots=()))
 
 
 def test_the_notify_tool_is_appended_for_the_configured_destinations(caplog: pytest.LogCaptureFixture) -> None:

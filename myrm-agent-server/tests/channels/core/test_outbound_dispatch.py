@@ -205,6 +205,7 @@ class TestControlPlaneRoute:
                 message_id = await bus.send_now(make_msg("see file", media=(make_doc("report.pdf"),)))
 
             assert message_id == "cp-mid-9"
+            assert egress.await_args is not None
             sent = egress.await_args.kwargs
             assert sent["chat_id"] == "chat-1"
             assert sent["content"].startswith("see file")
@@ -223,6 +224,7 @@ class TestControlPlaneRoute:
             ):
                 await bus.send_now(msg)
 
+            assert egress.await_args is not None
             assert egress.await_args.kwargs.get("update_message_id") is None
 
     @pytest.mark.asyncio

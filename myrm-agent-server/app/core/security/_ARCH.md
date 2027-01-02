@@ -33,7 +33,7 @@ security/
 ├── client_address.py    # client_ip：限流、锁定与 IP 名单共用的客户端地址，不读 X-Forwarded-For
 ├── host_trust.py        # 连接能否被交给本机自己的工具（交互终端、会话工作区的 setup 命令与交付）：与 agent 自己的 shell 工具同一条规则
 ├── integration_write_patterns.py # 业务层 shell 命令分析集成写模式（委托框架层注册）
-├── third_party_visible_tools.py  # 服务端第三方可见工具登记：自有外发工具与探针核实的连接器发送类工具（启动时注册进框架层）
+├── third_party_visible_tools.py  # 服务端第三方可见工具登记：自有外发工具与按目录连接器名加包内工具名成对列出的发送类工具（启动时注册进框架层）
 ├── auth/                # 认证原语子包（identity、public paths、session helpers）
 └── share/               # 分享链接安全子包（HMAC 签名、隐私头、失效页、解锁 cookie、密码门）
 ```
@@ -63,7 +63,7 @@ security/
 | `auth/`（子包） | 认证原语子包，含 `control_plane_guard.py`（CP 鉴权、内部端点 Origin/Host 门禁、Fail-Closed 本地回环检查）等 |
 | `share/`（子包） | 分享链接安全子域，含 8 个模块：`share_hmac.py`（HMAC-SHA256 签名层 + token_fingerprint / token_log_id）、`share_links.py`（分享链接形态的唯一定义）、`share_attempt_guard.py`（密码门暴力破解锁定）、`share_locale.py`（访客语言协商）、`share_headers.py`（隐私头常量）、`share_status_page.py`（失效页/JSON 404 分流）、`share_unlock.py`（解锁 cookie 机制）、`share_password_page.py`（密码门页面）。`share/__init__.py` 为聚合门面，统一 re-export。 |
 | `integration_write_patterns.py` | 业务层 shell 命令分析的集成写模式：委托框架层 `register_integration_write_patterns` 注册。含 Google Workspace（`google_api.py` 写子命令、注入 token 的 curl、方法与 URL 两种词序的 POST/PUT/PATCH/DELETE 交替）与预置技能（`email_manager.py` send/reply、`xurl` 写子命令与 `-X` 形态；只读命令不上列）；注册时另把分析器的判定接入框架层社交不可逆谓词（`register_integration_write_social_check`），已登记的集成写在 YOLO 下仍挂起、allow-always 不放行 |
-| `third_party_visible_tools.py` | 服务端第三方可见工具登记：`SERVER_OWNED_THIRD_PARTY_VISIBLE_TOOLS`（服务端自有外发工具）与 `CONNECTOR_SEND_TOOLS`（探针核实的连接器发送类工具名）经 `register_server_third_party_visible_tools()` 在启动时幂等注册进框架层注册表；厂商/工具名单只住在业务层（与 `integration_write_patterns.py` 同分层），框架层只持机制；连接器装配时从 `tools/list` 学到的发送类名字经同一调用扩展同一注册表 |
+| `third_party_visible_tools.py` | 服务端第三方可见工具登记：`SERVER_OWNED_THIRD_PARTY_VISIBLE_TOOLS`（服务端自有外发工具）与 `CONNECTOR_SEND_TOOLS`（目录连接器名 → 该连接器包内发送类工具名及入列理由，口径：执行即把模型拟定的内容送到他人面前且收不回，即消息、通知、邀请、共享；待办、表格、项目这类共享协作数据的写入不入列，走通用写入审批）；运行时名字由 `connector_send_tool_names()` 经 `mcp_tool_name` 按配对现算，不手写整串（装配把含连字符的服务名折叠成下划线，注册表按整串全等比较）；`register_server_third_party_visible_tools()` 在启动时幂等注册进框架层注册表；名字读自目录所启动的已发布包，登记用例钉住目录里的启动参数，目录换包或改参数即红；厂商/工具名单只住在业务层（与 `integration_write_patterns.py` 同分层），框架层只持机制，装配时不补登记 |
 
 ---
 

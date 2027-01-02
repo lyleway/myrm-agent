@@ -227,14 +227,9 @@ async def handle_mcp_oauth_callback(
             store = get_mcp_oauth_token_store()
             await store.save_token_with_config(server_name, token, oauth_config)
 
-            from hashlib import sha256
-
             from app.services.approvals.connector_binding import invalidate_connector_approvals
 
-            fingerprint = sha256(
-                f"{pending.get('server_origin', '')}|{token.scope or ''}|{token.token_type}".encode()
-            ).hexdigest()[:16]
-            await invalidate_connector_approvals(server_name, account_fingerprint=fingerprint)
+            await invalidate_connector_approvals(server_name)
 
             _successful_auth[state] = time.time()
 
@@ -288,6 +283,6 @@ async def disconnect_mcp_oauth(server_name: str) -> JSONResponse:
 
     store = get_mcp_oauth_token_store()
     await store.delete_token(server_name)
-    await invalidate_connector_approvals(server_name, force_all=True)
+    await invalidate_connector_approvals(server_name)
     logger.info("MCP OAuth disconnected for '%s'", server_name)
     return success_response(data={"server_name": server_name, "connected": False})

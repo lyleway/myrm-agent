@@ -109,7 +109,7 @@ async def delete_oauth_credential_endpoint(
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Integration '{issuer}' is not connected")
 
-    await invalidate_connector_approvals(issuer, force_all=True)
+    await invalidate_connector_approvals(issuer)
     logger.info("Deleted OAuth integration for '%s'", issuer)
     return {"status": "success", "message": f"Successfully deleted integration '{issuer}'"}
 
@@ -134,6 +134,6 @@ async def save_oauth_credential(
             "allowed_hosts": payload.allowed_hosts,
         },
     )
-    await invalidate_connector_approvals(issuer, account_fingerprint=payload.user_id or "")
+    await invalidate_connector_approvals(issuer)
     logger.info("Successfully saved OAuth integration credentials for '%s'", issuer)
     return {"status": "success", "message": f"Successfully saved integration '{issuer}'"}

@@ -1,163 +1,146 @@
-"""Tests for connector account binding — invalidate pending approvals on account change."""
+"""Tests for connector account binding: a connection change rejects the pending approvals bound to its issuer."""
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock, patch
 
 import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.database.models.approval import ApprovalRecord
+from app.database.models.base import Base
 from app.services.approvals.connector_binding import (
-    ConnectorAccountBinding,
     bind_approval_to_connector,
-    invalidate_pending_for_account,
-    should_invalidate,
+    bind_connector_payload,
+    infer_connector_issuer,
+    invalidate_connector_approvals,
 )
 
+SessionMaker = async_sessionmaker[AsyncSession]
 
-class TestBindApproval:
-    def test_binding_attaches_to_payload(self) -> None:
+
+def _bound_payload(issuer: str) -> dict[str, object]:
+    return bind_approval_to_connector({"tool_name": f"mcp__{issuer}__send"}, issuer)
+
+
+def _pending(approval_id: str, payload: dict[str, object], status: str = "PENDING") -> ApprovalRecord:
+    return ApprovalRecord(id=approval_id, agent_id="agent-1", action_type="tool_call", payload=payload, status=status)
+
+
+async def _statuses(maker: SessionMaker) -> dict[str, str]:
+    async with maker() as db:
+        rows = (await db.execute(select(ApprovalRecord))).scalars().all()
+    return {row.id: row.status for row in rows}
+
+
+@pytest_asyncio.fixture
+async def approval_db() -> AsyncIterator[SessionMaker]:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker: SessionMaker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+    @asynccontextmanager
+    async def _fake_get_session() -> AsyncIterator[AsyncSession]:
+        async with maker() as session:
+            yield session
+
+    with (
+        patch("app.database.connection.get_session", new=_fake_get_session),
+        patch("app.database.factory.acquire_write_lock", new=AsyncMock()),
+        patch("app.services.approvals.registry.ApprovalRegistry._publish_resolved"),
+    ):
+        yield maker
+    await engine.dispose()
+
+
+class TestBinding:
+    def test_bind_marks_payload_with_issuer(self) -> None:
         payload: dict[str, object] = {"tool_name": "mcp__slack__slack_post_message"}
-        binding = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=0)
-        result = bind_approval_to_connector(payload, binding)
-        assert result["connector_binding"]["issuer"] == "slack.com"
-        assert result["connector_binding"]["account_fingerprint"] == "ws-123"
-        assert result["connector_binding"]["generation"] == 0
-        assert result["tool_name"] == "mcp__slack__slack_post_message"
+        bind_approval_to_connector(payload, "slack")
+        assert payload == {"tool_name": "mcp__slack__slack_post_message", "connector_binding": {"issuer": "slack"}}
 
-
-class TestShouldInvalidate:
-    def test_same_account_same_generation_not_stale(self) -> None:
-        stored = {"issuer": "slack.com", "account_fingerprint": "ws-123", "generation": 0}
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=0)
-        assert should_invalidate(stored, current) is False
-
-    def test_different_fingerprint_stale(self) -> None:
-        stored = {"issuer": "slack.com", "account_fingerprint": "ws-old", "generation": 0}
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-new", generation=1)
-        assert should_invalidate(stored, current) is True
-
-    def test_same_fingerprint_higher_generation_stale(self) -> None:
-        """Reconnecting the same account still invalidates: the approval was for a different connection context."""
-        stored = {"issuer": "slack.com", "account_fingerprint": "ws-123", "generation": 0}
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=1)
-        assert should_invalidate(stored, current) is True
-
-    def test_unbound_approval_not_stale(self) -> None:
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=5)
-        assert should_invalidate(None, current) is False
-
-
-class TestInvalidatePending:
-    def test_stale_approvals_invalidated(self) -> None:
-        binding_old = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-old", generation=0)
-        payload1: dict[str, object] = {"tool_name": "send"}
-        bind_approval_to_connector(payload1, binding_old)
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-new", generation=1)
-        result = invalidate_pending_for_account([("app-1", payload1)], current)
-        assert result == ["app-1"]
-
-    def test_fresh_approvals_survive(self) -> None:
-        binding_fresh = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=1)
-        payload: dict[str, object] = {"tool_name": "send"}
-        bind_approval_to_connector(payload, binding_fresh)
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=1)
-        result = invalidate_pending_for_account([("app-1", payload)], current)
-        assert result == []
-
-    def test_unbound_approvals_survive(self) -> None:
-        payload: dict[str, object] = {"tool_name": "send"}  # no binding attached
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-123", generation=1)
-        result = invalidate_pending_for_account([("app-1", payload)], current)
-        assert result == []
-
-    def test_mixed_pending_only_stale_invalidated(self) -> None:
-        binding_old = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-old", generation=0)
-        stale_payload: dict[str, object] = {"tool_name": "a"}
-        bind_approval_to_connector(stale_payload, binding_old)
-
-        binding_fresh = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-new", generation=1)
-        fresh_payload: dict[str, object] = {"tool_name": "b"}
-        bind_approval_to_connector(fresh_payload, binding_fresh)
-
-        current = ConnectorAccountBinding(issuer="slack.com", account_fingerprint="ws-new", generation=1)
-        result = invalidate_pending_for_account(
-            [("stale-1", stale_payload), ("fresh-1", fresh_payload)], current
-        )
-        assert result == ["stale-1"]  # only the stale one was invalidated
-
-    def test_corrupt_generation_string_does_not_crash(self) -> None:
-        corrupt_payload: dict[str, object] = {
-            "connector_binding": {
-                "issuer": "slack",
-                "account_fingerprint": "ws-1",
-                "generation": "not-an-int",
-            }
-        }
-        current = ConnectorAccountBinding(issuer="slack", account_fingerprint="ws-1", generation=1)
-        assert invalidate_pending_for_account([("app-corrupt", corrupt_payload)], current) == ["app-corrupt"]
-
-    def test_bind_connector_payload_infers_mcp_tool(self) -> None:
-        from app.services.approvals.connector_binding import (
-            bind_connector_payload,
-            reset_connector_generations,
-        )
-
-        reset_connector_generations()
+    def test_bind_connector_payload_infers_mcp_issuer(self) -> None:
         payload: dict[str, object] = {"tool_name": "mcp__slack__slack_post_message"}
         bind_connector_payload(payload)
-        binding = payload.get("connector_binding")
-        assert isinstance(binding, dict)
-        assert binding["issuer"] == "slack"
-        assert binding["generation"] == 0
+        assert payload["connector_binding"] == {"issuer": "slack"}
+
+    def test_bind_connector_payload_leaves_local_tool_unbound(self) -> None:
+        payload: dict[str, object] = {"tool_name": "file_write_tool"}
+        bind_connector_payload(payload)
+        assert "connector_binding" not in payload
+
+    def test_google_workspace_action_infers_its_issuer(self) -> None:
+        assert infer_connector_issuer({"tool_name": "gmail_send_tool"}, "google_workspace") == "google_workspace"
 
 
-class TestConnectorDisconnectInvalidation:
+class TestInvalidateConnectorApprovals:
     @pytest.mark.asyncio
-    async def test_invalidate_connector_approvals_rejects_bound_only(self) -> None:
-        from contextlib import asynccontextmanager
-        from unittest.mock import patch
-
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-
-        from app.database.models.approval import ApprovalRecord
-        from app.database.models.base import Base
-        from app.services.approvals.connector_binding import (
-            bind_connector_payload,
-            invalidate_connector_approvals,
-            reset_connector_generations,
-        )
-
-        reset_connector_generations()
-        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        maker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-
-        @asynccontextmanager
-        async def _fake_get_session():
-            async with maker() as s:
-                yield s
-
-        slack_payload: dict[str, object] = {"tool_name": "mcp__slack__slack_post_message"}
-        bind_connector_payload(slack_payload)
-        unbound_payload: dict[str, object] = {"tool_name": "file_write_tool"}
-
-        async with maker() as db:
-            db.add(ApprovalRecord(id="app-slack", agent_id="a1", action_type="tool_call", payload=slack_payload, status="PENDING"))
-            db.add(ApprovalRecord(id="app-unbound", agent_id="a1", action_type="tool_call", payload=unbound_payload, status="PENDING"))
+    async def test_rejects_only_pending_approvals_bound_to_the_issuer(self, approval_db: SessionMaker) -> None:
+        async with approval_db() as db:
+            db.add_all(
+                [
+                    _pending("app-slack", _bound_payload("slack")),
+                    _pending("app-notion", _bound_payload("notion")),
+                    _pending("app-unbound", {"tool_name": "file_write_tool"}),
+                    _pending("app-settled", _bound_payload("slack"), status="APPROVED"),
+                ]
+            )
             await db.commit()
 
-        with (
-            patch("app.database.connection.get_session", new=_fake_get_session),
-            patch("app.database.factory.acquire_write_lock", new=AsyncMock()),
-            patch("app.services.approvals.registry.ApprovalRegistry._publish_resolved"),
-        ):
-            invalidated = await invalidate_connector_approvals("slack", force_all=True)
+        assert await invalidate_connector_approvals("slack") == ["app-slack"]
+        assert await _statuses(approval_db) == {
+            "app-slack": "REJECTED",
+            "app-notion": "PENDING",
+            "app-unbound": "PENDING",
+            "app-settled": "APPROVED",
+        }
 
-        assert invalidated == ["app-slack"]
-        async with maker() as db:
-            slack_row = await db.get(ApprovalRecord, "app-slack")
-            unbound_row = await db.get(ApprovalRecord, "app-unbound")
-            assert slack_row is not None and slack_row.status == "REJECTED"
-            assert unbound_row is not None and unbound_row.status == "PENDING"
-        await engine.dispose()
+    @pytest.mark.asyncio
+    async def test_rejection_records_the_connection_change(self, approval_db: SessionMaker) -> None:
+        async with approval_db() as db:
+            db.add(_pending("app-slack", _bound_payload("slack")))
+            await db.commit()
+
+        await invalidate_connector_approvals("slack")
+
+        async with approval_db() as db:
+            row = await db.get(ApprovalRecord, "app-slack")
+        assert row is not None
+        assert row.reason == "Connector 'slack' disconnected or account changed"
+        assert row.resolved_at is not None
+
+    @pytest.mark.asyncio
+    async def test_approval_raised_after_a_change_is_rejected_by_the_next_change(self, approval_db: SessionMaker) -> None:
+        assert await invalidate_connector_approvals("slack") == []
+
+        async with approval_db() as db:
+            db.add(_pending("app-later", _bound_payload("slack")))
+            await db.commit()
+
+        assert await invalidate_connector_approvals("slack") == ["app-later"]
+
+    @pytest.mark.asyncio
+    async def test_rows_bound_with_the_earlier_marker_fields_are_still_rejected(self, approval_db: SessionMaker) -> None:
+        legacy_payload: dict[str, object] = {
+            "tool_name": "mcp__slack__send",
+            "connector_binding": {"issuer": "slack", "account_fingerprint": "ws-1", "generation": 3},
+        }
+        async with approval_db() as db:
+            db.add(_pending("app-legacy", legacy_payload))
+            await db.commit()
+
+        assert await invalidate_connector_approvals("slack") == ["app-legacy"]
+
+    @pytest.mark.asyncio
+    async def test_empty_issuer_rejects_nothing(self, approval_db: SessionMaker) -> None:
+        async with approval_db() as db:
+            db.add(_pending("app-unbound", {"tool_name": "file_write_tool"}))
+            await db.commit()
+
+        assert await invalidate_connector_approvals("") == []
+        assert await _statuses(approval_db) == {"app-unbound": "PENDING"}
