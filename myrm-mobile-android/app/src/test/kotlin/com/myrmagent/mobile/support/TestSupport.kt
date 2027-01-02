@@ -85,9 +85,9 @@ class RecordingTransport(val delegate: CoreTransport = OkHttpTransport()) : Core
         return response
     }
 
-    override fun openStream(request: HttpRequestSpec): HttpStream {
+    override fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit): HttpStream {
         recorded.add(request)
-        return delegate.openStream(request)
+        return delegate.openStream(request, bindCancel)
     }
 
     fun requests(): List<HttpRequestSpec> = synchronized(recorded) { recorded.toList() }

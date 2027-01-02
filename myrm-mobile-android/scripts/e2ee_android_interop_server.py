@@ -195,6 +195,14 @@ def build_app(server_root: Path, strict: bool):
             raise HTTPException(404, "No active task found for this chat in memory")
         if mode in ("401", "403"):
             raise HTTPException(int(mode), "Attach refused")
+        if mode == "slow_headers":
+            state["slow_header_requests"] = int(state["slow_header_requests"]) + 1
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                if await request.is_disconnected():
+                    state["slow_header_disconnects"] = int(state["slow_header_disconnects"]) + 1
+                    return JSONResponse(status_code=499, content={"detail": "client disconnected"})
+                await asyncio.sleep(0.05)
         if mode == "long":
             async def long_events():
                 state["active_long_streams"] = int(state["active_long_streams"]) + 1
@@ -259,6 +267,11 @@ def build_app(server_root: Path, strict: bool):
         cancelled = state["cancelled"]
         assert isinstance(cancelled, list)
         cancelled.append(chat_id)
+        mode = str(state["cancel_mode"])
+        if mode == "500":
+            raise HTTPException(500, "cancel failed")
+        if mode == "slow":
+            await asyncio.sleep(1.0)
         chat = chats().get(chat_id)
         if chat and (chat.get("running") or chat.get("awaiting_approval")):
             chat["running"] = False

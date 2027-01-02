@@ -55,9 +55,9 @@ class RetryAndBoundsTest {
             return delegate.execute(request)
         }
 
-        override fun openStream(request: HttpRequestSpec): HttpStream {
+        override fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit): HttpStream {
             if (take(request) == FailureMode.TIMEOUT) throw SocketTimeoutException("synthetic stream timeout")
-            return delegate.openStream(request)
+            return delegate.openStream(request, bindCancel)
         }
     }
 
@@ -86,7 +86,8 @@ class RetryAndBoundsTest {
             return delegate.execute(request)
         }
 
-        override fun openStream(request: HttpRequestSpec): HttpStream = delegate.openStream(request)
+        override fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit): HttpStream =
+            delegate.openStream(request, bindCancel)
 
         override fun close() {
             (delegate as? AutoCloseable)?.let { runCatching { it.close() } }

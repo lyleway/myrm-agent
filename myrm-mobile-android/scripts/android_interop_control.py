@@ -70,11 +70,19 @@ def register_control_routes(app: Any, state: dict[str, object], get_e2ee_session
         state["agent_stream_mode"] = str(body.get("mode") or "fast")
         return {"ok": True}
 
+    @app.post("/__test/set_cancel")
+    async def control_set_cancel(request: Request) -> dict[str, object]:
+        body = await request.json()
+        state["cancel_mode"] = str(body.get("mode") or "fast")
+        return {"ok": True}
+
     @app.get("/__test/stream_stats")
     async def control_stream_stats() -> dict[str, object]:
         return {
             "active": int(state["active_long_streams"]),
             "closed": int(state["closed_long_streams"]),
+            "slow_header_requests": int(state["slow_header_requests"]),
+            "slow_header_disconnects": int(state["slow_header_disconnects"]),
         }
 
     @app.get("/__test/recorded")

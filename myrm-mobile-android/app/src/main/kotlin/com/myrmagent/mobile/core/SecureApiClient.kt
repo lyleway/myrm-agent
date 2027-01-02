@@ -2,7 +2,6 @@ package com.myrmagent.mobile.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -18,9 +17,6 @@ import uniffi.myrm_mobile_core.ResponseKind
 import uniffi.myrm_mobile_core.RetryFailureKind
 import uniffi.myrm_mobile_core.SessionStateDto
 import uniffi.myrm_mobile_core.retryDecision
-import java.io.IOException
-import java.io.InterruptedIOException
-import java.net.SocketTimeoutException
 
 class ApiException(val status: Int, message: String, val kind: ResponseKind? = null) : Exception(message)
 
@@ -95,7 +91,7 @@ class SecureApiClient(
                             current.close()
                             throw error
                         }
-                        val decision = classifyFailure(error)?.let { retryDecision(normalized, it) }
+                        val decision = classifyTransportFailure(error).let { retryDecision(normalized, it) }
                         if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
                             transientUsed += 1
                             current.close()
@@ -167,7 +163,6 @@ class SecureApiClient(
         streamEventsWithPolicy(method, path, bodyJson, extraHeaders, tokenScope, chatId, onOpened, onEvent)
     }
 
-    @OptIn(InternalCoroutinesApi::class)
     private suspend fun streamEventsWithPolicy(
         method: String,
         path: String,
@@ -195,28 +190,27 @@ class SecureApiClient(
                     current = handle.request
                     generation = handle.generation
                 }
+                val streamJob = currentCoroutineContext().job
+                val openCancel = StreamCancel(streamJob)
                 val stream =
                     try {
-                        transport.openStream(current.request())
+                        currentCoroutineContext().ensureActive()
+                        transport.openStream(current.request()) { cancel -> openCancel.bind(cancel) }
                     } catch (error: Throwable) {
-                        if (error is CancellationException) {
-                            current.close()
-                            throw error
-                        }
-                        val decision = classifyFailure(error)?.let { retryDecision(normalized, it) }
-                        if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                        openCancel.dispose()
+                        current.close()
+                        if (error is CancellationException) throw error
+                        currentCoroutineContext().ensureActive()
+                        val decision = classifyTransportFailure(error).let { retryDecision(normalized, it) }
+                        if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
                             transientUsed += 1
-                            current.close()
                             continue
                         }
-                        current.close()
                         throw error
                     }
-                val streamJob = currentCoroutineContext().job
-                val closeOnCancel =
-                    streamJob.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
-                        if (cause != null) runCatching { stream.close() }
-                    }
+                openCancel.dispose()
+                val closeOnCancel = StreamCancel(streamJob)
+                closeOnCancel.bind { runCatching { stream.close() } }
                 try {
                     currentCoroutineContext().ensureActive()
                     val status = stream.status
@@ -371,14 +365,6 @@ class SecureApiClient(
             client.prepareRetry(prepared)
         }
     }
-
-    private fun classifyFailure(error: Throwable): RetryFailureKind? =
-        when (error) {
-            is SocketTimeoutException -> RetryFailureKind.TIMEOUT
-            is InterruptedIOException -> RetryFailureKind.TIMEOUT
-            is IOException -> RetryFailureKind.DISCONNECTED
-            else -> null
-        }
 
     private fun headersFor(bodyJson: String?, extraHeaders: List<HttpHeader>): List<HttpHeader> {
         if (bodyJson == null) return extraHeaders

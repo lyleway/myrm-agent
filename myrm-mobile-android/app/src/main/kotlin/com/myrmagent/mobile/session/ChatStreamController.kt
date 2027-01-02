@@ -142,6 +142,12 @@ class ChatStreamController(
         mutableState.update { it.copy(status = StreamStatus.STOPPED, statusDetail = "Stopped") }
     }
 
+    fun reportStopFailure(message: String) {
+        mutableState.update {
+            it.copy(status = StreamStatus.STOPPED, statusDetail = message, error = message)
+        }
+    }
+
     fun reset() {
         attachJob?.cancel()
         actionJob?.cancel()

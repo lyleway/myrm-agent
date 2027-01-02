@@ -6,7 +6,7 @@
 - 宿主下发的配对链接、SSE 事件解密块、移动控制面 API
 
 [OUTPUT]
-- `HostSession`：单宿主客户端、传输、协调器、令牌控制器、审批队列、聊天流与移动 API 动作
+- `HostSession`：单宿主客户端、传输、协调器、令牌控制器、审批队列、聊天流与移动 API 动作；`stopChat` 先立即本地停流再异步远端 `/cancel` 并回传失败
 - `HostTokenController`：按角色激活 hub/chat 令牌、`/pairing-token` 升权与 `/pairing-token/refresh` 续期；所有令牌槽写入均在 `SecureApiClient.withTokenLock` 互斥锁内执行
 - `HostSessionManager`：名册切换、配对、撤销、spawn-options 项目同步、关闭活动会话并清空 SSE/审批
 - `ChatStreamController`：`EventStreamDecoder` 增量消费、attach 401/403 停止、404/结束查 turn-state 收尾或有界重连、steer/cancel/审批续跑；每个回调与状态更新校验当前 job/chatId，取消不会串写或复活 STOPPED；审批续跑在 200 流建立即 `onOpened`，409 映射为 `ALREADY_RESOLVED`，续跑沿用原 SSE 顶层 `messageId`
@@ -22,10 +22,10 @@
 
 | 文件 | 职责 |
 |------|------|
-| `HostSession.kt` | 单宿主对象生命周期、令牌门控装配、spawn/外部审批/cancel/steer 动作、审批队列与 `messageId` 映射、`close()` 清空并回收 client/transport |
+| `HostSession.kt` | 单宿主对象生命周期、令牌门控装配、spawn/外部审批/cancel/steer 动作、`stopChat` 本地先停再异步远端取消、审批队列与 `messageId` 映射、`close()` 清空并回收 client/transport |
 | `HostSessionManager.kt` | 多宿主切换/配对/撤销/添加槽位、令牌槽清理、spawn-options 项目同步；关闭旧会话并同步名册 flows |
 | `HostTokenController.kt` | Hub/chat 令牌激活、升权、刷新、过期处理与 `TokenActivator` 实现；`*Locked` 方法由 `SecureApiClient.withTokenLock` 或令牌门控在锁内调用 |
-| `ChatStreamController.kt` | attach/发送/steer/审批续跑；SSE 分块喂给核心 decoder；job/chatId 守卫；`onOpened`/409/`messageId` 审批续跑与 turn-state 收尾 |
+| `ChatStreamController.kt` | attach/发送/steer/审批续跑；SSE 分块喂给核心 decoder；job/chatId 守卫；`onOpened`/409/`messageId` 审批续跑、`reportStopFailure` 与 turn-state 收尾 |
 | `ChatModels.kt` | `ChatEvent`、`StreamStatus`、`ChatUiState`（含 turn 运行/待审批标记） |
 | `SseEventParser.kt` | 解密事件块解析（文本摘要、评论忽略、审批批转交） |
 | `MobileEndpoints.kt` | `/remote-access/mobile/sessions`、spawn-options/spawn、turn-state、cancel/steer、外部审批、`/cron/` 列表与触发请求及解析 |

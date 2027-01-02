@@ -42,8 +42,9 @@ class OkHttpTransport(
         }
     }
 
-    override fun openStream(request: HttpRequestSpec): HttpStream {
+    override fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit): HttpStream {
         val call = sseClient.newCall(buildRequest(request))
+        bindCancel { call.cancel() }
         val response = call.execute()
         val body = response.body
         if (body == null) {

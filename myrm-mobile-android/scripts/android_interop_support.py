@@ -89,4 +89,7 @@ def initial_state() -> dict[str, object]:
         "last_agent_stream_body": None,
         "active_long_streams": 0,
         "closed_long_streams": 0,
+        "slow_header_requests": 0,
+        "slow_header_disconnects": 0,
+        "cancel_mode": "fast",
     }

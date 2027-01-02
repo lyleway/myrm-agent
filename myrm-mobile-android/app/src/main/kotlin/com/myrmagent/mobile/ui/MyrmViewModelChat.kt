@@ -43,12 +43,11 @@ fun MyrmViewModel.stopChat() {
     val vm = this
     val session = vm.manager.activeSession.value ?: return
     val chatId = vm.currentChatId()
-    vm.viewModelScope.launch {
-        if (chatId != null) {
-            runCatching { session.cancelTurn(chatId) }
-        }
-        if (vm.isCurrentSession(session) && (chatId == null || vm.currentChatId() == chatId)) {
-            session.chatController.stop()
+    session.stopChat(chatId) { error ->
+        if (vm.isCurrentSession(session) && chatId != null && vm.currentChatId() == chatId) {
+            session.chatController.reportStopFailure(
+                "Stopped locally, but remote cancel failed: ${error.message ?: "unknown error"}",
+            )
         }
     }
 }

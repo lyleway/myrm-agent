@@ -7,10 +7,12 @@ import com.myrmagent.mobile.core.SecureApiClient
 import com.myrmagent.mobile.core.TokenScope
 import com.myrmagent.mobile.data.HostRecord
 import com.myrmagent.mobile.data.HostTokenVault
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +88,16 @@ class HostSession private constructor(
     suspend fun turnState(chatId: String) = api.getTurnState(chatId, TokenScope.CHAT)
 
     suspend fun cancelTurn(chatId: String): Boolean = api.cancelChat(chatId, TokenScope.CHAT)
+
+    /** Stops the local stream immediately, then asks the host to cancel the active turn asynchronously. */
+    fun stopChat(chatId: String?, onRemoteCancelFailed: (Throwable) -> Unit = {}) {
+        chatController.stop()
+        if (chatId.isNullOrBlank()) return
+        scope.launch {
+            val error = runCatching { cancelTurn(chatId) }.exceptionOrNull()
+            if (error != null && error !is CancellationException) onRemoteCancelFailed(error)
+        }
+    }
 
     suspend fun steer(chatId: String, message: String): SteerResult =
         api.steerChat(chatId, message, TokenScope.CHAT)

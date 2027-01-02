@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -18,7 +19,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.myrm_mobile_core.MobileClient
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class ChatStreamControllerInteropTest {
     private fun managerFor(server: InteropServer, store: InMemoryCredentialStore): HostSessionManager {
@@ -180,13 +183,13 @@ class ChatStreamControllerInteropTest {
             assertEquals("msg-77", body["message_id"]!!.jsonPrimitive.content)
 
             server.setAgentStream("409")
-            var openedOnConflict = false
+            val openedOnConflict = AtomicBoolean(false)
             val conflictResult = CompletableDeferred<Result<ApprovalResumeOutcome>>()
             session.chatController.resolveApproval(
                 chatId = "chat-approval",
                 resumeValueJson = """{"decisions":[]}""",
                 messageId = "msg-78",
-                onOpened = { openedOnConflict = true },
+                onOpened = { openedOnConflict.set(true) },
                 onResult = { conflictResult.complete(it) },
             )
             runBlocking {
@@ -194,7 +197,7 @@ class ChatStreamControllerInteropTest {
                 assertTrue(outcome.isSuccess)
                 assertEquals(ApprovalResumeOutcome.ALREADY_RESOLVED, outcome.getOrNull())
             }
-            assertFalse(openedOnConflict)
+            assertFalse(openedOnConflict.get())
             assertEquals("Approval already resolved", session.chatState.value.statusDetail)
 
             val block =
@@ -204,6 +207,78 @@ class ChatStreamControllerInteropTest {
             parsed as ParsedSseEvent.Approval
             assertEquals("msg-99", parsed.messageId)
             assertEquals("req-99", parsed.batch.requestId)
+        } finally {
+            manager.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun cancellationWhileWaitingForResponseHeadersReleasesCallPromptly() {
+        val server = InteropServer.start(strict = true)
+        val manager = managerFor(server, InMemoryCredentialStore())
+        try {
+            val session = manager.activeSession.value ?: error("active session missing")
+            server.setChatState("chat-slow-header", running = true, attach = "slow_headers")
+            session.chatController.attach("chat-slow-header")
+            waitFor { server.streamStats()["slow_header_requests"]!!.jsonPrimitive.int >= 1 }
+            server.setChatState("chat-b", running = false, attach = "stream")
+            val started = System.nanoTime()
+            session.chatController.attach("chat-b")
+            waitFor(3_000) { server.streamStats()["slow_header_disconnects"]!!.jsonPrimitive.int >= 1 }
+            val elapsedMillis = (System.nanoTime() - started) / 1_000_000
+            assertTrue("slow-header call must cancel before the 5s server timeout, took ${elapsedMillis}ms", elapsedMillis < 2_500)
+            waitFor {
+                session.chatState.value.chatId == "chat-b" &&
+                    session.chatState.value.status == StreamStatus.IDLE
+            }
+        } finally {
+            manager.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun stopChatStopsLocallyImmediatelyAndReportsRemoteCancelFailure() {
+        val server = InteropServer.start(strict = true)
+        val manager = managerFor(server, InMemoryCredentialStore())
+        try {
+            val session = manager.activeSession.value ?: error("active session missing")
+            server.setChatState("chat-stop", running = true, attach = "long")
+            session.chatController.attach("chat-stop")
+            waitFor {
+                session.chatState.value.chatId == "chat-stop" &&
+                    session.chatState.value.events.any { it.text.contains("first") }
+            }
+            server.setCancel("slow")
+            val started = System.nanoTime()
+            val slowFailure = AtomicReference<Throwable?>(null)
+            session.stopChat("chat-stop") { slowFailure.set(it) }
+            val elapsedMillis = (System.nanoTime() - started) / 1_000_000
+            assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
+            assertTrue("local stop must not await remote cancel, took ${elapsedMillis}ms", elapsedMillis < 250)
+            waitFor(3_000) {
+                server.recorded()["cancelled"]!!.jsonArray.any { it.jsonPrimitive.content == "chat-stop" }
+            }
+            waitFor(3_000) { server.streamStats()["active"]!!.jsonPrimitive.int == 0 }
+            Thread.sleep(1_100)
+            assertNull(slowFailure.get())
+
+            server.setChatState("chat-fail", running = true, attach = "long")
+            session.chatController.attach("chat-fail")
+            waitFor {
+                session.chatState.value.chatId == "chat-fail" &&
+                    session.chatState.value.events.any { it.text.contains("first") }
+            }
+            server.setCancel("500")
+            val failure = AtomicReference<Throwable?>(null)
+            session.stopChat("chat-fail") { failure.set(it) }
+            assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
+            waitFor(3_000) { failure.get() != null }
+            assertTrue(failure.get()?.message?.contains("500") == true)
+            session.chatController.reportStopFailure("Stopped locally, but remote cancel failed: ${failure.get()?.message}")
+            assertTrue(session.chatState.value.error?.contains("remote cancel failed") == true)
+            assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
         } finally {
             manager.close()
             server.close()

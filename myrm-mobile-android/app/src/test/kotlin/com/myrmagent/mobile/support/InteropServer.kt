@@ -100,6 +100,11 @@ class InteropServer private constructor(
         control("/__test/set_agent_stream", body)
     }
 
+    fun setCancel(mode: String) {
+        val body = buildJsonObject { put("mode", mode) }.toString()
+        control("/__test/set_cancel", body)
+    }
+
     fun streamStats(): JsonObject = controlGet("/__test/stream_stats")
 
     fun recorded(): JsonObject = controlGet("/__test/recorded")
