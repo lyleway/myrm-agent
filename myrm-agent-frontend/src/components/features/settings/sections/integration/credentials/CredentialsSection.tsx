@@ -1,4 +1,3 @@
-
 /**
  * [INPUT]
  * @/components/features/settings/sections/integration/credentials/* (POS: Credentials sub-panels and state hook)
@@ -17,6 +16,7 @@ import { localizeReactNode } from '@/lib/utils/locale';
 import { CredentialsDialogs } from './CredentialsDialogs';
 import { CredentialsFilePanel } from './CredentialsFilePanel';
 import { CredentialsOAuthPanel } from './CredentialsOAuthPanel';
+import { CredentialsVaultDialog } from './CredentialsVaultDialog';
 import { CredentialsVaultPanel } from './CredentialsVaultPanel';
 import { SSHVaultPanel } from './SSHVaultPanel';
 import { useCredentialsSection } from './useCredentialsSection';
@@ -60,7 +60,6 @@ const CredentialsSection = memo(() => {
         deleteTarget={state.deleteTarget}
         deleteVaultTarget={state.deleteVaultTarget}
         disconnectConfirmTarget={state.disconnectConfirmTarget}
-        editingVaultCred={state.editingVaultCred}
         googleOauthConfigured={state.googleOauthConfigured}
         googleOauthPolling={state.googleOauthPolling}
         handleConnectOauth={state.handleConnectOauth}
@@ -68,7 +67,6 @@ const CredentialsSection = memo(() => {
         handleDeleteVaultConfirm={state.handleDeleteVaultConfirm}
         handleDisconnectOauth={state.handleDisconnectOauth}
         handleGoogleWorkspaceConnect={state.handleGoogleWorkspaceConnect}
-        handleSaveVaultCredential={state.handleSaveVaultCredential}
         handleXaiOAuthConnect={state.handleXaiOAuthConnect}
         scopeInput={state.scopeInput}
         setDeleteTarget={state.setDeleteTarget}
@@ -77,21 +75,29 @@ const CredentialsSection = memo(() => {
         setScopeInput={state.setScopeInput}
         setTokenInput={state.setTokenInput}
         setUserIdInput={state.setUserIdInput}
-        setVaultDesc={state.setVaultDesc}
-        setVaultLabel={state.setVaultLabel}
-        setVaultModalOpen={state.setVaultModalOpen}
-        setVaultPassword={state.setVaultPassword}
-        setVaultTotp={state.setVaultTotp}
         tokenInput={state.tokenInput}
         userIdInput={state.userIdInput}
-        vaultDesc={state.vaultDesc}
-        vaultLabel={state.vaultLabel}
-        vaultModalOpen={state.vaultModalOpen}
-        vaultPassword={state.vaultPassword}
-        vaultTotp={state.vaultTotp}
         xaiOauthPolling={state.xaiOauthPolling}
         xaiUserCode={state.xaiUserCode}
         xaiVerificationUrl={state.xaiVerificationUrl}
+      />
+      <CredentialsVaultDialog
+        editingVaultCred={state.editingVaultCred}
+        handleSaveVaultCredential={state.handleSaveVaultCredential}
+        setVaultDesc={state.setVaultDesc}
+        setVaultDesktopApp={state.setVaultDesktopApp}
+        setVaultLabel={state.setVaultLabel}
+        setVaultModalOpen={state.setVaultModalOpen}
+        setVaultOrigin={state.setVaultOrigin}
+        setVaultPassword={state.setVaultPassword}
+        setVaultTotp={state.setVaultTotp}
+        vaultDesc={state.vaultDesc}
+        vaultDesktopApp={state.vaultDesktopApp}
+        vaultLabel={state.vaultLabel}
+        vaultModalOpen={state.vaultModalOpen}
+        vaultOrigin={state.vaultOrigin}
+        vaultPassword={state.vaultPassword}
+        vaultTotp={state.vaultTotp}
       />
     </SettingsSection>,
     locale,

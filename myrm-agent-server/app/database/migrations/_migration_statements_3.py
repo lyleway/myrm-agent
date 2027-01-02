@@ -225,4 +225,8 @@ MIGRATION_STATEMENTS_3: list[str] = [
     """ALTER TABLE chat_parked_overlays_v2 RENAME TO chat_parked_overlays""",
     # Commands answered without a turn keep their ledger row and count toward no quota (ChannelMessageModel.is_command).
     "ALTER TABLE channel_messages ADD COLUMN is_command BOOLEAN NOT NULL DEFAULT 0",
+    # Fill bindings (see VaultCredential.origin). Logins saved before them stay unbound and are never filled until bound.
+    # create_all adds these columns on fresh databases, where the engine skips the ALTER as already in place.
+    "ALTER TABLE vault_credentials ADD COLUMN origin VARCHAR(255)",
+    "ALTER TABLE vault_credentials ADD COLUMN desktop_app_id VARCHAR(255)",
 ]

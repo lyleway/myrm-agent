@@ -1,14 +1,19 @@
-
 import { useTranslations } from 'use-intl';
 import { IconCheckCircle, IconTrash } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
+import type { VaultCredential } from '@/services/credentials';
 import type { CredentialsSectionState } from './useCredentialsSection';
 
 type CredentialsVaultPanelProps = Pick<
   CredentialsSectionState,
   'isVaultLoading' | 'openVaultCreateModal' | 'openVaultEditModal' | 'setDeleteVaultTarget' | 'vaultCredentials'
 >;
+
+/** A login bound to neither a website nor a desktop app is never filled, so its row says so. */
+function isUnbound(cred: VaultCredential): boolean {
+  return !cred.origin && !cred.desktop_app_id;
+}
 
 export function CredentialsVaultPanel({
   isVaultLoading,
@@ -56,12 +61,12 @@ export function CredentialsVaultPanel({
               key={cred.id}
               className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors"
             >
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="font-mono text-sm font-medium">{cred.label}</div>
                   {cred.has_password && (
                     <Badge variant="outline" className="text-xs">
-                      Password
+                      {t('vaultPasswordBadge')}
                     </Badge>
                   )}
                   {cred.has_totp_seed && (
@@ -69,8 +74,29 @@ export function CredentialsVaultPanel({
                       TOTP
                     </Badge>
                   )}
+                  {isUnbound(cred) && (
+                    <Badge variant="outline" className="text-xs text-amber-600 dark:text-amber-400 border-amber-500/40">
+                      {t('vaultUnboundBadge')}
+                    </Badge>
+                  )}
                 </div>
                 {cred.description && <div className="text-xs text-muted-foreground mt-1">{cred.description}</div>}
+                {isUnbound(cred) ? (
+                  <div className="text-xs text-amber-600 dark:text-amber-400 mt-1">{t('vaultUnboundHint')}</div>
+                ) : (
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground mt-1">
+                    {cred.origin && (
+                      <span>
+                        {t('vaultBindingSite')} <span className="font-mono break-all">{cred.origin}</span>
+                      </span>
+                    )}
+                    {cred.desktop_app_id && (
+                      <span>
+                        {t('vaultBindingApp')} <span className="font-mono break-all">{cred.desktop_app_id}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2">

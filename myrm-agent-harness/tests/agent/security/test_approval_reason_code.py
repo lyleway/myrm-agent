@@ -21,6 +21,7 @@ from myrm_agent_harness.agent.security.approval_reason import (
     HUMAN_ONLY_CODES,
     ApprovalReasonCode,
     CodedReason,
+    credential_fill_reason,
     is_human_only,
     is_protected_instruction_write,
 )
@@ -28,6 +29,8 @@ from myrm_agent_harness.agent.security.checks import check_path_policy
 from myrm_agent_harness.agent.security.engine import evaluate_tool_call
 from myrm_agent_harness.agent.security.session_access import set_session_access_roots
 from myrm_agent_harness.agent.security.types import AccessRoot, PathPolicy, PermissionAction, SecurityConfig
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
+from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import analyze_command
 
 _NO_ZONES = PathPolicy(forbidden_paths=frozenset(), access_roots=())
@@ -163,16 +166,55 @@ def test_the_writes_that_change_what_runs_later_and_the_credential_fills_are_hum
         assert is_human_only(CodedReason("The engine's words", code)) is (code in HUMAN_ONLY_CODES)
 
 
-def test_a_credential_fill_ask_carries_its_code_and_the_credential_label_as_subject() -> None:
+def test_a_credential_fill_ask_carries_its_code_and_the_label_with_the_binding_it_fills_into() -> None:
     config = SecurityConfig.workspace(allowed_roots=("/tmp",))
-
-    action, reason = evaluate_tool_call(
-        "browser_credential", {"action": "fill_credential", "ref": "e1", "text": "github"}, config
+    vault = get_global_credential_vault()
+    vault.add_credential(
+        "approval-github",
+        binding=CredentialBinding.of(origin="https://github.com", desktop_app_id=None),
+        password="pw",
     )
+    try:
+        action, reason = evaluate_tool_call(
+            "browser_credential", {"action": "fill_credential", "ref": "e1", "text": "approval-github"}, config
+        )
+    finally:
+        vault.remove_credential("approval-github")
 
     assert action is PermissionAction.ASK
     assert isinstance(reason, CodedReason)
-    assert (reason.code, reason.subject) == (ApprovalReasonCode.CREDENTIAL_FILL, "github")
+    assert (reason.code, reason.subject) == (
+        ApprovalReasonCode.CREDENTIAL_FILL,
+        "approval-github (https://github.com)",
+    )
+    assert is_human_only(reason)
+
+
+@pytest.mark.parametrize(
+    ("binding", "destination"),
+    [
+        (CredentialBinding.of(origin="https://github.com", desktop_app_id=None), "https://github.com"),
+        (CredentialBinding.of(origin=None, desktop_app_id="com.apple.safari"), "app com.apple.safari"),
+        (
+            CredentialBinding.of(origin="https://github.com", desktop_app_id="com.github.desktop"),
+            "https://github.com, app com.github.desktop",
+        ),
+        (CredentialBinding(), "not bound to a site or app"),
+        (None, "not in the vault"),
+    ],
+)
+def test_the_fill_ask_names_where_the_vault_binds_the_credential(
+    binding: CredentialBinding | None, destination: str
+) -> None:
+    vault = get_global_credential_vault()
+    if binding is not None:
+        vault.add_credential("approval-probe", binding=binding, password="pw")
+    try:
+        reason = credential_fill_reason("approval-probe")
+    finally:
+        vault.remove_credential("approval-probe")
+
+    assert (reason.code, reason.subject) == (ApprovalReasonCode.CREDENTIAL_FILL, f"approval-probe ({destination})")
     assert is_human_only(reason)
 
 

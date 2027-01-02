@@ -1,4 +1,3 @@
-
 import { useTranslations } from 'use-intl';
 import { IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
@@ -22,7 +21,6 @@ type CredentialsDialogsProps = Pick<
   | 'deleteTarget'
   | 'deleteVaultTarget'
   | 'disconnectConfirmTarget'
-  | 'editingVaultCred'
   | 'googleOauthConfigured'
   | 'googleOauthPolling'
   | 'handleConnectOauth'
@@ -30,7 +28,6 @@ type CredentialsDialogsProps = Pick<
   | 'handleDeleteVaultConfirm'
   | 'handleDisconnectOauth'
   | 'handleGoogleWorkspaceConnect'
-  | 'handleSaveVaultCredential'
   | 'handleXaiOAuthConnect'
   | 'scopeInput'
   | 'setDeleteTarget'
@@ -39,18 +36,8 @@ type CredentialsDialogsProps = Pick<
   | 'setScopeInput'
   | 'setTokenInput'
   | 'setUserIdInput'
-  | 'setVaultDesc'
-  | 'setVaultLabel'
-  | 'setVaultModalOpen'
-  | 'setVaultPassword'
-  | 'setVaultTotp'
   | 'tokenInput'
   | 'userIdInput'
-  | 'vaultDesc'
-  | 'vaultLabel'
-  | 'vaultModalOpen'
-  | 'vaultPassword'
-  | 'vaultTotp'
   | 'xaiOauthPolling'
   | 'xaiUserCode'
   | 'xaiVerificationUrl'
@@ -62,7 +49,6 @@ export function CredentialsDialogs({
   deleteTarget,
   deleteVaultTarget,
   disconnectConfirmTarget,
-  editingVaultCred,
   googleOauthConfigured,
   googleOauthPolling,
   handleConnectOauth,
@@ -70,7 +56,6 @@ export function CredentialsDialogs({
   handleDeleteVaultConfirm,
   handleDisconnectOauth,
   handleGoogleWorkspaceConnect,
-  handleSaveVaultCredential,
   handleXaiOAuthConnect,
   scopeInput,
   setDeleteTarget,
@@ -79,18 +64,8 @@ export function CredentialsDialogs({
   setScopeInput,
   setTokenInput,
   setUserIdInput,
-  setVaultDesc,
-  setVaultLabel,
-  setVaultModalOpen,
-  setVaultPassword,
-  setVaultTotp,
   tokenInput,
   userIdInput,
-  vaultDesc,
-  vaultLabel,
-  vaultModalOpen,
-  vaultPassword,
-  vaultTotp,
   xaiOauthPolling,
   xaiUserCode,
   xaiVerificationUrl,
@@ -128,92 +103,6 @@ export function CredentialsDialogs({
         variant="destructive"
         onConfirm={handleDeleteVaultConfirm}
       />
-
-      {vaultModalOpen && (
-        <Dialog
-          open={vaultModalOpen}
-          onOpenChange={(open) => {
-            if (!open) {
-              setVaultModalOpen(false);
-            }
-          }}
-        >
-          <DialogContent className="sm:max-w-md bg-card border border-border">
-            <DialogHeader>
-              <DialogTitle className="text-foreground">
-                {editingVaultCred ? t('vaultEditTitle') : t('vaultAddTitle')}
-              </DialogTitle>
-              <DialogDescription className="text-muted-foreground">{t('vaultDialogDesc')}</DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="vaultLabel" className="text-foreground">
-                  {t('vaultLabelField')}
-                </Label>
-                <Input
-                  id="vaultLabel"
-                  type="text"
-                  placeholder={t('vaultLabelPlaceholder')}
-                  value={vaultLabel}
-                  onChange={(event) => setVaultLabel(event.target.value)}
-                  disabled={!!editingVaultCred}
-                  className="bg-muted border border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="vaultPassword" className="text-foreground">
-                  {editingVaultCred ? t('vaultPasswordKeep') : t('vaultPasswordField')}
-                </Label>
-                <Input
-                  id="vaultPassword"
-                  type="password"
-                  placeholder={t('vaultPasswordPlaceholder')}
-                  value={vaultPassword}
-                  onChange={(event) => setVaultPassword(event.target.value)}
-                  className="bg-muted border border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="vaultTotp" className="text-foreground">
-                  {editingVaultCred ? t('vaultTotpKeep') : t('vaultTotpField')}
-                </Label>
-                <Input
-                  id="vaultTotp"
-                  type="password"
-                  placeholder={t('vaultTotpPlaceholder')}
-                  value={vaultTotp}
-                  onChange={(event) => setVaultTotp(event.target.value)}
-                  className="bg-muted border border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="vaultDesc" className="text-foreground">
-                  {t('vaultDescField')}
-                </Label>
-                <Input
-                  id="vaultDesc"
-                  type="text"
-                  placeholder={t('vaultDescPlaceholder')}
-                  value={vaultDesc}
-                  onChange={(event) => setVaultDesc(event.target.value)}
-                  className="bg-muted border border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setVaultModalOpen(false)}>
-                {t('deleteCancel')}
-              </Button>
-              <Button onClick={() => void handleSaveVaultCredential()}>{t('vaultSave')}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {disconnectConfirmTarget && (
         <Dialog

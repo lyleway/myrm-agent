@@ -24,7 +24,7 @@
 | `artifact_share.py` | 域模块 | ArtifactShareRecord（分享链接生命周期登记：fingerprint/过期/撤销时间戳） | ✅ |
 | `artifact_app.py` | 域模块 | ArtifactApp（已安装为应用的工件）· ArtifactAppGrant（每个能力的最近一次决定：decision / 声明范围 / 决定时的版本哈希，`(artifact_id, capability)` 唯一）· ArtifactAppActivity（桥调用的元数据记录：能力 / 结果 / 简短标签，不含请求体、响应体、通知正文与提示词）· ArtifactAppAiUsage（`ai` 能力每次模型调用的花费，调用前先按上界记一笔、完成后改记实际值；卸载应用时保留，超过 8 天的行在写入时清理） | ✅ |
 | `fission.py` | 域模块 | FissionTaskRecord（高并发子代理执行图持久化，防刷新丢失） | ✅ |
-| `vault_credential.py` | 域模块 | VaultCredential | ✅ |
+| `vault_credential.py` | 域模块 | VaultCredential（填写绑定 `origin`、`desktop_app_id`，两者皆 NULL 即未绑定） | ✅ |
 | `web_push_subscription.py` | 域模块 | WebPushSubscription（Web Push VAPID 订阅） | ✅ |
 | `memory.py` | 域模块 | ProfileAttribute, PendingMemory, SharedContextModel, SharedContextBindingModel, SharedContextWriteProposalModel, MemoryOperationEventModel, MemoryHealthSnapshotModel, MemoryMigrationProvenanceModel, MemoryImportDryRunModel, MemoryImportBatchModel, MemoryImportItemModel, MemoryArchiveRestoreBatchModel, MemoryArchiveRestoreItemModel；导入审查和归档恢复模型持久化 dry-run、确认批次、回滚状态和清理所需时间字段 | ✅ |
 | `config.py` | 域模块 | UserConfig | ✅ |

@@ -1,17 +1,17 @@
 """Credential vault for storing and resolving passwords and TOTP seeds in memory.
 
 [INPUT]
-- None
+- core.security.credential_binding::CredentialBinding (POS: the web origin and desktop app a credential may be filled into)
 
 [OUTPUT]
 - CredentialVault: In-memory secure credential storage and resolver.
-- CredentialEntry: Single vault entry (password and/or TOTP seed).
+- CredentialEntry: Single vault entry (password and/or TOTP seed, and its binding).
 - get_global_credential_vault: Process-wide vault singleton.
 
 [POS]
 Foundational security primitive in core/security/. Server populates decrypted
-credentials; toolkits (browser, computer_use) resolve labels at injection time
-so secrets never enter LLM context.
+credentials with their bindings; toolkits (browser, computer_use) check the binding
+of a label before they resolve it at injection time so secrets never enter LLM context.
 """
 
 import base64
@@ -19,16 +19,20 @@ import hashlib
 import hmac
 import struct
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class CredentialEntry:
-    """A credential entry containing a password and/or TOTP seed."""
+    """A credential containing a password and/or TOTP seed, and the only places it may be filled."""
 
     label: str
-    password: str | None = None
-    totp_seed: str | None = None
+    binding: CredentialBinding
+    # Kept out of repr, so a logged or printed entry never shows a secret.
+    password: str | None = field(default=None, repr=False)
+    totp_seed: str | None = field(default=None, repr=False)
 
 
 class CredentialVault:
@@ -42,9 +46,16 @@ class CredentialVault:
     def __init__(self) -> None:
         self._credentials: dict[str, CredentialEntry] = {}
 
-    def add_credential(self, label: str, password: str | None = None, totp_seed: str | None = None) -> None:
-        """Add a credential to the in-memory vault."""
-        self._credentials[label] = CredentialEntry(label=label, password=password, totp_seed=totp_seed)
+    def add_credential(
+        self,
+        label: str,
+        *,
+        binding: CredentialBinding,
+        password: str | None = None,
+        totp_seed: str | None = None,
+    ) -> None:
+        """Add a credential to the in-memory vault; an unbound credential is never filled."""
+        self._credentials[label] = CredentialEntry(label=label, password=password, totp_seed=totp_seed, binding=binding)
 
     def remove_credential(self, label: str) -> None:
         """Remove a credential from the vault."""
@@ -53,6 +64,11 @@ class CredentialVault:
     def clear(self) -> None:
         """Clear all credentials from memory."""
         self._credentials.clear()
+
+    def binding_of(self, label: str) -> CredentialBinding | None:
+        """Where the credential may be filled, or None when no credential has this label."""
+        entry = self._credentials.get(label)
+        return entry.binding if entry is not None else None
 
     def get_password(self, label: str) -> str:
         """Get the password for a given label.

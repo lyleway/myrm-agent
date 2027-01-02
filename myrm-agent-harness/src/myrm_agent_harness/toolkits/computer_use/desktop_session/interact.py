@@ -186,6 +186,13 @@ class DesktopInteractMixin(DesktopSessionHost):
                     if refusal is not None:
                         return refusal
                     vault = get_global_credential_vault()
+                    # The application in front is checked before the secret is read, so a secret bound to another
+                    # application never leaves the vault for this one.
+                    binding = vault.binding_of(text)
+                    if binding is None:
+                        return f"Failed to retrieve credential for label '{text}'"
+                    if not binding.allows_desktop_app(meta.app_id):
+                        return f"Refused to fill credential '{text}': it is not bound to the application in front"
                     try:
                         if is_totp:
                             effective_text = vault.get_totp_token(text)
@@ -223,10 +230,17 @@ class DesktopInteractMixin(DesktopSessionHost):
                     ):
                         return click_blocked
                     trace.fallback = True
-                    bbox_result = await try_bbox_click(self, element, effective_action, effective_text, modifiers)
+                    bbox_result = await try_bbox_click(
+                        self, element, effective_action, effective_text, modifiers, secret=action == "fill_credential"
+                    )
                     if not bbox_result.success:
                         trace.outcome = InteractOutcome.UNSUPPORTED
                         bbox_error = self._filled_secrets.redact(bbox_result.error)
+                        if action == "fill_credential":
+                            return (
+                                f"Could not fill credential '{text}' into @{element.ref_id}: "
+                                f"{ax_result.error}; bbox fallback: {bbox_error}"
+                            )
                         remedy_hint = (
                             f"[REMEDY_HINT: Action '{action}' on @{element.ref_id} failed via accessibility invocation "
                             f"({ax_result.error}) and bounding-box fallback ({bbox_error}). "

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 
 from tests.support.minimal_app import build_minimal_app
@@ -164,3 +165,102 @@ def test_update_nonexistent_returns_404(client: TestClient) -> None:
         json={"password": "x"},
     )
     assert response.status_code == 404
+
+
+def test_create_stores_the_binding_in_canonical_form_and_syncs_it(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/security/vault-credentials",
+        json={
+            "label": "api-bound",
+            "password": "pw",
+            "origin": "https://Bank.Example.com/",
+            "desktop_app_id": " Com.Bank.App ",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["origin"] == "https://bank.example.com"
+    assert response.json()["desktop_app_id"] == "com.bank.app"
+    assert get_global_credential_vault().binding_of("api-bound") == CredentialBinding(
+        origin="https://bank.example.com", desktop_app_id="com.bank.app"
+    )
+
+
+def test_create_without_a_binding_is_unbound(client: TestClient) -> None:
+    response = client.post("/api/v1/security/vault-credentials", json={"label": "api-unbound", "password": "pw"})
+    assert response.status_code == 201
+    assert response.json()["origin"] is None
+    assert response.json()["desktop_app_id"] is None
+    assert get_global_credential_vault().binding_of("api-unbound") == CredentialBinding()
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "detail"),
+    [
+        ("origin", "bank.example.com", "origin must be"),
+        ("origin", "http://bank.example.com", "origin must be"),
+        ("origin", "https://bank.example.com/login", "origin must be"),
+        ("desktop_app_id", "x" * 256, "desktop app id must be"),
+    ],
+)
+def test_create_refuses_a_binding_that_cannot_match_exactly(client: TestClient, field: str, value: str, detail: str) -> None:
+    response = client.post(
+        "/api/v1/security/vault-credentials",
+        json={"label": "api-bad-binding", "password": "pw", field: value},
+    )
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
+    assert get_global_credential_vault().binding_of("api-bad-binding") is None
+
+
+def test_update_changes_only_the_place_it_names(client: TestClient) -> None:
+    client.post(
+        "/api/v1/security/vault-credentials",
+        json={
+            "label": "api-partial",
+            "password": "pw",
+            "origin": "https://bank.example.com",
+            "desktop_app_id": "com.bank.app",
+        },
+    )
+
+    response = client.put("/api/v1/security/vault-credentials/api-partial", json={"origin": "https://login.example.com"})
+    assert response.status_code == 200
+    assert response.json()["origin"] == "https://login.example.com"
+    assert response.json()["desktop_app_id"] == "com.bank.app"
+
+    response = client.put("/api/v1/security/vault-credentials/api-partial", json={"description": "metadata only"})
+    assert response.status_code == 200
+    assert get_global_credential_vault().binding_of("api-partial") == CredentialBinding(
+        origin="https://login.example.com", desktop_app_id="com.bank.app"
+    )
+
+
+@pytest.mark.parametrize("cleared", [None, "   "])
+def test_an_explicit_null_or_blank_clears_one_place_and_keeps_the_other(client: TestClient, cleared: str | None) -> None:
+    client.post(
+        "/api/v1/security/vault-credentials",
+        json={
+            "label": "api-clear",
+            "password": "pw",
+            "origin": "https://bank.example.com",
+            "desktop_app_id": "com.bank.app",
+        },
+    )
+
+    response = client.put("/api/v1/security/vault-credentials/api-clear", json={"origin": cleared})
+    assert response.status_code == 200
+    assert response.json()["origin"] is None
+    assert response.json()["desktop_app_id"] == "com.bank.app"
+
+
+def test_a_refused_binding_on_update_leaves_the_stored_binding(client: TestClient) -> None:
+    client.post(
+        "/api/v1/security/vault-credentials",
+        json={"label": "api-refused", "password": "pw", "origin": "https://bank.example.com"},
+    )
+
+    response = client.put("/api/v1/security/vault-credentials/api-refused", json={"origin": "http://bank.example.com"})
+    assert response.status_code == 400
+    listed = next(c for c in client.get("/api/v1/security/vault-credentials").json() if c["label"] == "api-refused")
+    assert listed["origin"] == "https://bank.example.com"
+    assert get_global_credential_vault().binding_of("api-refused") == CredentialBinding(origin="https://bank.example.com")

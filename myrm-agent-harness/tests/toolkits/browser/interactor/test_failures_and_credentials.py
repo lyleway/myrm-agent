@@ -7,36 +7,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from patchright.async_api import Page
 
-from myrm_agent_harness.toolkits.browser.session.credential_target import FieldAttributes
+from myrm_agent_harness.core.security.credential_vault import CredentialVault
+from myrm_agent_harness.toolkits.browser.session.credential_target import WRITE_SECRET_AT_ORIGIN_JS
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 from tests.toolkits.browser._interactor_factory import make_interactor
-
-_PASSWORD_FIELD: FieldAttributes = {
-    "tag": "input",
-    "type": "password",
-    "autocomplete": "",
-    "name": "",
-    "id": "",
-    "placeholder": "",
-    "ariaLabel": "Password",
-}
-_OTP_FIELD: FieldAttributes = {
-    "tag": "input",
-    "type": "text",
-    "autocomplete": "one-time-code",
-    "name": "",
-    "id": "",
-    "placeholder": "",
-    "ariaLabel": "Code",
-}
-
-
-def _field_locator(field: FieldAttributes) -> AsyncMock:
-    """A locator whose attribute read answers with *field*; the other verbs are AsyncMocks too."""
-    locator = AsyncMock()
-    locator.evaluate.return_value = field
-    return locator
-
+from tests.toolkits.browser.interactor._credential_doubles import (
+    OTP_FIELD,
+    PAGE_ORIGIN,
+    PASSWORD_FIELD,
+    VAULT_GETTER,
+    assert_every_handle_disposed,
+    field_element,
+    field_locator,
+    vault_with,
+)
 
 # =============================================================================
 # Failure reporting
@@ -191,16 +175,19 @@ async def test_interact_fill_credential():
     interactor = make_interactor(page, {"e0": RefInfo(role="textbox", name="Password")})
 
     with patch.object(page, "locator") as mock_resolve:
-        mock_loc = _field_locator(_PASSWORD_FIELD)
-        mock_resolve.return_value = mock_loc
+        element = field_element(PASSWORD_FIELD)
+        locator = field_locator(element)
+        mock_resolve.return_value = locator
 
-        with patch(
-            "myrm_agent_harness.core.security.credential_vault.CredentialVault.get_password",
-            return_value="secret123",
-        ):
+        with patch(VAULT_GETTER, return_value=vault_with("github-personal", password="secret123")):
             res = await interactor.interact("fill_credential", "e0", "github-personal")
             assert "Filled credential 'github-personal'" in res
-            mock_loc.fill.assert_called_once_with("secret123", timeout=10000)
+            element.evaluate.assert_called_with(
+                WRITE_SECRET_AT_ORIGIN_JS, {"origin": PAGE_ORIGIN, "secret": "secret123"}
+            )
+            assert_every_handle_disposed(element, locator)
+            locator.evaluate.assert_not_called()
+            locator.fill.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -209,16 +196,19 @@ async def test_interact_fill_credential_totp():
     interactor = make_interactor(page, {"e0": RefInfo(role="textbox", name="Code")})
 
     with patch.object(page, "locator") as mock_resolve:
-        mock_loc = _field_locator(_OTP_FIELD)
-        mock_resolve.return_value = mock_loc
+        element = field_element(OTP_FIELD)
+        mock_resolve.return_value = field_locator(element)
 
-        with patch(
-            "myrm_agent_harness.core.security.credential_vault.CredentialVault.get_totp_token",
-            return_value="123456",
+        with (
+            patch(VAULT_GETTER, return_value=vault_with("github-personal-totp", totp_seed="JBSWY3DPEHPK3PXP")),
+            patch(
+                "myrm_agent_harness.core.security.credential_vault.CredentialVault.get_totp_token",
+                return_value="123456",
+            ),
         ):
             res = await interactor.interact("fill_credential", "e0", "github-personal-totp")
             assert "Filled credential 'github-personal-totp'" in res
-            mock_loc.fill.assert_called_once_with("123456", timeout=10000)
+            element.evaluate.assert_called_with(WRITE_SECRET_AT_ORIGIN_JS, {"origin": PAGE_ORIGIN, "secret": "123456"})
 
 
 @pytest.mark.asyncio
@@ -227,8 +217,9 @@ async def test_interact_fill_credential_vault_error(mock_page: MagicMock) -> Non
     interactor = make_interactor(mock_page, {"e0": RefInfo(role="textbox", name="Code")})
 
     with patch.object(mock_page, "locator") as mock_resolve:
-        mock_resolve.return_value = _field_locator(_PASSWORD_FIELD)
+        mock_resolve.return_value = field_locator(field_element(PASSWORD_FIELD))
         with (
+            patch(VAULT_GETTER, return_value=vault_with("github-personal", password="pw")),
             patch(
                 "myrm_agent_harness.core.security.credential_vault.CredentialVault.get_password",
                 side_effect=Exception("vault locked"),
@@ -236,3 +227,21 @@ async def test_interact_fill_credential_vault_error(mock_page: MagicMock) -> Non
             pytest.raises(ValueError, match="Failed to retrieve credential"),
         ):
             await interactor.interact("fill_credential", "e0", "github-personal")
+
+
+@pytest.mark.asyncio
+async def test_interact_fill_credential_label_not_in_the_vault_is_reported_as_such() -> None:
+    page = AsyncMock(spec=Page)
+    interactor = make_interactor(page, {"e0": RefInfo(role="textbox", name="Password")})
+
+    with patch.object(page, "locator") as mock_resolve:
+        element = field_element(PASSWORD_FIELD)
+        mock_resolve.return_value = field_locator(element)
+        with (
+            patch(VAULT_GETTER, return_value=CredentialVault()),
+            pytest.raises(ValueError) as refused,
+        ):
+            await interactor.interact("fill_credential", "e0", "missing-login")
+
+    assert str(refused.value) == "Failed to retrieve credential for label 'missing-login': not found in vault"
+    element.evaluate.assert_called_once()

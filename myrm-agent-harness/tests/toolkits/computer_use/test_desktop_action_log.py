@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.desktop_session.action_log import InteractTrace
 from myrm_agent_harness.toolkits.computer_use.dref.errors import AXTreeEmptyError
@@ -33,6 +34,7 @@ _REREAD = f"{_PACKAGE}.guards.capture_snapshot"
 _VAULT = "myrm_agent_harness.core.security.credential_vault.get_global_credential_vault"
 
 _APP = "Contoso Mail"
+_APP_ID = "com.contoso.mail"
 _TITLE = "Quarterly Inbox"
 _ELEMENT = "Account 4242"
 _TEXT = "hunter2-value"
@@ -59,8 +61,8 @@ def backend() -> MagicMock:
     return backend
 
 
-def _meta(app: str = _APP) -> SnapshotMeta:
-    return SnapshotMeta(ref_count=1, app_name=app, window_title=_TITLE, scope="target")
+def _meta(app: str = _APP, app_id: str = "") -> SnapshotMeta:
+    return SnapshotMeta(ref_count=1, app_name=app, window_title=_TITLE, scope="target", app_id=app_id)
 
 
 def _element(name: str = _ELEMENT, role: str = "AXButton") -> ElementRef:
@@ -68,11 +70,11 @@ def _element(name: str = _ELEMENT, role: str = "AXButton") -> ElementRef:
 
 
 def _session_holding(
-    backend: MagicMock, *, name: str = _ELEMENT, delay: float = 0.0, role: str = "AXButton"
+    backend: MagicMock, *, name: str = _ELEMENT, delay: float = 0.0, role: str = "AXButton", app_id: str = ""
 ) -> tuple[DesktopSession, str]:
     """A session whose model has just seen one element; returns it and the element's @dref id."""
     session = DesktopSession(backend=backend, config=ComputerUseConfig(screenshot_delay=delay))
-    (ref_id,) = session._refs.adopt({"c0": _element(name, role)}, _meta())
+    (ref_id,) = session._refs.adopt({"c0": _element(name, role)}, _meta(app_id=app_id))
     session._last_snapshot_time = time.time()
     return session, ref_id
 
@@ -216,9 +218,10 @@ class TestARefusalIsOneOutcome:
     async def test_a_credential_the_vault_cannot_give(
         self, backend: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        session, ref_id = _session_holding(backend, role="AXSecureTextField")
+        session, ref_id = _session_holding(backend, role="AXSecureTextField", app_id=_APP_ID)
 
         with patch(_VAULT) as vault:
+            vault.return_value.binding_of.return_value = CredentialBinding.of(origin=None, desktop_app_id=_APP_ID)
             vault.return_value.get_password.side_effect = KeyError("no such label")
             run = await _interact(session, ref_id, AxInvokeResult.delivered("ok"), action="fill_credential", text="x")
 
@@ -311,9 +314,10 @@ class TestNothingTheScreenOrTheModelSaid:
     async def test_a_filled_credential_leaves_neither_its_label_nor_its_value(
         self, backend: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        session, ref_id = _session_holding(backend, role="AXSecureTextField")
+        session, ref_id = _session_holding(backend, role="AXSecureTextField", app_id=_APP_ID)
 
         with patch(_VAULT) as vault:
+            vault.return_value.binding_of.return_value = CredentialBinding.of(origin=None, desktop_app_id=_APP_ID)
             vault.return_value.get_password.return_value = "s3cret-value"
             await _interact(
                 session, ref_id, AxInvokeResult.delivered("ok"), action="fill_credential", text="bank-login-label"

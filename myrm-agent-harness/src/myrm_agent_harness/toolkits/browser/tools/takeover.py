@@ -102,9 +102,9 @@ def create_takeover_tool(session: BrowserSession) -> BaseTool:
 
         screenshot_b64: str | None = None
         try:
-            # Goes to the person asked to take over, who is about to type into the page, so nothing is masked.
+            # The image is sent as an event and kept in the interrupt payload, so its password fields stay masked.
             screenshot_bytes = await capture_page_screenshot(
-                page, budget_s=REQUESTED_BUDGET_S, image_type="jpeg", quality=60, mask_passwords=False
+                page, budget_s=REQUESTED_BUDGET_S, image_type="jpeg", quality=60
             )
             screenshot_b64 = base64.b64encode(screenshot_bytes).decode("ascii")
         except Exception:

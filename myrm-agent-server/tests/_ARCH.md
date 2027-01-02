@@ -756,6 +756,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `core/channel_bridge/test_inbound_skill_invocation.py` | 模块 | 绑定技能的斜杠命令到达 agent 时仍是 `[use skill] ...`：回复上下文、群上下文与投递横幅一律置于标签之后 |
 | `core/utils/test_skill_invocation.py` | 单元 | `decorate_behind_skill_tag`：只装饰标签之后的文本，标签始终居首 |
 | `database/test_channel_message_is_command_migration.py` | 模块 | 渠道台账的 `is_command` 列对真实 SQLite：升级中的库（列已不存在）经追加的迁移语句加上该列，类型 BOOLEAN、不可空、默认 0；升级前已入账的行读出为 0 |
+| `database/test_vault_credential_binding_migration.py` | 模块 | 凭据的填写绑定列对真实 SQLite：升级中的库（列已不存在）经追加的迁移语句加上 `origin`、`desktop_app_id`，先前保存的登录读出为 NULL（未绑定）；新库已由 `create_all` 建好列，迁移跳过这两条而不报错 |
 | `database/test_risk_action_column_retired.py` | 模块 | 风险表的迁移对真实 SQLite：升级中的库丢掉规则与命中记录的 `action` 列，非 `block` 的规则被停用、其余规则保持原状，命中记录里既不是位置也不是超时标记的摘要被清空；新库从不带这两列，迁移重复执行不出错 |
 | `database/test_agent_governance_columns_retired.py` | 模块 | 智能体表职责范围、负责人标签、验收标准三列的删除迁移对真实 SQLite：升级中的库丢掉这三列，智能体行与其余列原样保留；从不带这三列的库跳过这些删除；新库不带这三列、模型也不映射它们，迁移重复执行不出错；每条删除都排在添加该列的语句之后 |
 | `database/test_agent_trusted_desktop_apps_retired.py` | 模块 | 智能体表预信任桌面应用列的删除迁移对真实 SQLite：升级中的库（该列为 NOT NULL）丢掉这一列，智能体行与其余列原样保留，之后能插入新智能体；还没跑过添加该列语句的库跑完启动顺序（迁移清单再索引清单）后仍无此列；新库不带这一列、模型也不映射它，迁移重复执行不出错；删除语句与添加它的语句同在 `INDEX_STATEMENTS`、排在其后，不在 `MIGRATION_STATEMENTS` 里 |

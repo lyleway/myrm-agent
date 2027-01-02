@@ -15,9 +15,10 @@ External consumers import here instead of reaching into ``agent.security``.
 - core.security.missing_semantics::MissingSemanticsBlockedError (POS: 缺失语义门禁阻断异常，宿主按类型拦截并提示用户)
 - core.security.safe_git::GitHardeningError / HARDENED_GIT_ENV / hardened_git_argv / hardened_git_argv_async / require_own_repository (POS: 应用自己发起的 git 命令所用的加固 argv 与写树命令的无提示环境，仓库自带配置无法借此执行程序，且文件夹的仓库必须是它自己的)
 - utils.url_syntax::parse_outbound_url (POS: 外发 URL 的规范写法与语法校验，返回规范 URL 与主机名，或拒绝原因)
+- core.security.credential_binding::CredentialBinding (POS: 凭据可填入的网站来源与桌面应用，按规范写法规范化)
 
 [OUTPUT]
-- myrm_agent_harness.api.security → server 统一安全策略、隐私策略预演、挂机安全气囊、锁屏/在场探针与遮罩窗截图排除、隐私与缺失语义门禁阻断异常、加固 git 命令 argv 导出接口、外发 URL 的规范写法与语法校验
+- myrm_agent_harness.api.security → server 统一安全策略、隐私策略预演、挂机安全气囊、锁屏/在场探针与遮罩窗截图排除、隐私与缺失语义门禁阻断异常、加固 git 命令 argv 导出接口、外发 URL 的规范写法与语法校验、凭据绑定（CredentialBinding）
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
         get_process_managed_approval_revision,
         load_managed_approval_policy_from_env,
     )
+    from myrm_agent_harness.core.security.credential_binding import CredentialBinding
     from myrm_agent_harness.core.security.guards.privacy_ladder import PrivacyFailClosedViolationError
     from myrm_agent_harness.core.security.missing_semantics import MissingSemanticsBlockedError
     from myrm_agent_harness.core.security.safe_git import (
@@ -98,10 +100,17 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "BatchItemRiskLevel": ("myrm_agent_harness.agent.security.batch_risk", "BatchItemRiskLevel"),
     "BatchRiskItemDetail": ("myrm_agent_harness.agent.security.batch_risk", "BatchRiskItemDetail"),
     "BatchRiskReport": ("myrm_agent_harness.agent.security.batch_risk", "BatchRiskReport"),
+    "CredentialBinding": ("myrm_agent_harness.core.security.credential_binding", "CredentialBinding"),
     "GitHardeningError": ("myrm_agent_harness.core.security.safe_git", "GitHardeningError"),
     "ManagedApprovalPolicy": ("myrm_agent_harness.agent.security.managed_approval_policy", "ManagedApprovalPolicy"),
-    "MissingSemanticsBlockedError": ("myrm_agent_harness.core.security.missing_semantics", "MissingSemanticsBlockedError"),
-    "PrivacyFailClosedViolationError": ("myrm_agent_harness.core.security.guards.privacy_ladder", "PrivacyFailClosedViolationError"),
+    "MissingSemanticsBlockedError": (
+        "myrm_agent_harness.core.security.missing_semantics",
+        "MissingSemanticsBlockedError",
+    ),
+    "PrivacyFailClosedViolationError": (
+        "myrm_agent_harness.core.security.guards.privacy_ladder",
+        "PrivacyFailClosedViolationError",
+    ),
     "PrivacyPreview": ("myrm_agent_harness.agent.middlewares.security.privacy_preview", "PrivacyPreview"),
     "ReadOnlySSHValidator": ("myrm_agent_harness.toolkits.ssh_remote", "ReadOnlySSHValidator"),
     "ScreenDetector": ("myrm_agent_harness.toolkits.computer_use.screen_detector", "ScreenDetector"),
@@ -112,33 +121,72 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "TaskAirbagDiffSummary": ("myrm_agent_harness.agent.resilience.task_airbag", "TaskAirbagDiffSummary"),
     "TaskAirbagManifest": ("myrm_agent_harness.agent.resilience.task_airbag", "TaskAirbagManifest"),
     "TaskAirbagStatus": ("myrm_agent_harness.agent.resilience.task_airbag", "TaskAirbagStatus"),
-    "WorkspaceSnapshotResult": ("myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot", "WorkspaceSnapshotResult"),
+    "WorkspaceSnapshotResult": (
+        "myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot",
+        "WorkspaceSnapshotResult",
+    ),
     "arm_task_airbag": ("myrm_agent_harness.agent.resilience.task_airbag", "arm_task_airbag"),
     "classify_batch_approval_risk": ("myrm_agent_harness.agent.security.batch_risk", "classify_batch_approval_risk"),
     "clear_dynamic_blocked_hostnames": ("myrm_agent_harness.utils.url_utils", "clear_dynamic_blocked_hostnames"),
-    "configure_process_managed_approval_policy": ("myrm_agent_harness.agent.security.managed_approval_policy", "configure_process_managed_approval_policy"),
-    "create_workspace_snapshot": ("myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot", "create_workspace_snapshot"),
+    "configure_process_managed_approval_policy": (
+        "myrm_agent_harness.agent.security.managed_approval_policy",
+        "configure_process_managed_approval_policy",
+    ),
+    "create_workspace_snapshot": (
+        "myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot",
+        "create_workspace_snapshot",
+    ),
     "detect_suspicious": ("myrm_agent_harness.agent.security.detection.content_boundary", "detect_suspicious"),
-    "exclude_capture_windows": ("myrm_agent_harness.toolkits.computer_use.capture_exclusion", "exclude_capture_windows"),
-    "get_default_screen_detector": ("myrm_agent_harness.toolkits.computer_use.screen_detector", "get_default_screen_detector"),
-    "get_process_managed_approval_policy": ("myrm_agent_harness.agent.security.managed_approval_policy", "get_process_managed_approval_policy"),
-    "get_process_managed_approval_revision": ("myrm_agent_harness.agent.security.managed_approval_policy", "get_process_managed_approval_revision"),
+    "exclude_capture_windows": (
+        "myrm_agent_harness.toolkits.computer_use.capture_exclusion",
+        "exclude_capture_windows",
+    ),
+    "get_default_screen_detector": (
+        "myrm_agent_harness.toolkits.computer_use.screen_detector",
+        "get_default_screen_detector",
+    ),
+    "get_process_managed_approval_policy": (
+        "myrm_agent_harness.agent.security.managed_approval_policy",
+        "get_process_managed_approval_policy",
+    ),
+    "get_process_managed_approval_revision": (
+        "myrm_agent_harness.agent.security.managed_approval_policy",
+        "get_process_managed_approval_revision",
+    ),
     "get_taint_tracker": ("myrm_agent_harness.agent.security.guards", "get_taint_tracker"),
     "get_task_airbag_diff": ("myrm_agent_harness.agent.resilience.task_airbag", "get_task_airbag_diff"),
     "hardened_git_argv": ("myrm_agent_harness.core.security.safe_git", "hardened_git_argv"),
     "hardened_git_argv_async": ("myrm_agent_harness.core.security.safe_git", "hardened_git_argv_async"),
     "hid_idle_seconds": ("myrm_agent_harness.toolkits.computer_use.screen_detector", "hid_idle_seconds"),
     "is_untrusted_ingress_active": ("myrm_agent_harness.agent.security.guards", "is_untrusted_ingress_active"),
-    "load_managed_approval_policy_from_env": ("myrm_agent_harness.agent.security.managed_approval_policy", "load_managed_approval_policy_from_env"),
+    "load_managed_approval_policy_from_env": (
+        "myrm_agent_harness.agent.security.managed_approval_policy",
+        "load_managed_approval_policy_from_env",
+    ),
     "parse_outbound_url": ("myrm_agent_harness.utils.url_syntax", "parse_outbound_url"),
-    "preview_privacy_policy": ("myrm_agent_harness.agent.middlewares.security.privacy_preview", "preview_privacy_policy"),
+    "preview_privacy_policy": (
+        "myrm_agent_harness.agent.middlewares.security.privacy_preview",
+        "preview_privacy_policy",
+    ),
     "register_blocked_hostnames": ("myrm_agent_harness.utils.url_utils", "register_blocked_hostnames"),
     "require_own_repository": ("myrm_agent_harness.core.security.safe_git", "require_own_repository"),
     "rollback_task_airbag": ("myrm_agent_harness.agent.resilience.task_airbag", "rollback_task_airbag"),
-    "rollback_task_airbag_with_rescue": ("myrm_agent_harness.agent.resilience.task_airbag", "rollback_task_airbag_with_rescue"),
-    "rollback_workspace_snapshot": ("myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot", "rollback_workspace_snapshot"),
-    "sanitize_outbound_text": ("myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard", "sanitize_outbound_text"),
-    "set_process_privacy_policy": ("myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard", "set_process_privacy_policy"),
+    "rollback_task_airbag_with_rescue": (
+        "myrm_agent_harness.agent.resilience.task_airbag",
+        "rollback_task_airbag_with_rescue",
+    ),
+    "rollback_workspace_snapshot": (
+        "myrm_agent_harness.toolkits.code_execution.security.workspace_snapshot",
+        "rollback_workspace_snapshot",
+    ),
+    "sanitize_outbound_text": (
+        "myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard",
+        "sanitize_outbound_text",
+    ),
+    "set_process_privacy_policy": (
+        "myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard",
+        "set_process_privacy_policy",
+    ),
     "set_untrusted_ingress": ("myrm_agent_harness.agent.security.guards", "set_untrusted_ingress"),
     "unregister_blocked_hostnames": ("myrm_agent_harness.utils.url_utils", "unregister_blocked_hostnames"),
     "untrusted_ingress_scope": ("myrm_agent_harness.agent.security.guards", "untrusted_ingress_scope"),
@@ -151,6 +199,7 @@ __all__ = [
     "BatchItemRiskLevel",
     "BatchRiskItemDetail",
     "BatchRiskReport",
+    "CredentialBinding",
     "GitHardeningError",
     "ManagedApprovalPolicy",
     "MissingSemanticsBlockedError",

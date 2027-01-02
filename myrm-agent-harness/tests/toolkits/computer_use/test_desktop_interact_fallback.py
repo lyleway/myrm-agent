@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.dref.types import BBox, ElementRef, SnapshotMeta
 from myrm_agent_harness.toolkits.computer_use.perception.ax_result import AxFailure, AxInvokeResult
@@ -24,6 +25,9 @@ _PACKAGE = "myrm_agent_harness.toolkits.computer_use.desktop_session"
 _INVOKE = f"{_PACKAGE}.interact.invoke_element"
 _BBOX = f"{_PACKAGE}.interact.try_bbox_click"
 _VAULT = "myrm_agent_harness.core.security.credential_vault.get_global_credential_vault"
+_MAIL_APP_ID = "com.apple.mail"
+# The credentials of the fill tests are bound to the Mail element they fill.
+_MAIL_BINDING = CredentialBinding.of(origin=None, desktop_app_id=_MAIL_APP_ID)
 
 
 class Outcome(NamedTuple):
@@ -45,11 +49,13 @@ def backend() -> MagicMock:
 
 
 def _session_holding(
-    backend: MagicMock, *, app: str = "Mail", name: str = "Send", role: str = "AXButton"
+    backend: MagicMock, *, app: str = "Mail", name: str = "Send", role: str = "AXButton", app_id: str = ""
 ) -> tuple[DesktopSession, str]:
     """A session whose model has just seen one element of `app`; returns it and the element's @dref id."""
     session = DesktopSession(backend=backend, config=ComputerUseConfig(screenshot_delay=0.0))
-    meta = SnapshotMeta(ref_count=1, app_name=app, window_title="Inbox", scope="target" if app else "foreground")
+    meta = SnapshotMeta(
+        ref_count=1, app_name=app, window_title="Inbox", scope="target" if app else "foreground", app_id=app_id
+    )
     element = ElementRef(ref_id="c0", role=role, name=name, bbox=BBox(10, 20, 100, 30), backend_key="3")
     (ref_id,) = session._refs.adopt({"c0": element}, meta)
     session._last_snapshot_time = time.time()
@@ -130,13 +136,14 @@ class TestAnOutcomeThatIsNotKnownToBeUndeliveredIsNeverRepeated:
         assert "desktop_snapshot_tool(scope='foreground')" in outcome.reply
 
     async def test_a_credential_is_not_typed_after_an_unknown_outcome(self, backend: MagicMock) -> None:
-        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField")
+        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField", app_id=_MAIL_APP_ID)
 
         with (
             patch(_INVOKE, return_value=AxInvokeResult.failed(AxFailure.UNKNOWN, "AX invoke timed out")),
             patch(_VAULT) as vault,
             patch.object(session, "desktop_snapshot", AsyncMock(return_value="follow-up")),
         ):
+            vault.return_value.binding_of.return_value = _MAIL_BINDING
             vault.return_value.get_password.return_value = "s3cret"
             reply = str(await session.desktop_interact(ref=ref_id, action="fill_credential", text="login"))
 
@@ -175,12 +182,15 @@ class TestAClickDeliveredForATextEntryIsGatedLikeAnyClick:
 
     async def test_a_credential_label_not_the_secret_goes_to_the_approval(self, backend: MagicMock) -> None:
         # The gate asks only about a destructive control, so the target is one; the payload names the label.
-        session, ref_id = _session_holding(backend, name="Delete Account", role="AXSecureTextField")
+        session, ref_id = _session_holding(
+            backend, name="Delete Account", role="AXSecureTextField", app_id=_MAIL_APP_ID
+        )
 
         with (
             patch("langgraph.types.interrupt", return_value={"decision": "reject"}) as ask,
             patch(_VAULT) as vault,
         ):
+            vault.return_value.binding_of.return_value = _MAIL_BINDING
             vault.return_value.get_password.return_value = "s3cret"
             outcome = await _interact(session, ref_id, self._NO_EDITABLE_TEXT, action="fill_credential", text="login")
 
@@ -192,12 +202,13 @@ class TestAClickDeliveredForATextEntryIsGatedLikeAnyClick:
 
     async def test_a_credential_on_an_ordinary_field_is_not_asked_again(self, backend: MagicMock) -> None:
         # The fill was approved before it reached the session; the gate repeats only for a destructive control.
-        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField")
+        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField", app_id=_MAIL_APP_ID)
 
         with (
             patch("langgraph.types.interrupt") as ask,
             patch(_VAULT) as vault,
         ):
+            vault.return_value.binding_of.return_value = _MAIL_BINDING
             vault.return_value.get_password.return_value = "s3cret"
             outcome = await _interact(session, ref_id, self._NO_EDITABLE_TEXT, action="fill_credential", text="login")
 

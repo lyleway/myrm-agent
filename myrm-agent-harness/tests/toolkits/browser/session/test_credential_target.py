@@ -6,7 +6,11 @@ from typing import cast
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.session.credential_target import FieldAttributes, credential_target_refusal
+from myrm_agent_harness.toolkits.browser.session.credential_target import (
+    FieldAttributes,
+    credential_target_refusal,
+    not_editable_refusal,
+)
 
 _BLANK: FieldAttributes = {
     "tag": "input",
@@ -16,12 +20,14 @@ _BLANK: FieldAttributes = {
     "id": "",
     "placeholder": "",
     "ariaLabel": "",
+    "editable": True,
+    "origin": "https://page.example",
 }
 _PASSWORD_LABEL = "github-password"
 _TOTP_LABEL = "github-totp"
 
 
-def _field(**attributes: str) -> FieldAttributes:
+def _field(**attributes: str | bool) -> FieldAttributes:
     return cast(FieldAttributes, {**_BLANK, **attributes})
 
 
@@ -102,3 +108,17 @@ def test_a_one_time_code_field_refuses_a_login_password() -> None:
 
     assert refusal is not None
     assert refusal.startswith(f"Refused to fill credential {_PASSWORD_LABEL!r}: the target is a one-time-code field")
+
+
+@pytest.mark.parametrize("totp", [False, True])
+@pytest.mark.parametrize(
+    "field",
+    [
+        _field(type="password", autocomplete="current-password", editable=False),
+        _field(type="text", name="otp", editable=False),
+    ],
+)
+def test_a_field_that_takes_no_value_is_refused_before_its_type_is_judged(field: FieldAttributes, totp: bool) -> None:
+    label = _TOTP_LABEL if totp else _PASSWORD_LABEL
+
+    assert credential_target_refusal(field, label, totp=totp) == not_editable_refusal(label)

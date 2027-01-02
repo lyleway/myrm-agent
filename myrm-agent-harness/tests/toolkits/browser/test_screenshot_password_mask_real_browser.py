@@ -3,7 +3,7 @@
 The driver resolves a mask only in the document its locator was made for, so a locator of the page alone leaves the
 secret fields of every iframe in the image. A field sits in the top document, in a same-origin iframe, in a cross-site
 iframe (a renderer of its own) and two cross-site iframes deep; a password input, a one-time-code input and a text input
-named like a password are each photographed there, and the image is masked unless the caller asks for an unmasked one.
+named like a password are each photographed there, and the image is masked.
 A frame that goes away while the driver resolves the masks costs a retry, not the image: a detached one is forced with a
 stale listing of frames, the closing of the process of a cross-site frame is met by iframes that come and go under the
 captures, and the retry still hides the secret fields of the frames that stay. The pages are those of
@@ -100,9 +100,9 @@ async def _show_field(session: BrowserSession, page: Page, url: str | None, dept
     return scope.locator(selector)
 
 
-async def _field_region(page: Page, box: FloatRect, *, mask_passwords: bool) -> Image.Image:
+async def _field_region(page: Page, box: FloatRect) -> Image.Image:
     """The part of a capture of the page where the field sits."""
-    data = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S, mask_passwords=mask_passwords)
+    data = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
     return await _region_of(page, data, box)
 
 
@@ -117,11 +117,12 @@ async def _region_of(page: Page, data: bytes, box: FloatRect) -> Image.Image:
 async def _unmasked_region_once_drawn(page: Page, box: FloatRect) -> Image.Image:
     """An unmasked capture of the field's place once it shows something.
 
-    A framed document is committed before it is painted, and a capture in between shows nothing of it.
+    A framed document is committed before it is painted, and a capture in between shows nothing of it. The driver's own
+    capture is the control: it shows the field as it is, so the masked captures can be checked against it.
     """
     async with asyncio.timeout(_WAIT_S):
         while True:
-            region = await _field_region(page, box, mask_passwords=False)
+            region = await _region_of(page, await page.screenshot(type="png", full_page=False), box)
             if any(colour != WHITE for _, colour in colours(region)):
                 return region
             await asyncio.sleep(0.05)
@@ -132,7 +133,7 @@ async def _unmasked_region_once_drawn(page: Page, box: FloatRect) -> Image.Image
     [(placement, kind) for placement in _PLACEMENTS for kind in _MASKED_KINDS],
     ids=[f"{placement}-{kind}" for placement in _PLACEMENTS for kind in _MASKED_KINDS],
 )
-async def test_a_secret_field_is_masked_wherever_it_sits_unless_asked_not_to(placement: str, kind: str) -> None:
+async def test_a_secret_field_is_masked_wherever_it_sits(placement: str, kind: str) -> None:
     url, depth = _PLACEMENTS[placement]
     async with iframe_session() as (session, page):
         field = await _show_field(session, page, url, depth, kind)
@@ -142,7 +143,7 @@ async def test_a_secret_field_is_masked_wherever_it_sits_unless_asked_not_to(pla
         assert mask_share(await _unmasked_region_once_drawn(page, box)) == 0
         for _ in range(_CAPTURES):
             await asyncio.sleep(0.1)
-            assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
+            assert mask_share(await _field_region(page, box)) > _MASKED_SHARE
 
 
 @pytest.mark.parametrize("tag", ["object", "embed"])
@@ -161,7 +162,7 @@ async def test_a_secret_field_of_a_cross_site_object_or_embed_is_masked(
         assert mask_share(await _unmasked_region_once_drawn(page, box)) == 0
         for _ in range(_CAPTURES):
             await asyncio.sleep(0.1)
-            assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
+            assert mask_share(await _field_region(page, box)) > _MASKED_SHARE
 
 
 async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a_retry_not_the_image() -> None:
@@ -275,7 +276,7 @@ async def _assert_password_masked(page: Page, field: Locator, *, repeat: bool) -
         return
     for _ in range(_CAPTURES):
         await asyncio.sleep(0.1)
-        assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
+        assert mask_share(await _field_region(page, box)) > _MASKED_SHARE
 
 
 # Locators reach into closed shadow roots (measured with patchright 1.64.4), so these passwords are masked too.

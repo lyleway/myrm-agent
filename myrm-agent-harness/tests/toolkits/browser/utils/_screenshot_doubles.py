@@ -64,7 +64,6 @@ class ScreenshotPage:
         closed: bool = False,
     ) -> None:
         self.calls: list[dict[str, object]] = []
-        self.frame_reads = 0
         self.cancelled = 0
         self.in_flight = 0
         self.max_in_flight = 0
@@ -77,7 +76,6 @@ class ScreenshotPage:
 
     @property
     def frames(self) -> list[Frame]:
-        self.frame_reads += 1
         return self._frames
 
     def is_closed(self) -> bool:
@@ -148,10 +146,8 @@ class ChurningFramesPage(ScreenshotPage):
         self._frames[:] = [frame for frame in self._frames if frame.name != gone] + [Frame(f"child{self._arrivals}")]
 
 
-def capture(page: ScreenshotPage, *, budget_s: float = LONG_S, mask_passwords: bool = True) -> asyncio.Future[bytes]:
-    return asyncio.ensure_future(
-        capture_page_screenshot(cast("Page", page), budget_s=budget_s, mask_passwords=mask_passwords)
-    )
+def capture(page: ScreenshotPage, *, budget_s: float = LONG_S) -> asyncio.Future[bytes]:
+    return asyncio.ensure_future(capture_page_screenshot(cast("Page", page), budget_s=budget_s))
 
 
 async def until(condition: Callable[[], bool]) -> None:

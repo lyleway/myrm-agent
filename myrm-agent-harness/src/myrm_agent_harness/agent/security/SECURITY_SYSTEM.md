@@ -587,7 +587,7 @@ DEFAULT_RULESET = (
     PermissionRule("browser_upload", "*", ASK),               # 浏览器上传需审批
     PermissionRule("browser_download", "*", ASK),             # 浏览器下载需审批
     PermissionRule("browser_fill", "*", ASK),                 # 浏览器表单填充需审批
-    PermissionRule("browser_credential", "*", ASK),           # 已保存登录的填写需人工审批（只有人能答复）
+    PermissionRule("browser_credential", "*", ASK),           # 已保存登录的填写需人工审批（只有人能答复；审批卡写明该登录绑定的网站或应用）
     PermissionRule("browser_session", "*", ASK),              # 浏览器会话管理需审批
     PermissionRule("browser_human_handover", "*", ASK),       # 浏览器人工接管需审批
     PermissionRule("browser_navigate", "127.0.0.1*", DENY),  # 内网导航禁止

@@ -28,10 +28,26 @@ async def try_bbox_click(
     action: str,
     text: str,
     modifiers: list[ModifierKey] | None,
+    *,
+    secret: bool = False,
 ) -> ActionResult:
+    """Act on the element's bounding-box centre, for an element whose accessibility action is unsupported.
+
+    A ``secret`` is typed only where the keystrokes are posted to the element's own process, which only the macOS
+    pid-targeted path does. Elsewhere a click types into whatever holds focus afterwards, which may be another
+    application.
+    """
     meta = getattr(getattr(session, "_refs", None), "meta", None)
     app_name = meta.app_name if meta else ""
     window_title = meta.window_title if meta else ""
+    backend = session._backend
+    target_pid = meta.pid if meta and meta.pid else None
+    pid_targeted = type(backend).__name__ == "MacOSBackend" and bool(target_pid)
+    if secret and not pid_targeted:
+        return ActionResult(
+            success=False,
+            error="a saved secret takes no coordinate click: its keystrokes may reach another application",
+        )
     permission_denied = await session.check_foreground_permission(
         reason=f"AX invoke failed for @{element.ref_id}; falling back to coordinate click",
         operation=f"bbox_click({element.bbox.center_x}, {element.bbox.center_y})",
@@ -42,7 +58,6 @@ async def try_bbox_click(
     if permission_denied is not None:
         return permission_denied
 
-    backend = session._backend
     normalized = action.lower()
     x = element.bbox.center_x
     y = element.bbox.center_y
@@ -60,8 +75,7 @@ async def try_bbox_click(
     }:
         return ActionResult(success=False, error=f"BBox fallback unsupported for action: {action}")
 
-    target_pid = meta.pid if meta and meta.pid else None
-    if type(backend).__name__ == "MacOSBackend" and target_pid:
+    if pid_targeted:
         from myrm_agent_harness.toolkits.computer_use.backends.macos import input as macos_input
         from myrm_agent_harness.toolkits.computer_use.backends.macos.background import (
             ensure_post_event_access,

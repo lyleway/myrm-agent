@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.desktop_session.secrecy import FilledSecrets
 from myrm_agent_harness.toolkits.computer_use.dref.types import BBox, ElementRef, SnapshotMeta
@@ -23,6 +24,7 @@ _CAPTURE = f"{_PACKAGE}.snapshot.capture_snapshot"
 _INVOKE = f"{_PACKAGE}.interact.invoke_element"
 _BBOX = f"{_PACKAGE}.interact.try_bbox_click"
 _VAULT = "myrm_agent_harness.core.security.credential_vault.get_global_credential_vault"
+_PORTAL_APP_ID = "com.example.portal"
 
 SECRET = "hunter2-p@ss"
 _Capture = tuple[SnapshotMeta, dict[str, ElementRef]]
@@ -30,7 +32,9 @@ _Capture = tuple[SnapshotMeta, dict[str, ElementRef]]
 
 def _login_form(*, password_shows: str = "", username_shows: str = "alice") -> _Capture:
     """A capture of a sign-in form as a platform script returns it; the password box is a secure text field."""
-    meta = SnapshotMeta(ref_count=2, app_name="Portal", window_title="Sign in", scope="foreground", pid=100)
+    meta = SnapshotMeta(
+        ref_count=2, app_name="Portal", window_title="Sign in", scope="foreground", pid=100, app_id=_PORTAL_APP_ID
+    )
     refs = {
         "d0": ElementRef("d0", "AXTextField", "Username", BBox(0, 0, 100, 20), "position-0", value=username_shows),
         "d1": ElementRef(
@@ -42,7 +46,9 @@ def _login_form(*, password_shows: str = "", username_shows: str = "alice") -> _
 
 def _code_form(*, code_shows: str = "") -> _Capture:
     """A capture of a two-step prompt: the one-time-code field is an ordinary text field named for the code."""
-    meta = SnapshotMeta(ref_count=2, app_name="Portal", window_title="Two-step", scope="foreground", pid=100)
+    meta = SnapshotMeta(
+        ref_count=2, app_name="Portal", window_title="Two-step", scope="foreground", pid=100, app_id=_PORTAL_APP_ID
+    )
     refs = {
         "d0": ElementRef("d0", "AXTextField", "Username", BBox(0, 0, 100, 20), "position-0", value="alice"),
         "d1": ElementRef(
@@ -59,6 +65,7 @@ def _screens(*captures: _Capture) -> AbstractContextManager[MagicMock | AsyncMoc
 
 def _vault_holding(*, password: str = SECRET, totp: str = "123456") -> MagicMock:
     vault = MagicMock()
+    vault.binding_of.return_value = CredentialBinding.of(origin=None, desktop_app_id=_PORTAL_APP_ID)
     vault.get_password.return_value = password
     vault.get_totp_token.return_value = totp
     return vault
@@ -232,7 +239,7 @@ class TestAReplyThatQuotesABackendErrorNeverCarriesTheSecret:
             await session.desktop_snapshot()
             reply = str(await session.desktop_interact(ref="d1", action="fill_credential", text="portal-login"))
 
-        assert "desktop_interact failed" in reply
+        assert reply.startswith("Could not fill credential 'portal-login'")
         assert SECRET not in reply
         assert "no editable text for [REDACTED]" in reply
         assert "typing [REDACTED] failed" in reply
