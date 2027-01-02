@@ -18,4 +18,4 @@ Android UI 纯逻辑单元测试目录。
 | `HtmlPreviewDocumentTest.kt` | HTML 转义、CSP 头与危险标签/事件净化测试 |
 | `MarkdownParserTest.kt` | GFM 表格、未闭合流式代码块、中文标点行内码与 HTML 片段检测测试 |
 | `StringsAndThemeTest.kt` | 中英双语键 1:1 完整性、外观/语言覆盖解析与亮暗品牌色板校验 |
-| `ChatUiStateAndGateTest.kt` | 未配对欢迎态门控、`submitComposer` 互斥防双发与前台 `ApprovalGate` 测试 |
+| `ChatUiStateAndGateTest.kt` | 未配对欢迎态门控、`submitComposer` 互斥防双发、显式发送失败草稿恢复守卫与前台 `ApprovalGate` 测试 |

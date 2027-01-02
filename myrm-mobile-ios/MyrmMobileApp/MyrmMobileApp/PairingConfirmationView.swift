@@ -20,7 +20,7 @@ struct PairingConfirmationView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         row(title: L10n.text("pairing.host_label", language: language), value: preview.displayName)
                         row(title: L10n.text("pairing.origin_label", language: language), value: preview.origin)
-                        row(title: L10n.text("pairing.channel_label", language: language), value: preview.channelLabel)
+                        row(title: L10n.text("pairing.channel_label", language: language), value: channelDisplayName)
                     }
                     .padding(16)
                     .background(palette.card)
@@ -78,6 +78,19 @@ struct PairingConfirmationView: View {
             .background(palette.background)
             .navigationTitle(L10n.text("pairing.confirm_title", language: language))
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var channelDisplayName: String {
+        switch preview.channelCode {
+        case "lan":
+            return L10n.text("pairing.channel_lan", language: language)
+        case "tailscale":
+            return L10n.text("pairing.channel_tailscale", language: language)
+        case "selfHostedRelay":
+            return L10n.text("pairing.channel_self_hosted_relay", language: language)
+        default:
+            return L10n.text("pairing.channel_public_tunnel", language: language)
         }
     }
 

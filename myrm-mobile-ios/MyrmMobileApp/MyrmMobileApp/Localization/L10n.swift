@@ -155,6 +155,10 @@ enum L10n {
         "pairing.host_label": "电脑名称",
         "pairing.origin_label": "连接地址",
         "pairing.channel_label": "连接方式",
+        "pairing.channel_lan": "局域网直连",
+        "pairing.channel_tailscale": "Tailscale",
+        "pairing.channel_public_tunnel": "加密公网通道",
+        "pairing.channel_self_hosted_relay": "自托管中继",
         "pairing.safety_code_label": "安全核对码",
     ]
 
@@ -290,6 +294,10 @@ enum L10n {
         "pairing.host_label": "Computer",
         "pairing.origin_label": "Address",
         "pairing.channel_label": "Connection",
+        "pairing.channel_lan": "Local network",
+        "pairing.channel_tailscale": "Tailscale",
+        "pairing.channel_public_tunnel": "Public tunnel",
+        "pairing.channel_self_hosted_relay": "Self-hosted relay",
         "pairing.safety_code_label": "Safety code",
     ]
 

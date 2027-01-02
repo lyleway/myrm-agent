@@ -90,8 +90,6 @@ class MyrmViewModel(context: Context) : ViewModel() {
     private val mutablePendingIntentPreview = MutableStateFlow<PairingLinkInfo?>(null)
     val pendingIntentPreview: StateFlow<PairingLinkInfo?> = mutablePendingIntentPreview.asStateFlow()
     internal var pendingIntentLink: String? = null
-    internal var pendingChatDraft: String? = null
-    internal var pendingBaselineUserLines: Int = 0
     internal val mutablePairingInput = MutableStateFlow("")
     val pairingInput: StateFlow<String> = mutablePairingInput.asStateFlow()
     internal val mutableNotice = MutableStateFlow<UiNotice?>(null)
@@ -156,8 +154,6 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableSubmitting.value = emptySet()
         mutableApprovalNoticeKey.value = null
         mutableApprovalReceipts.value = emptyList()
-        pendingChatDraft = null
-        pendingBaselineUserLines = 0
         mutableSessionState.value = null
         mutableTakeover.value = TakeoverUiState()
     }
@@ -165,27 +161,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
     private fun observeSession(session: HostSession) {
         sessionCollectorJobs.add(
             viewModelScope.launch {
-                session.chatState.collect { state ->
-                    mutableChat.value = state
-                    val draft = pendingChatDraft
-                    if (draft != null) {
-                        val userCount = state.lines.count { it.role == com.myrmagent.mobile.session.ChatRole.USER }
-                        if (state.status == com.myrmagent.mobile.session.StreamStatus.LIVE || userCount > pendingBaselineUserLines) {
-                            pendingChatDraft = null
-                        } else if (
-                            ComposerSubmissionGuard.shouldRestoreDraftOnError(
-                                pendingDraft = draft,
-                                currentInput = mutableChatInput.value,
-                                streamStoppedWithError =
-                                    state.status == com.myrmagent.mobile.session.StreamStatus.STOPPED && state.error != null,
-                            )
-                        ) {
-                            mutableChatInput.value = draft
-                            mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
-                            pendingChatDraft = null
-                        }
-                    }
-                }
+                session.chatState.collect { state -> mutableChat.value = state }
             },
         )
         sessionCollectorJobs.add(

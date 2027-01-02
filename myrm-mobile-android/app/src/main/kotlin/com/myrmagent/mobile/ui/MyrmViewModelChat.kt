@@ -70,22 +70,38 @@ fun MyrmViewModel.stopChat() {
     }
 }
 
-fun MyrmViewModel.sendMessage(chatId: String, text: String) {
+fun MyrmViewModel.sendMessage(
+    chatId: String,
+    text: String,
+    onAccepted: () -> Unit = {},
+    onFailed: () -> Unit = {},
+) {
     if (chatId.isBlank() || text.isBlank()) return
-    manager.activeSession.value?.chatController?.sendMessage(chatId, text.trim())
+    manager.activeSession.value?.chatController?.sendMessage(chatId, text.trim(), onAccepted, onFailed)
 }
 
-/** Single composer entry point: serializes new-chat spawn and restores draft on failure. */
+private fun MyrmViewModel.restoreDraftOnSendFailure(session: HostSession, chatId: String, draft: String) {
+    viewModelScope.launch {
+        if (ComposerSubmissionGuard.canRestoreDraft(isCurrentChat(session, chatId), mutableChatInput.value)) {
+            mutableChatInput.value = draft
+            mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
+        }
+    }
+}
+
+/** Single composer entry point: serializes new-chat spawn and restores draft on explicit pre-open failure. */
 fun MyrmViewModel.submitComposer() {
     val draft = mutableChatInput.value.trim()
     if (draft.isEmpty()) return
+    val session = manager.activeSession.value ?: return
     val activeChat = currentChatId()
     if (activeChat != null) {
-        pendingBaselineUserLines =
-            mutableChat.value.lines.count { it.role == com.myrmagent.mobile.session.ChatRole.USER }
-        pendingChatDraft = draft
         mutableChatInput.value = ""
-        sendMessage(activeChat, draft)
+        sendMessage(
+            chatId = activeChat,
+            text = draft,
+            onFailed = { restoreDraftOnSendFailure(session, activeChat, draft) },
+        )
         return
     }
     if (mutableIsSpawning.value) return
@@ -95,7 +111,6 @@ fun MyrmViewModel.submitComposer() {
         mutableNotice.value = UiNotice("chat.notice_no_agent", isError = true)
         return
     }
-    val session = manager.activeSession.value ?: return
     val projectId = mutableSelectedSpawnProjectId.value?.takeIf { it.isNotBlank() }
     mutableIsSpawning.value = true
     mutableChatInput.value = ""
@@ -107,7 +122,11 @@ fun MyrmViewModel.submitComposer() {
             mutableExternalApprovals.value = ChatApprovalsUiState()
             mutableTakeover.value = TakeoverUiState()
             refreshChatApprovalsInternal(spawned.chatId)
-            sendMessage(spawned.chatId, draft)
+            sendMessage(
+                chatId = spawned.chatId,
+                text = draft,
+                onFailed = { restoreDraftOnSendFailure(session, spawned.chatId, draft) },
+            )
             refreshHubInternal()
         } catch (cancel: CancellationException) {
             mutableChatInput.value = draft

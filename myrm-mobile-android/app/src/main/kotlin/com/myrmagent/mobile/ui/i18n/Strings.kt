@@ -158,6 +158,10 @@ object Strings {
         "pairing.host_label" to "电脑名称",
         "pairing.origin_label" to "连接地址",
         "pairing.channel_label" to "连接方式",
+        "pairing.channel_lan" to "局域网直连",
+        "pairing.channel_tailscale" to "Tailscale",
+        "pairing.channel_public_tunnel" to "加密公网通道",
+        "pairing.channel_self_hosted_relay" to "自托管中继",
         "pairing.safety_code_label" to "安全核对码",
     )
 
@@ -293,6 +297,10 @@ object Strings {
         "pairing.host_label" to "Computer",
         "pairing.origin_label" to "Address",
         "pairing.channel_label" to "Connection",
+        "pairing.channel_lan" to "Local network",
+        "pairing.channel_tailscale" to "Tailscale",
+        "pairing.channel_public_tunnel" to "Public tunnel",
+        "pairing.channel_self_hosted_relay" to "Self-hosted relay",
         "pairing.safety_code_label" to "Safety code",
     )
 
