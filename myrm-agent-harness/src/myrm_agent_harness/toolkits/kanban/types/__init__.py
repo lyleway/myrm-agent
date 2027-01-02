@@ -5,7 +5,7 @@
 - .records (POS: 认领、运行、事件与执行结果记录)
 
 [OUTPUT]
-- 全部看板类型、枚举与 metadata 助手
+- 全部看板类型、枚举（含 VerificationOutcome）与 metadata 助手
 
 [POS]
 `myrm_agent_harness.toolkits.kanban.types` 的唯一门面；实现按枚举/metadata/模型/记录分层。
@@ -22,6 +22,7 @@ from myrm_agent_harness.toolkits.kanban.types.enums import (
     TaskPriority,
     TaskRunOutcome,
     TaskStatus,
+    VerificationOutcome,
 )
 from myrm_agent_harness.toolkits.kanban.types.metadata import (
     KANBAN_COMPLETION_INTENT_KEY,
@@ -73,6 +74,7 @@ __all__ = [
     "TaskRunOutcome",
     "TaskStatus",
     "TaskTimeoutError",
+    "VerificationOutcome",
     "VerificationResult",
     "_ACTIVE_STATUSES",
     "_PRIORITY_ORDER",

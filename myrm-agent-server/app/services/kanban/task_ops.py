@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.toolkits.kanban (POS: Kanban toolkit framework layer.)
 - core.kanban.adapters::SqlAlchemyKanbanStore (POS: KanbanStore persistence adapter.)
+- core.kanban.criteria::parse_criteria, reject_criteria_metadata_override (POS: strict shared criteria validation)
 - event_publisher (POS: Kanban SSE event publishing helpers.)
 - service_mixins.types (POS: Kanban service shared types.)
 
@@ -15,10 +16,13 @@ built-in worker (``agent_id``, ``model_override``, ``goal_mode`` shape that work
 (``external_agent``, which brings its own model and loop), never both; the pairing is checked here, where every writer passes.
 How much that agent may do without asking (``external_permission_mode``) is fixed when the task is made, needs an
 external agent, and starts over at ``safe`` whenever the task is handed to another one.
+``completion_criteria`` is validated through the shared strict parser on create/update: omitted (``UNSET``) leaves the
+field untouched, explicit null clears it on update, and empty arrays/blank strings/mixed bad items are rejected as a whole.
 """
 
 from __future__ import annotations
 
+import copy
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
@@ -33,6 +37,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
 )
 
 from app.core.kanban.adapters import SqlAlchemyKanbanStore
+from app.core.kanban.criteria import parse_criteria, reject_criteria_metadata_override
 from app.services.kanban.event_publisher import publish_kanban_event
 from app.services.kanban.service_mixins.types import UNSET, Sentinel
 
@@ -82,7 +87,7 @@ async def add_task(
     max_retries: int = 3,
     depends_on: list[str] | None = None,
     extra_skill_ids: list[str] | None = None,
-    completion_criteria: str | list[dict[str, str | int]] | None = None,
+    completion_criteria: str | list[dict[str, str | int]] | None | Sentinel = UNSET,
     initial_status: TaskStatus | None = None,
     max_runtime_seconds: int | None = None,
     workspace_path: str | None = None,
@@ -117,9 +122,11 @@ async def add_task(
     else:
         raise ValueError(f"initial_status must be one of TRIAGE/BACKLOG/READY/BLOCKED, got {initial_status}")
 
+    reject_criteria_metadata_override(metadata_patch, field_name="metadata_patch")
     metadata: dict[str, object] = {}
-    if completion_criteria:
-        metadata["completion_criteria"] = completion_criteria
+    if not isinstance(completion_criteria, Sentinel) and completion_criteria is not None:
+        parse_criteria(completion_criteria)
+        metadata["completion_criteria"] = copy.deepcopy(completion_criteria)
 
     from app.services.agent.goals.goal_branch_stash import get_current_git_branch
 
@@ -193,7 +200,7 @@ async def update_task(
     model_override: str | None | Sentinel = UNSET,
     extra_skill_ids: list[str] | None | Sentinel = UNSET,
     max_runtime_seconds: int | None | Sentinel = UNSET,
-    completion_criteria: str | list[dict[str, str | int]] | None = None,
+    completion_criteria: str | list[dict[str, str | int]] | None | Sentinel = UNSET,
     result: str | None = None,
     metadata: dict[str, object] | None = None,
     require_approval: bool | None = None,
@@ -203,6 +210,9 @@ async def update_task(
     task = await store.get_task(task_id)
     if task is None:
         return None
+    reject_criteria_metadata_override(metadata, field_name="metadata")
+    if not isinstance(completion_criteria, Sentinel) and completion_criteria is not None:
+        parse_criteria(completion_criteria)
     if title is not None:
         task.title = title
     if description is not None:
@@ -234,11 +244,11 @@ async def update_task(
         task.extra_skill_ids = extra_skill_ids or []
     if not isinstance(max_runtime_seconds, Sentinel):
         task.max_runtime_seconds = max_runtime_seconds
-    if completion_criteria is not None:
-        if completion_criteria:
-            task.metadata["completion_criteria"] = completion_criteria
-        else:
+    if not isinstance(completion_criteria, Sentinel):
+        if completion_criteria is None:
             task.metadata.pop("completion_criteria", None)
+        else:
+            task.metadata["completion_criteria"] = copy.deepcopy(completion_criteria)
     edited_fields: list[str] = []
     if result is not None:
         task.result = result

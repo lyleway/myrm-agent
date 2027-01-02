@@ -1,5 +1,5 @@
 """[INPUT]
-- .enums::BlockKind / TaskEventKind / TaskExecutionOutcome / TaskRunOutcome (POS: 看板枚举)
+- .enums::BlockKind / TaskEventKind / TaskExecutionOutcome / TaskRunOutcome / VerificationOutcome (POS: 看板枚举)
 - （标准库 dataclasses / datetime）
 
 [OUTPUT]
@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from .enums import BlockKind, TaskEventKind, TaskExecutionOutcome, TaskRunOutcome
+from .enums import BlockKind, TaskEventKind, TaskExecutionOutcome, TaskRunOutcome, VerificationOutcome
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +104,33 @@ class VerificationResult:
     reason: str | None = None
     error_logs: str | None = None
     comments: list[dict[str, object]] = field(default_factory=list)
+    outcome: VerificationOutcome | None = None
+    evidence: list[dict[str, object]] = field(default_factory=list)
+    retryable: bool = True
+
+    @property
+    def resolved_outcome(self) -> VerificationOutcome:
+        """Explicit outcome when set; legacy callers infer pass/fail from ``passed``."""
+        if self.outcome is not None:
+            return self.outcome
+        if self.passed:
+            return VerificationOutcome.PASSED
+        return VerificationOutcome.QUALITY_FAILED
+
+    def to_dict(self) -> dict[str, object]:
+        data: dict[str, object] = {"passed": self.passed}
+        if self.reason:
+            data["reason"] = self.reason
+        if self.error_logs:
+            data["error_logs"] = self.error_logs
+        if self.comments:
+            data["comments"] = self.comments
+        if self.outcome is not None:
+            data["outcome"] = self.outcome.value
+        if self.evidence:
+            data["evidence"] = self.evidence
+        data["retryable"] = self.retryable
+        return data
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.toolkits.kanban.protocols (POS: Kanban protocol interfaces.)
 - myrm_agent_harness.toolkits.kanban.types (POS: Kanban domain types, used to type the add_task stub.)
+- app.services.kanban.service_mixins.types (POS: UNSET/Sentinel for the add_task stub completion_criteria signature.)
 - decompose (POS: Server-layer decompose domain owned by KanbanService.)
 - specify (POS: Server-layer specify domain owned by KanbanService.)
 - service_mixins.core (POS: KanbanService core state.)
@@ -43,6 +44,8 @@ from app.services.kanban.specify import (
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode, KanbanTask, TaskPriority, TaskStatus
 
+    from app.services.kanban.service_mixins.types import UNSET, Sentinel
+
 
 class KanbanAiWorkflowMixin(KanbanServiceCore):
     if TYPE_CHECKING:
@@ -59,7 +62,7 @@ class KanbanAiWorkflowMixin(KanbanServiceCore):
             max_retries: int = 3,
             depends_on: list[str] | None = None,
             extra_skill_ids: list[str] | None = None,
-            completion_criteria: str | list[dict[str, str | int]] | None = None,
+            completion_criteria: str | list[dict[str, str | int]] | None | Sentinel = UNSET,
             initial_status: TaskStatus | None = None,
             max_runtime_seconds: int | None = None,
             workspace_path: str | None = None,

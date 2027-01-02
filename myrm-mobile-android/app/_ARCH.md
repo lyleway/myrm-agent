@@ -27,4 +27,4 @@ Android 应用模块配置与源码根。应用命名空间/Application ID 固�
 ## 约束
 
 - 不修改生成的 UniFFI 绑定文件；不在仓库提交构建产物。
-- 依赖版本固定；测试依赖不能进入 APK 打包（JNA desktop jar 仅 `testImplementation`）。
+- 依赖版本固定；测试依赖不能进入 APK 打包（JNA desktop jar 仅 `testRuntimeOnly(files(jnaHost))`）。

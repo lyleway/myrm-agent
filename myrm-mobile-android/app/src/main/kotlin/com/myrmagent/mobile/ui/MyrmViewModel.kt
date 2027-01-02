@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.myrmagent.mobile.approval.ApprovalBatchDraft
-import com.myrmagent.mobile.approval.ApprovalDecisionType
 import com.myrmagent.mobile.approval.ApprovalPlanner
 import com.myrmagent.mobile.core.OkHttpTransport
 import com.myrmagent.mobile.data.AndroidKeystoreCipher
@@ -16,9 +15,6 @@ import com.myrmagent.mobile.data.SharedPreferencesKeyValueStore
 import com.myrmagent.mobile.session.ChatUiState
 import com.myrmagent.mobile.session.HostSession
 import com.myrmagent.mobile.session.HostSessionManager
-import com.myrmagent.mobile.session.getCronJobs
-import com.myrmagent.mobile.session.getHub
-import com.myrmagent.mobile.session.triggerCronJob
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +32,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
     private val keyValueStore = SharedPreferencesKeyValueStore(context.applicationContext)
     private val credentialStore = EncryptedCredentialStore(keyValueStore, AndroidKeystoreCipher())
     private val roster = HostRoster(keyValueStore)
-    private val manager =
+    internal val manager =
         HostSessionManager(
             roster = roster,
             credentialStore = credentialStore,
@@ -48,16 +44,26 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val activeHostId: StateFlow<String?> = manager.activeHostId
     val activeSession: StateFlow<HostSession?> = manager.activeSession
 
-    private val mutableSessionState = MutableStateFlow<SessionStateDto?>(null)
+    internal val mutableSessionState = MutableStateFlow<SessionStateDto?>(null)
     val sessionState: StateFlow<SessionStateDto?> = mutableSessionState.asStateFlow()
-    private val mutableHub = MutableStateFlow(HubUiState())
+    internal val mutableHub = MutableStateFlow(HubUiState())
     val hub: StateFlow<HubUiState> = mutableHub.asStateFlow()
-    private val mutableChat = MutableStateFlow(ChatUiState())
+    internal val mutableChat = MutableStateFlow(ChatUiState())
     val chat: StateFlow<ChatUiState> = mutableChat.asStateFlow()
-    private val mutableApprovals = MutableStateFlow<List<ApprovalBatchDraft>>(emptyList())
+    internal val mutableApprovals = MutableStateFlow<List<ApprovalBatchDraft>>(emptyList())
     val approvals: StateFlow<List<ApprovalBatchDraft>> = mutableApprovals.asStateFlow()
-    private val mutableTasks = MutableStateFlow(TasksUiState())
+    internal val mutableTasks = MutableStateFlow(TasksUiState())
     val tasks: StateFlow<TasksUiState> = mutableTasks.asStateFlow()
+    internal val mutableSpawn = MutableStateFlow(SpawnUiState())
+    val spawn: StateFlow<SpawnUiState> = mutableSpawn.asStateFlow()
+    internal val mutableSelectedChatId = MutableStateFlow("")
+    val selectedChatId: StateFlow<String> = mutableSelectedChatId.asStateFlow()
+    internal val mutableChatInput = MutableStateFlow("")
+    val chatInput: StateFlow<String> = mutableChatInput.asStateFlow()
+    internal val mutableExternalApprovals = MutableStateFlow(ChatApprovalsUiState())
+    val externalApprovals: StateFlow<ChatApprovalsUiState> = mutableExternalApprovals.asStateFlow()
+    internal val mutableSubmitting = MutableStateFlow<Set<String>>(emptySet())
+    val submitting: StateFlow<Set<String>> = mutableSubmitting.asStateFlow()
     private val mutablePairingInfo = MutableStateFlow<PairingLinkInfo?>(null)
     val pairingInfo: StateFlow<PairingLinkInfo?> = mutablePairingInfo.asStateFlow()
     private val mutableNotice = MutableStateFlow<String?>(null)
@@ -82,11 +88,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
                 manager.activeSession.collect { session ->
                     sessionCollectorJobs.forEach { it.cancel() }
                     sessionCollectorJobs.clear()
-                    mutableHub.value = HubUiState()
-                    mutableTasks.value = TasksUiState()
-                    mutableChat.value = ChatUiState()
-                    mutableApprovals.value = emptyList()
-                    mutableSessionState.value = null
+                    resetSessionUi()
                     if (session != null) {
                         observeSession(session)
                         mutableSessionState.value = runCatching { session.api.sessionState() }.getOrNull()
@@ -94,6 +96,19 @@ class MyrmViewModel(context: Context) : ViewModel() {
                     }
                 }
             }
+    }
+
+    private fun resetSessionUi() {
+        mutableHub.value = HubUiState()
+        mutableTasks.value = TasksUiState()
+        mutableChat.value = ChatUiState()
+        mutableApprovals.value = emptyList()
+        mutableSpawn.value = SpawnUiState()
+        mutableSelectedChatId.value = ""
+        mutableChatInput.value = ""
+        mutableExternalApprovals.value = ChatApprovalsUiState()
+        mutableSubmitting.value = emptySet()
+        mutableSessionState.value = null
     }
 
     private fun observeSession(session: HostSession) {
@@ -172,13 +187,17 @@ class MyrmViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { refreshHubInternal() }
     }
 
-    private suspend fun refreshHubInternal() {
+    internal suspend fun refreshHubInternal() {
         val session = manager.activeSession.value ?: return
         mutableHub.update { it.copy(loading = true, error = null) }
         try {
-            val sessions = session.api.getHub()
+            val sessions = session.loadHub()
             mutableHub.value = HubUiState(sessions = sessions)
+            if (mutableSelectedChatId.value.isBlank()) {
+                mutableSelectedChatId.value = sessions.activeSessions.firstOrNull()?.chatId.orEmpty()
+            }
             mutableSessionState.value = session.api.sessionState()
+            this.refreshSpawnOptionsInternal(session)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
@@ -186,109 +205,16 @@ class MyrmViewModel(context: Context) : ViewModel() {
         }
     }
 
-    fun attachChat(chatId: String) {
-        manager.activeSession.value?.chatController?.attach(chatId)
-    }
-
-    fun stopChat() {
-        manager.activeSession.value?.chatController?.stop()
-    }
-
-    fun sendMessage(chatId: String, text: String) {
-        if (text.isBlank()) return
-        manager.activeSession.value?.chatController?.sendMessage(chatId, text.trim())
-    }
-
-    fun updateApprovalArg(batchId: String, itemIndex: Int, field: String, text: String) {
-        mutableApprovals.update { list ->
-            list.map { draft ->
-                if (draft.batch.requestId == batchId) {
-                    ApprovalPlanner.updateArgText(draft, itemIndex, field, text)
-                } else {
-                    draft
-                }
-            }
-        }
-    }
-
-    fun setApprovalDecision(batchId: String, itemIndex: Int, decision: ApprovalDecisionType) {
-        mutableApprovals.update { list ->
-            list.map { draft ->
-                if (draft.batch.requestId == batchId) {
-                    ApprovalPlanner.setDecision(draft, itemIndex, decision)
-                } else {
-                    draft
-                }
-            }
-        }
-    }
-
-    fun submitApproval(batchId: String) {
-        val draft = mutableApprovals.value.firstOrNull { it.batch.requestId == batchId } ?: return
-        val validation = ApprovalPlanner.validateBatch(draft)
-        if (validation != null) {
-            updateBatchError(batchId, validation)
-            return
-        }
-        val resumeJson =
-            try {
-                ApprovalPlanner.buildResumeValueJson(draft)
-            } catch (error: Throwable) {
-                updateBatchError(batchId, error.message ?: "Invalid approval payload")
-                return
-            }
-        val session = manager.activeSession.value
-        if (session == null) {
-            updateBatchError(batchId, "No active host session")
-            return
-        }
-        val chatId = draft.batch.chatId ?: mutableChat.value.chatId
-        if (chatId == null) {
-            updateBatchError(batchId, "No active chat for this approval")
-            return
-        }
-        session.chatController.resolveApproval(chatId, resumeJson) { result ->
-            result.onSuccess {
-                session.dismissApproval(batchId)
-                mutableApprovals.update { list -> list.filterNot { it.batch.requestId == batchId } }
-            }.onFailure { error -> updateBatchError(batchId, error.message ?: "Approval request failed") }
-        }
-    }
-
-    private fun updateBatchError(batchId: String, error: String) {
-        mutableApprovals.update { list ->
-            list.map { draft -> if (draft.batch.requestId == batchId) draft.copy(error = error) else draft }
-        }
-    }
-
-    fun refreshCron() {
+    fun refreshToken() {
         viewModelScope.launch {
-            val session = manager.activeSession.value ?: return@launch
-            mutableTasks.update { it.copy(loading = true, error = null, actionMessage = null) }
             try {
-                val jobs = session.api.getCronJobs()
-                mutableTasks.value = TasksUiState(jobs = jobs)
+                manager.refreshActiveToken()
+                mutableSessionState.value = manager.activeSession.value?.api?.sessionState()
+                mutableNotice.value = "Pairing token refreshed"
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Throwable) {
-                mutableTasks.update { it.copy(loading = false, error = error.message ?: "Failed to load cron jobs") }
-            }
-        }
-    }
-
-    fun triggerCron(jobId: String) {
-        viewModelScope.launch {
-            val session = manager.activeSession.value ?: return@launch
-            mutableTasks.update { it.copy(actionMessage = "Triggering $jobId…") }
-            try {
-                session.api.triggerCronJob(jobId)
-                mutableTasks.update { it.copy(actionMessage = "Triggered $jobId") }
-                val jobs = session.api.getCronJobs()
-                mutableTasks.value = TasksUiState(jobs = jobs, actionMessage = "Triggered $jobId")
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Throwable) {
-                mutableTasks.update { it.copy(actionMessage = "Trigger failed: ${error.message ?: "unknown error"}") }
+                mutableNotice.value = "Token refresh failed: ${error.message ?: "unknown error"}"
             }
         }
     }

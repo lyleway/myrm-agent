@@ -2,7 +2,7 @@
 - （标准库 enum）
 
 [OUTPUT]
-- TaskStatus / BlockKind / TaskPriority / TaskRunOutcome / TaskEventKind / TaskExecutionOutcome
+- TaskStatus / BlockKind / TaskPriority / TaskRunOutcome / TaskEventKind / TaskExecutionOutcome / VerificationOutcome
 - 由状态派生的终态、活动态、分类转移与优先级顺序集合
 
 [POS]
@@ -128,3 +128,17 @@ class TaskExecutionOutcome(StrEnum):
     SUCCESS = "success"
     BLOCKED = "blocked"
     FAILURE = "failure"
+
+
+class VerificationOutcome(StrEnum):
+    """Completion-verification routing outcome.
+
+    ``UNCONFIGURED`` skips verification (task has no criteria); ``PASSED`` accepts the worker result;
+    ``QUALITY_FAILED`` rejects a result that failed valid criteria; ``JUDGE_UNAVAILABLE`` means the
+    judge timed out, raised, returned an invalid verdict, or the verification config/evidence is unreadable.
+    """
+
+    UNCONFIGURED = "unconfigured"
+    PASSED = "passed"
+    QUALITY_FAILED = "quality_failed"
+    JUDGE_UNAVAILABLE = "judge_unavailable"

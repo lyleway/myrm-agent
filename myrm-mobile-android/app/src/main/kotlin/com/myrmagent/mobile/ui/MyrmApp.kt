@@ -43,7 +43,7 @@ fun MyrmApp(viewModel: MyrmViewModel) {
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
             when (selectedTab) {
-                "hub" -> HubScreen(viewModel)
+                "hub" -> HubScreen(viewModel, onOpenChat = { selectedTab = "chat" })
                 "chat" -> ChatScreen(viewModel)
                 "approvals" -> ApprovalsScreen(viewModel)
                 "tasks" -> TasksScreen(viewModel)

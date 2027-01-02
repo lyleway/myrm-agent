@@ -17,9 +17,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -29,11 +26,10 @@ import com.myrmagent.mobile.session.StreamStatus
 @Composable
 fun ChatScreen(viewModel: MyrmViewModel) {
     val chat by viewModel.chat.collectAsStateWithLifecycle()
-    val hub by viewModel.hub.collectAsStateWithLifecycle()
+    val selectedChatId by viewModel.selectedChatId.collectAsStateWithLifecycle()
+    val chatInput by viewModel.chatInput.collectAsStateWithLifecycle()
     val approvals by viewModel.approvals.collectAsStateWithLifecycle()
-    val defaultChatId = chat.chatId ?: hub.sessions?.activeSessions?.firstOrNull()?.chatId ?: ""
-    var chatId by remember { mutableStateOf(defaultChatId) }
-    var message by remember { mutableStateOf("") }
+    val external by viewModel.externalApprovals.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -41,17 +37,30 @@ fun ChatScreen(viewModel: MyrmViewModel) {
     ) {
         Text("Chat", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
-            value = chatId,
-            onValueChange = { chatId = it },
+            value = selectedChatId,
+            onValueChange = { viewModel.setSelectedChatId(it) },
             label = { Text("Chat id") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { viewModel.attachChat(chatId.trim()) }, enabled = chatId.isNotBlank()) {
+            Button(
+                onClick = { viewModel.attachChat(selectedChatId.trim()) },
+                enabled = selectedChatId.isNotBlank(),
+            ) {
                 Text("Attach stream")
             }
             OutlinedButton(onClick = { viewModel.stopChat() }) { Text("Stop") }
+        }
+        val turnLabel =
+            when {
+                chat.awaitingApproval -> "Awaiting approval"
+                chat.turnRunning -> "Running"
+                chat.status == StreamStatus.LIVE -> "Live"
+                else -> null
+            }
+        if (turnLabel != null) {
+            Text(turnLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
         if (chat.status != StreamStatus.IDLE && chat.status != StreamStatus.LIVE) {
             Surface(
@@ -71,26 +80,27 @@ fun ChatScreen(viewModel: MyrmViewModel) {
                 }
             }
         }
-        if (approvals.isNotEmpty()) {
+        if (approvals.isNotEmpty() || external.approvals.isNotEmpty()) {
             Text(
-                "${approvals.sumOf { it.batch.items.size }} tool approval item(s) waiting in Approvals",
+                "${approvals.sumOf { it.batch.items.size }} tool approval item(s) and " +
+                    "${external.approvals.size} external approval(s) waiting in Approvals",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         OutlinedTextField(
-            value = message,
-            onValueChange = { message = it },
-            label = { Text("Message") },
+            value = chatInput,
+            onValueChange = { viewModel.setChatInput(it) },
+            label = { Text("Message (send starts a turn or steers a running turn)") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
         )
         Button(
             onClick = {
-                viewModel.sendMessage(chatId.trim(), message)
-                message = ""
+                viewModel.sendMessage(selectedChatId.trim(), chatInput)
+                viewModel.setChatInput("")
             },
-            enabled = chatId.isNotBlank() && message.isNotBlank(),
+            enabled = selectedChatId.isNotBlank() && chatInput.isNotBlank(),
         ) {
             Text("Send over E2EE")
         }

@@ -85,16 +85,20 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Host JVM unit tests need JNA's embedded desktop libjnidispatch; the Android AAR only ships Android ABIs.
+    testRuntimeOnly(files(jnaHost))
 }
 
 afterEvaluate {
     tasks.named("preBuild") {
         dependsOn(rootProject.tasks.named("generateCoreBindings"))
     }
+    tasks.withType<Test>().configureEach {
+        classpath = project.files(jnaHost, classpath)
+    }
 }
 
 tasks.withType<Test>().configureEach {
-    classpath = project.files(jnaHost, classpath)
     systemProperty("uniffi.component.myrm_mobile_core.libraryOverride", hostLibPath)
     systemProperty("myrm.mobile.repoRoot", repoRoot.absolutePath)
     if (!pythonPath.isNullOrBlank()) {
@@ -103,5 +107,6 @@ tasks.withType<Test>().configureEach {
     maxHeapSize = "1g"
     testLogging {
         events("failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }

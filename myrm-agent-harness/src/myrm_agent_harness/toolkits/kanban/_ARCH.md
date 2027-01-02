@@ -77,9 +77,19 @@ Protocol-first architecture with strict framework-business separation.
 
 6. **Completion Verification (Hallucination Gate)**: When a `CompletionVerifier` is
    injected into the dispatcher, it intercepts `_handle_success` before marking a task
-   COMPLETED. Tasks with `metadata["completion_criteria"]` trigger an LLM judge call.
-   Verification failure emits `VERIFICATION_FAILED` event and routes to `_handle_failure`
-   (leveraging existing retry/auto-block). Tasks without criteria pass through transparently.
+   COMPLETED. Tasks with `metadata["completion_criteria"]` trigger verification; tasks
+   without criteria pass through as `UNCONFIGURED` and record that outcome. Verification
+   outcomes split into unconfigured/passed, quality-failed (routes to `_handle_failure`
+   with the existing retry/auto-block budget even after an earlier transient judge fault),
+   and judge-unavailable (timeout / exception / invalid verdict): judge faults preserve the
+   worker result, retry only the missing semantic decision a bounded number of times
+   (`dispatcher_verification.py`), and fall back to a HUMAN block without re-dispatching the
+   worker. Each verification loop runs inside the verifier's optional `verification_cycle`
+   context so shell-result caches never cross worker runs, and every retry/writeback checks
+   a semantic task/run snapshot (status, result, completion_criteria, workspace/branch/repos,
+   agent_id/external_agent) so unrelated title/description edits are preserved while a cancelled,
+   rewritten, reassigned or re-queued task is never overwritten; a still-RUNNING task whose
+   semantic fields changed during verification has its run reclaimed and moves to HUMAN review.
    60-second timeout prevents verifier hangs from blocking the dispatcher.
 
 7. **Complete event chain**: Every lifecycle transition produces a `TaskEvent`.
@@ -367,13 +377,14 @@ Protocol-first architecture with strict framework-business separation.
 
 | File | POS |
 |------|-----|
-| `types/` | 纯领域类型子包：`enums.py`（状态/阻塞/优先级/运行与事件枚举及派生集合）、`metadata.py`（来源会话与完成意图键）、`models.py`（Board/Task/Edge/附件，含任务的 `external_agent` 与 `external_permission_mode`）、`records.py`（Claim/Run/Event/校验与执行结果）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) |
+| `types/` | 纯领域类型子包：`enums.py`（状态/阻塞/优先级/运行与事件/验证结局枚举及派生集合）、`metadata.py`（来源会话与完成意图键）、`models.py`（Board/Task/Edge/附件，含任务的 `external_agent` 与 `external_permission_mode`）、`records.py`（Claim/Run/Event/校验与执行结果，`VerificationResult` 带 outcome/evidence/retryable）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) |
 | `protocols.py` | KanbanStore (CRUD + edges + runs + events + `transition_task_status` 原子 CAS) + TaskRunner + CompletionVerifier + TaskSpecifier + TaskDecomposer protocol contracts |
 | `stores.py` | InMemoryKanbanStore (test/reference, with DFS cycle detection) |
 | `dispatch_gate.py` | `DispatchGate` — the per-task question the dispatcher asks its host before claiming a READY task (exported from the package root) |
 | `dispatcher.py` | Event-driven scheduler facade — event emission, wake, board hot-swap and the start/stop lifecycle (cooperative `stop`) |
 | `dispatcher_dispatch.py` | Dispatch loop and single-task execution mixin: the loop asks `DispatchGate(task)` about each READY task before claiming it (a task the host cannot run now stays queued and is asked about again on the next wake cycle, while the tasks it can run go on; a refused task does not use up a slot), execution bookkeeping failures become one log line; owns the cooperative loop shutdown (`_sleep_unless_stopped`, `_join_loops`) |
-| `dispatcher_outcome.py` | Success/blocked handling mixin: completion verification, IN_REVIEW routing, result persistence and dependency promotion (`_promote_dependents`); a run's token usage and cost are taken from the stored task (`take_run_usage`) into the run record |
+| `dispatcher_outcome.py` | Success/blocked handling mixin: completion verification outcome routing (unconfigured/passed with fresh-task completion preserving unrelated edits, quality-failed via `_handle_failure`, judge-unavailable via bounded semantic recovery then HUMAN block with preserved result and verification metadata), stale-verification handling (silently abandon cancelled/archived/requeued tasks; reclaim run and HUMAN-block a still-RUNNING task whose semantic fields were edited), IN_REVIEW routing, result persistence and dependency promotion (`_promote_dependents`); a run's token usage and cost are taken from the stored task (`take_run_usage`) into the run record |
+| `dispatcher_verification.py` | Verification recovery loop and semantic-snapshot guard: enters the verifier's optional `verification_cycle` context (per-run shell cache scope), captures the verification-relevant task snapshot, runs verifier with timeout, retries `JUDGE_UNAVAILABLE` up to a bounded limit, and returns fresh current task / stale signal; serializes the persisted verification record (outcome/attempts/evidence) |
 | `dispatcher_failure.py` | Failure/timeout/retry pipeline mixin for KanbanDispatcher, plus the `retry_task` entry point for FAILED tasks; a failed run's usage is taken the same way (`take_run_usage`) |
 | `retry.py` | `retry_failed_task` — the single manual-retry implementation (reset, CAS to READY, audit event, double-submit lock) shared by the dispatcher and the orchestrator tool |
 | `dispatcher_zombie.py` | Zombie detection, heartbeat monitoring, scheduled wakeup, and startup orphan rescue mixin (its loop sleeps end on stop) |
