@@ -58,6 +58,9 @@ def task_binding_error(payload: object, task_id: str) -> str | None:
         return "missing_binding"
     if binding.get("task_id") != task_id:
         return "task_mismatch"
+    run_id = binding.get("run_id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        return "missing_run_binding"
     digest = binding.get("request_digest")
     if not isinstance(digest, str) or digest != request_digest(payload):
         return "request_mismatch"
@@ -85,7 +88,7 @@ async def task_approval_block_reason(
     task = await db.get(KanbanTaskModel, record.task_id)
     if task is None or task.status != "running":
         return "task_inactive"
-    active_run = (
+    active_runs = (
         (
             await db.execute(
                 select(KanbanTaskRunModel)
@@ -94,20 +97,24 @@ async def task_approval_block_reason(
                     KanbanTaskRunModel.ended_at.is_(None),
                 )
                 .order_by(KanbanTaskRunModel.started_at.desc())
-                .limit(1)
+                .limit(2)
             )
         )
         .scalars()
-        .first()
+        .all()
     )
-    if active_run is None:
+    if not active_runs:
         return "run_inactive"
+    if len(active_runs) > 1:
+        return "ambiguous_active_run"
     if not isinstance(candidate, dict):
         return "missing_binding"
     binding = candidate.get(TASK_APPROVAL_BINDING_KEY)
     if not isinstance(binding, dict):
         return "missing_binding"
     bound_run_id = binding.get("run_id")
-    if isinstance(bound_run_id, str) and bound_run_id and active_run.id != bound_run_id:
+    if not isinstance(bound_run_id, str) or not bound_run_id.strip():
+        return "missing_run_binding"
+    if active_runs[0].id != bound_run_id:
         return "run_changed"
     return None

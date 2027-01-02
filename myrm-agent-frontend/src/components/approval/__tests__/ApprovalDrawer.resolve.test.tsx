@@ -86,7 +86,10 @@ describe('ApprovalDrawer resolve payload', () => {
     vi.mocked(toast.warning).mockClear();
     vi.mocked(toast.error).mockClear();
     drawerState.closeApproval.mockClear();
-    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) })) as unknown as typeof fetch;
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ status: 'APPROVED' }),
+    })) as unknown as typeof fetch;
   });
 
   it('sends the note typed on an approval as guidance, not feedback', async () => {
@@ -146,6 +149,21 @@ describe('ApprovalDrawer resolve payload', () => {
       await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
       expect(resolveBody().body).toMatchObject({ decision: 'approve' });
       expect(resumeDrawerApprovalStream).not.toHaveBeenCalled();
+    });
+
+    it('warns and closes the card when the server refuses a stale approval as not APPROVED', async () => {
+      seed(PERMISSION_APPROVAL);
+      global.fetch = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ status: 'CANCELLED' }),
+      })) as unknown as typeof fetch;
+      render(<ApprovalDrawer />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'toolApproval.approve' }));
+
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('toolApproval.approvalAlreadyHandled'));
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(drawerState.closeApproval).toHaveBeenCalledWith('perm-drawer-1');
     });
 
     describe('the standing allow it offers', () => {

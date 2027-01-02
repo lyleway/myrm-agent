@@ -52,6 +52,8 @@ export interface ActiveSessionsResponse {
   availableSlots: number;
   /** 移动端 hub 附带：本机工位帷幕状态（无人值守时手机可见「屏幕已保护」）。 */
   curtain?: CurtainStatus;
+  /** 移动端 hub 附带：有后台任务权限待电脑端处理的只读计数。 */
+  pendingTaskApprovals?: number;
 }
 
 export async function getFleetOverview(): Promise<FleetOverviewResponse> {

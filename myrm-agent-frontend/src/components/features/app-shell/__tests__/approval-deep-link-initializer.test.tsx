@@ -3,9 +3,15 @@ import { render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 
+interface RouteMatchLike {
+  handle?: unknown;
+  params?: Record<string, string | undefined>;
+}
+
 const mocks = vi.hoisted(() => ({
   pathname: '/projects',
   searchParams: new URLSearchParams({ approval: 'task-ap-1', tab: 'tasks' }),
+  matches: [] as RouteMatchLike[],
   replace: vi.fn(),
   push: vi.fn(),
   openApproval: vi.fn(),
@@ -15,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/router', () => ({
   usePathname: () => mocks.pathname,
   useSearchParams: () => mocks.searchParams,
+  useMatches: () => mocks.matches,
   useRouter: () => ({ replace: mocks.replace, push: mocks.push, prefetch: vi.fn() }),
 }));
 
@@ -42,11 +49,12 @@ describe('ApprovalDeepLinkInitializer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.pathname = '/projects';
+    mocks.matches = [];
     mocks.searchParams = new URLSearchParams({ approval: 'task-ap-1', tab: 'tasks' });
     mocks.fetchPendingApprovals.mockResolvedValue([pending('other'), pending('task-ap-1', 'task-1')]);
   });
 
-  it('opens the named task approval from any route and strips only the approval param', async () => {
+  it('opens the named task approval from a desktop non-chat route and strips only the approval param after loading', async () => {
     const { rerender } = render(<ApprovalDeepLinkInitializer />);
 
     await waitFor(() => expect(mocks.openApproval).toHaveBeenCalledTimes(1));
@@ -57,15 +65,37 @@ describe('ApprovalDeepLinkInitializer', () => {
     expect(mocks.fetchPendingApprovals).toHaveBeenCalledTimes(1);
   });
 
-  it('cleans the address even when the approval is no longer pending or loading fails', async () => {
+  it('keeps the URL untouched when loading fails, e.g. 401 before login', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mocks.fetchPendingApprovals.mockRejectedValueOnce(new Error('approvals down'));
-    render(<ApprovalDeepLinkInitializer />);
+    mocks.fetchPendingApprovals.mockRejectedValueOnce(new Error('401 unauthorized'));
+    const view = render(<ApprovalDeepLinkInitializer />);
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/projects?tab=tasks', { scroll: false }));
     await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.openApproval).not.toHaveBeenCalled();
+
+    // A later render after auth can retry the preserved link.
+    mocks.fetchPendingApprovals.mockResolvedValueOnce([pending('task-ap-1', 'task-1')]);
+    view.rerender(<ApprovalDeepLinkInitializer />);
+    await waitFor(() => expect(mocks.openApproval).toHaveBeenCalledTimes(1));
+    expect(mocks.replace).toHaveBeenCalledWith('/projects?tab=tasks', { scroll: false });
     warn.mockRestore();
+  });
+
+  it('skips the paired-phone surface, auth pages and chat routes so their own deep-link handling keeps the URL', () => {
+    for (const [pathname, matches] of [
+      ['/mobile', []],
+      ['/mobile/status/session-1', []],
+      ['/auth/login', []],
+      ['/session-1', [{ handle: { localeChat: true }, params: { chatId: 'session-1' } }]],
+    ] as const) {
+      mocks.pathname = pathname;
+      mocks.matches = [...matches];
+      const { unmount } = render(<ApprovalDeepLinkInitializer />);
+      expect(mocks.fetchPendingApprovals).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+      unmount();
+    }
   });
 
   it('opens nothing when the approved record was already settled, and cleans the address', async () => {

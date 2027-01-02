@@ -284,4 +284,66 @@ class ChatStreamControllerInteropTest {
             server.close()
         }
     }
+
+    @Test
+    fun sendMessageCallbacksCoverPreOpenFailSteerRejectAcceptAndMidstreamError() {
+        val server = InteropServer.start(strict = true)
+        val manager = managerFor(server, InMemoryCredentialStore())
+        try {
+            val session = manager.activeSession.value ?: error("active session missing")
+            val controller = session.chatController
+
+            // 1. Idle send failing before stream opens -> onFailed, removes optimistic user bubble.
+            server.setChatState("chat-send-fail", running = false)
+            server.setAgentStream("409")
+            val failAccepted = AtomicBoolean(false)
+            val failFired = AtomicBoolean(false)
+            controller.sendMessage("chat-send-fail", "fail msg", { failAccepted.set(true) }, { failFired.set(true) })
+            waitFor { failFired.get() && session.chatState.value.status == StreamStatus.STOPPED }
+            assertFalse(failAccepted.get())
+            assertTrue(session.chatState.value.lines.none { it.text == "fail msg" })
+
+            // 2. Running /steer rejected -> onFailed, does not append user line.
+            server.setChatState("chat-steer-reject", running = true, steerReject = true)
+            val steerRejAccepted = AtomicBoolean(false)
+            val steerRejFailed = AtomicBoolean(false)
+            controller.sendMessage("chat-steer-reject", "steer no", { steerRejAccepted.set(true) }, { steerRejFailed.set(true) })
+            waitFor { steerRejFailed.get() }
+            assertFalse(steerRejAccepted.get())
+            assertTrue(session.chatState.value.lines.none { it.text == "steer no" })
+
+            // 3a. Running /steer accepted -> onAccepted, never onFailed.
+            server.setChatState("chat-steer-ok", running = true, steerReject = false)
+            val steerOkAccepted = AtomicBoolean(false)
+            val steerOkFailed = AtomicBoolean(false)
+            controller.sendMessage("chat-steer-ok", "steer yes", { steerOkAccepted.set(true) }, { steerOkFailed.set(true) })
+            waitFor { steerOkAccepted.get() }
+            assertFalse(steerOkFailed.get())
+            assertTrue(session.chatState.value.lines.any { it.role == ChatRole.USER && it.text == "steer yes" })
+
+            // 3b. Idle send opened cleanly -> onAccepted, never onFailed.
+            server.setChatState("chat-send-ok", running = false)
+            server.setAgentStream("slow")
+            val okAccepted = AtomicBoolean(false)
+            val okFailed = AtomicBoolean(false)
+            controller.sendMessage("chat-send-ok", "hello ok", { okAccepted.set(true) }, { okFailed.set(true) })
+            waitFor { okAccepted.get() && session.chatState.value.status == StreamStatus.IDLE }
+            assertFalse(okFailed.get())
+            assertTrue(session.chatState.value.lines.any { it.role == ChatRole.USER && it.text == "hello ok" })
+
+            // 4. Midstream error after stream opened -> onAccepted, NEVER onFailed, keeps user bubble.
+            server.setChatState("chat-midstream", running = false)
+            server.setAgentStream("midstream_error")
+            val midAccepted = AtomicBoolean(false)
+            val midFailed = AtomicBoolean(false)
+            controller.sendMessage("chat-midstream", "midstream msg", { midAccepted.set(true) }, { midFailed.set(true) })
+            waitFor { session.chatState.value.status == StreamStatus.STOPPED && session.chatState.value.error != null }
+            assertTrue(midAccepted.get())
+            assertFalse(midFailed.get())
+            assertTrue(session.chatState.value.lines.any { it.role == ChatRole.USER && it.text == "midstream msg" })
+        } finally {
+            manager.close()
+            server.close()
+        }
+    }
 }

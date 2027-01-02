@@ -16,6 +16,6 @@ Android 端顶层导航骨架，彻底替代旧 5-Tab 底部导航。
 
 | 文件 | 职责 |
 |------|------|
-| `MyrmShell.kt` | 以 `activeHost?.paired == true` 门控欢迎态 vs 主对话，托管原生 `ModalNavigationDrawer` 与扫码/设置/诊断/计划叠加层 |
+| `MyrmShell.kt` | 以 `activeHost?.paired == true` 门控欢迎态 vs 主对话，托管原生 `ModalNavigationDrawer`、扫码/设置/诊断/计划叠加层与使用双语 `pairing.channel_*` 标签的深链确认弹窗 |
 | `OnboardingScreen.kt` | 品牌青橙几何标欢迎页、3 步指引、暖橙扫码主按钮与折叠手动粘贴回退 |
 | `SidebarDrawer.kt` | 高频 4 块侧栏抽屉：设备胶囊、动态「待你拍板」、精简「正在进行/最近对话」、定时计划与设置入口 |

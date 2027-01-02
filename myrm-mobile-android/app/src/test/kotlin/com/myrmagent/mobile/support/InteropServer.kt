@@ -62,6 +62,7 @@ class InteropServer private constructor(
         awaitingApproval: Boolean = false,
         attach: String = "stream",
         remove: Boolean = false,
+        steerReject: Boolean = false,
     ) {
         val body =
             buildJsonObject {
@@ -70,6 +71,7 @@ class InteropServer private constructor(
                 put("awaiting_approval", awaitingApproval)
                 put("attach", attach)
                 put("remove", remove)
+                put("steer_reject", steerReject)
             }.toString()
         control("/__test/set_chat_state", body)
     }

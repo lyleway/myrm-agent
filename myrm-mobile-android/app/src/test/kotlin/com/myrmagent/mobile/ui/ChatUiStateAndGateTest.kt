@@ -43,34 +43,10 @@ class ChatUiStateAndGateTest {
     }
 
     @Test
-    fun draftRecoveryRestoresOnlyWhenEmptyAndStoppedWithError() {
-        assertTrue(
-            ComposerSubmissionGuard.shouldRestoreDraftOnError(
-                pendingDraft = "retry me",
-                currentInput = "",
-                streamStoppedWithError = true,
-            ),
-        )
-        assertFalse(
-            ComposerSubmissionGuard.shouldRestoreDraftOnError(
-                pendingDraft = "retry me",
-                currentInput = "new draft",
-                streamStoppedWithError = true,
-            ),
-        )
-        assertFalse(
-            ComposerSubmissionGuard.shouldRestoreDraftOnError(
-                pendingDraft = "retry me",
-                currentInput = "",
-                streamStoppedWithError = false,
-            ),
-        )
-        assertFalse(
-            ComposerSubmissionGuard.shouldRestoreDraftOnError(
-                pendingDraft = null,
-                currentInput = "",
-                streamStoppedWithError = true,
-            ),
-        )
+    fun draftRecoveryRestoresOnlyWhenCurrentChatAndInputEmpty() {
+        assertTrue(ComposerSubmissionGuard.canRestoreDraft(isCurrentChat = true, currentInput = ""))
+        assertTrue(ComposerSubmissionGuard.canRestoreDraft(isCurrentChat = true, currentInput = "   "))
+        assertFalse(ComposerSubmissionGuard.canRestoreDraft(isCurrentChat = true, currentInput = "new draft"))
+        assertFalse(ComposerSubmissionGuard.canRestoreDraft(isCurrentChat = false, currentInput = ""))
     }
 }

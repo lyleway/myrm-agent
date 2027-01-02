@@ -22,7 +22,8 @@ for a typed word, a reaction and a button click: in a group only the member who 
 answered in a group saves nothing and approves the request once; a button carries no standing approval. A button
 click on an approval the chat holds no request for (one raised outside the chat, an external agent's permission
 request) is decided by the owner; one on an approval already settled is not authorised and only marks the card
-settled. The ends of a request without an answer (the timeout, a new turn in its session) are in
+settled. The card outcome line follows the record's real terminal status, so an expired or withdrawn task approval
+reads as already handled rather than approved. The ends of a request without an answer (the timeout, a new turn in its session) are in
 ``router_commands_approval_end``.
 """
 
@@ -40,7 +41,7 @@ from app.channels.types import InboundMessage, OutboundMessage
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 
 from ..parsers import ApprovalDecision, DenyWithReason
-from .approval_policy import is_group_chat, log_refusal, may_decide, without_standing_grant
+from .approval_policy import approval_outcome_key, is_group_chat, log_refusal, may_decide, without_standing_grant
 
 if TYPE_CHECKING:
     from app.channels.core.bus import MessageBus
@@ -286,13 +287,13 @@ class RouterCommandsApprovalMixin:
         )
 
         # --- Edit original IM message to show result ---
-        outcome_key = "approval_resolved_approved" if action_raw == "approve" else "approval_resolved_denied"
+        outcome_key = approval_outcome_key(record.status)
         sender_display = str(msg.metadata.get("username") or msg.sender_id or "")
         await _show_outcome_on_card(self._bus, msg, chat_id, outcome_key, user=sender_display)
 
         # Neither has an agent run to resume: resolving a held reply has already sent or released it, and resolving an
         # external agent's permission request has woken the delegated turn that asked.
-        if record.action_type in (_OUTBOUND_DRAFT, EXTERNAL_AGENT_PERMISSION):
+        if record.action_type in (_OUTBOUND_DRAFT, EXTERNAL_AGENT_PERMISSION) or record.status not in ("APPROVED", "REJECTED"):
             return
 
         # --- Resume the interrupted Agent ---

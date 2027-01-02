@@ -55,7 +55,12 @@ class ChatStreamController(
             }
     }
 
-    fun sendMessage(chatId: String, text: String) = this.runSendMessage(chatId, text)
+    fun sendMessage(
+        chatId: String,
+        text: String,
+        onAccepted: () -> Unit = {},
+        onFailed: () -> Unit = {},
+    ) = this.runSendMessage(chatId, text, onAccepted, onFailed)
 
     fun resolveApproval(
         chatId: String,

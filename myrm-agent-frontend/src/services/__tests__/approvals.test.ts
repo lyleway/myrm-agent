@@ -177,7 +177,7 @@ describe('resolveApproval on a paired phone', () => {
 
 describe('resolveApproval on the desktop', () => {
   it('sends the whole decision to the global route', async () => {
-    fetchMock.mockResolvedValue(json(200, {}));
+    fetchMock.mockResolvedValue(json(200, { status: 'APPROVED' }));
     const body: ApprovalDecisionBody = { decision: 'approve', comment: 'ok', allow_always: true, action_digest: 'd' };
 
     await expect(resolveApproval('ap-1', body)).resolves.toBe('decided');
@@ -186,6 +186,18 @@ describe('resolveApproval on the desktop', () => {
       DESKTOP_ROUTE,
       expect.objectContaining({ method: 'POST', body: JSON.stringify(body) }),
     );
+  });
+
+  it('reports a 200 approve whose record is not APPROVED as already handled', async () => {
+    fetchMock.mockResolvedValue(json(200, { status: 'CANCELLED' }));
+
+    await expect(resolveApproval('ap-1', { decision: 'approve' })).rejects.toBeInstanceOf(ApprovalAlreadyResolvedError);
+  });
+
+  it('still treats a plain reject response as decided', async () => {
+    fetchMock.mockResolvedValue(json(200, { status: 'REJECTED' }));
+
+    await expect(resolveApproval('ap-1', { decision: 'reject' })).resolves.toBe('decided');
   });
 
   it('reports a standing rule the desktop refuses over this connection as refused, leaving the request open', async () => {

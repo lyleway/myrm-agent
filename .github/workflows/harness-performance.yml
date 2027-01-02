@@ -76,4 +76,4 @@ jobs:
         with:
           name: benchmark-results
           path: myrm-agent-harness/.benchmarks/
-          retention-days: 7
+          retention-days: 1

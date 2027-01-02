@@ -26,6 +26,8 @@ on:
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-android-ci.yml'
 
+  workflow_dispatch:
+
 permissions:
   contents: read
 
@@ -147,4 +149,4 @@ jobs:
           path: |
             myrm-mobile-android/app/build/outputs/apk/debug/app-debug.apk
             myrm-mobile-android/SHA256SUMS
-          retention-days: 7
+          retention-days: 1

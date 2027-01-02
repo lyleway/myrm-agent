@@ -19,7 +19,7 @@ Android UI 状态与基础视图层；子目录按职责划分为 `theme/`、`i1
 |---------------|------|
 | `UiModels.kt` | Hub、定时计划、审批、接管快照、`ApprovalReceipt`、`UiNotice` 与 `ComposerSubmissionGuard` 纯函数 |
 | `MyrmViewModel.kt` | 宿主名册、主题/语言持久化、配对与断开、令牌刷新与会话监听 |
-| `MyrmViewModelChat.kt` | `submitComposer()` 原子互斥发送与草稿回退、开聊/新对话/停止与选项拉取 |
+| `MyrmViewModelChat.kt` | `submitComposer()` 原子互斥发送与基于显式 `onFailed` 的草稿恢复、开聊/新对话/停止与选项拉取 |
 | `MyrmViewModelApprovals.kt` | 工具批次/外部审批提交、防重与 `WORKBENCH R12` 收据态更新 |
 | `MyrmViewModelTakeover.kt` | 实时接管快照按需拉取与 404 静默降级 |
 | `MyrmViewModelTasks.kt` | 定时计划按需拉取；`CronAccessException` 转温和受限状态 |
