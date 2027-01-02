@@ -1,34 +1,33 @@
-//! Sealed attachment upload request helper with size limit validation.
+//! Multipart attachment form builder shared by the direct-HTTPS cloud client.
 //!
-//! Shapes a single-file `multipart/form-data` form for `/api/v1/files/upload` and seals it through the regular
-//! `MobileClient` request path. The server's 50 MiB per-file limit is enforced before any framing or network work.
+//! Shapes a single-file `multipart/form-data` form for `/proxy/me/api/v1/files/upload`. The desktop's 50 MiB
+//! per-file limit, filename/MIME/chat-id sanitization and collision-free random boundary are enforced here before any
+//! request is built.
 
-use std::sync::Arc;
-
-use crate::client::core::ClientCore;
-use crate::client::objects::PreparedRequest;
 use crate::crypto::{b64url_encode, generate_secret};
 use crate::error::CoreError;
-use crate::protocol::constants::ATTACHMENT_UPLOAD_PATH;
-use crate::protocol::http::HttpHeader;
 
 /// Per-file limit matching the desktop `/api/v1/files/upload` endpoint.
 pub const MAX_ATTACHMENT_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_CHAT_ID_LEN: usize = 255;
 const MAX_FILENAME_LEN: usize = 255;
 
+pub(crate) struct AttachmentUploadParts {
+    pub boundary: String,
+    pub body: Vec<u8>,
+}
+
 #[uniffi::export]
 pub fn attachment_max_bytes() -> u64 {
     MAX_ATTACHMENT_BYTES
 }
 
-pub(crate) fn prepare_attachment_upload_request(
-    core: &Arc<ClientCore>,
+pub(crate) fn build_attachment_upload_parts(
     filename: String,
     content_type: String,
     content: Vec<u8>,
     chat_id: Option<String>,
-) -> Result<Arc<PreparedRequest>, CoreError> {
+) -> Result<AttachmentUploadParts, CoreError> {
     validate_attachment_size(content.len() as u64)?;
     let filename = validate_filename(&filename)?;
     let content_type = normalize_content_type(&content_type)?;
@@ -41,22 +40,7 @@ pub(crate) fn prepare_attachment_upload_request(
         &content,
         chat_id.as_deref(),
     );
-    let headers = vec![
-        HttpHeader {
-            name: "Accept".to_string(),
-            value: "application/json".to_string(),
-        },
-        HttpHeader {
-            name: "Content-Type".to_string(),
-            value: format!("multipart/form-data; boundary={boundary}"),
-        },
-    ];
-    core.prepare_request(
-        "POST".to_string(),
-        ATTACHMENT_UPLOAD_PATH.to_string(),
-        Some(body),
-        headers,
-    )
+    Ok(AttachmentUploadParts { boundary, body })
 }
 
 fn validate_attachment_size(size: u64) -> Result<(), CoreError> {

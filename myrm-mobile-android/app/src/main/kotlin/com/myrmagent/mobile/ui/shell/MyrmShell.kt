@@ -34,7 +34,6 @@ import com.myrmagent.mobile.ui.chat.ChatCanvas
 import com.myrmagent.mobile.ui.i18n.str
 import com.myrmagent.mobile.ui.openChat
 import com.myrmagent.mobile.ui.refreshCron
-import com.myrmagent.mobile.ui.refreshHub
 import com.myrmagent.mobile.ui.settings.DiagnosticsScreen
 import com.myrmagent.mobile.ui.settings.SchedulesSheet
 import com.myrmagent.mobile.ui.settings.SettingsSheet

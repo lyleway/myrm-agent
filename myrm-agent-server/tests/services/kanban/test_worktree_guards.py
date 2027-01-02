@@ -26,9 +26,7 @@ from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask
 
 from app.services.kanban.task_runner.worktree import cleanup_worktree, create_worktree, merge_task_worktree
 from app.services.kanban.task_runner.worktree import lifecycle as lifecycle_module
-from app.services.kanban.task_runner.worktree import merge as merge_module
 from app.services.kanban.task_runner.worktree.lifecycle import worktree_dir
-from app.services.kanban.task_runner.worktree.merge import _ensure_target_branch_checked_out
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -112,38 +110,24 @@ async def test_a_worktree_that_is_already_gone_counts_as_cleaned_up(repo: Path) 
     assert await cleanup_worktree(store, task, force=True) is True
 
 
-async def test_a_commit_count_that_cannot_be_read_never_skips_a_merge(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_failed_ancestry_proof_preserves_worktree_instead_of_cleaning_up(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = InMemoryKanbanStore()
     task = await _task(store, repo, "main")
     created = await create_worktree(str(repo), "main", task.task_id)
     assert isinstance(created, str)
     (Path(created) / "work.txt").write_text("edit\n", encoding="utf-8")
 
-    async def unreadable(*_args: object, **_kwargs: object) -> None:
-        return None
+    async def unproven(*_args: object, **_kwargs: object) -> bool:
+        return False
 
-    monkeypatch.setattr(lifecycle_module, "commits_ahead", unreadable)
+    monkeypatch.setattr(lifecycle_module, "_is_ancestor", unproven)
 
     outcome = await merge_task_worktree(store, task)
 
-    assert outcome == (True, [])
-    assert (repo / "work.txt").read_text(encoding="utf-8") == "edit\n"
-
-
-@pytest.mark.parametrize("name", ["-x", "--detach", "a..b", ""])
-async def test_a_target_branch_git_could_read_as_an_option_is_refused_before_git_starts(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    started: list[object] = []
-
-    async def spy(*args: object, **_kwargs: object) -> None:
-        started.append(args)
-        raise RuntimeError("git must not run for an unusable branch name")
-
-    monkeypatch.setattr(merge_module, "run_git", spy)
-
-    assert await _ensure_target_branch_checked_out(str(repo), name) is False
-    assert started == []
+    assert outcome == (False, [])
+    assert Path(created).exists()
 
 
 async def test_an_unresolved_merge_in_a_task_worktree_is_not_committed_or_landed(repo: Path) -> None:

@@ -17,12 +17,12 @@ struct ChatCanvasView: View {
     private var activeTitle: String {
         guard let chatID = model.activeChatID else { return model.localized("chat.new_title") }
         if let recent = model.hubSessions?.recentSessions.first(where: { $0.chatId == chatID }),
-           !recent.title.isEmpty {
-            return recent.title
+           let title = recent.title, !title.isEmpty {
+            return title
         }
         if let active = model.hubSessions?.activeSessions.first(where: { $0.chatId == chatID }),
-           !active.agentName.isEmpty {
-            return active.agentName
+           let agentName = active.agentName, !agentName.isEmpty {
+            return agentName
         }
         return model.localized("chat.new_title")
     }

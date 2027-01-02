@@ -60,6 +60,8 @@ fun SidebarDrawer(
     val totalNeedsYou = pendingMobileApprovals + desktopOnlyApprovals
     val activeIds = activeSessions.map { it.chatId }.toSet()
     val filteredRecent = recentSessions.filterNot { it.chatId in activeIds }
+    val newChatLabel = str("drawer.new_chat")
+    val runningLabel = str("drawer.status_running")
 
     ModalDrawerSheet(
         drawerContainerColor = palette.background,
@@ -194,8 +196,10 @@ fun SidebarDrawer(
                     }
                     items(activeSessions, key = { "active-${it.chatId}" }) { session ->
                         SessionRow(
-                            title = session.agentName.ifBlank { session.agentType.ifBlank { str("drawer.new_chat") } },
-                            subtitle = str("drawer.status_running"),
+                            title = session.agentName?.takeIf { it.isNotBlank() }
+                                ?: session.agentType?.takeIf { it.isNotBlank() }
+                                ?: newChatLabel,
+                            subtitle = runningLabel,
                             selected = session.chatId == selectedChatId,
                             running = true,
                             onClick = { onOpenChat(session.chatId) },
@@ -210,7 +214,9 @@ fun SidebarDrawer(
                     items(filteredRecent, key = { "recent-${it.chatId}" }) { session ->
                         // Idle chats show a single concise title line only.
                         SessionRow(
-                            title = session.title.ifBlank { session.agentName.ifBlank { str("drawer.new_chat") } },
+                            title = session.title?.takeIf { it.isNotBlank() }
+                                ?: session.agentName?.takeIf { it.isNotBlank() }
+                                ?: newChatLabel,
                             subtitle = null,
                             selected = session.chatId == selectedChatId,
                             running = false,

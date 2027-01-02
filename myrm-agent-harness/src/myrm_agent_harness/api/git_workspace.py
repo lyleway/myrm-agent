@@ -4,16 +4,17 @@
 - toolkits.git_workspace (POS: the implementation; this module only names what a host may import)
 
 [OUTPUT]
-- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name / unused_branch_name /
-  branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and the branches they carry
+- add_worktree / attach_branch / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name /
+  unused_branch_name / branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and branches
+- head_branch / unfinished_operation: HEAD and in-progress git operation probes
 - initialize_worktree / SetupSpec / SetupResult: prepare a new worktree
 - repository_status / change_diffs / commits_ahead / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
-- commit_all / commit_if_dirty / merge_branch / conflict_files / abort_merge / merge_lock: commits and merges
+- commit_all / commit_paths / commit_if_dirty / land_branch / merge_lock: commits and sandboxed landing
 - resolve_push_target / push_branch / create_pull_request: delivery, with DeliveryError / DeliveryFailure / PushTarget /
   PullRequestResult / CommitResult
 - run_git / git_environment / ProcessResult: one hardened command with bounded output, for a host's own read-only git
   needs
-- WorktreeCreateError / WorktreeErrorReason / GitIdentity / DEFAULT_IDENTITY / MergeOutcome
+- WorktreeCreateError / WorktreeErrorReason / GitIdentity / DEFAULT_IDENTITY / LandingResult / LandingStatus
 
 [POS]
 Everything a host needs to give each session or task a worktree of its own and deliver the result. Every command runs
@@ -30,7 +31,8 @@ from myrm_agent_harness.toolkits.git_workspace import (
     DeliveryFailure,
     FileDiff,
     GitIdentity,
-    MergeOutcome,
+    LandingResult,
+    LandingStatus,
     ProcessResult,
     PullRequestResult,
     PushTarget,
@@ -39,21 +41,22 @@ from myrm_agent_harness.toolkits.git_workspace import (
     SetupSpec,
     WorktreeCreateError,
     WorktreeErrorReason,
-    abort_merge,
     add_worktree,
+    attach_branch,
     branch_only_commits,
     change_diffs,
     commit_all,
     commit_if_dirty,
+    commit_paths,
     commits_ahead,
-    conflict_files,
     create_pull_request,
     delete_branch,
     git_environment,
+    head_branch,
     head_only_commits,
     initialize_worktree,
     is_valid_branch_name,
-    merge_branch,
+    land_branch,
     merge_lock,
     prune_worktrees,
     push_branch,
@@ -61,6 +64,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     repository_status,
     resolve_push_target,
     run_git,
+    unfinished_operation,
     unused_branch_name,
     worktree_is_dirty,
 )
@@ -74,7 +78,8 @@ __all__ = [
     "DeliveryFailure",
     "FileDiff",
     "GitIdentity",
-    "MergeOutcome",
+    "LandingResult",
+    "LandingStatus",
     "ProcessResult",
     "PullRequestResult",
     "PushTarget",
@@ -83,21 +88,22 @@ __all__ = [
     "SetupSpec",
     "WorktreeCreateError",
     "WorktreeErrorReason",
-    "abort_merge",
     "add_worktree",
+    "attach_branch",
     "branch_only_commits",
     "change_diffs",
     "commit_all",
     "commit_if_dirty",
+    "commit_paths",
     "commits_ahead",
-    "conflict_files",
     "create_pull_request",
     "delete_branch",
     "git_environment",
+    "head_branch",
     "head_only_commits",
     "initialize_worktree",
     "is_valid_branch_name",
-    "merge_branch",
+    "land_branch",
     "merge_lock",
     "prune_worktrees",
     "push_branch",
@@ -105,6 +111,7 @@ __all__ = [
     "repository_status",
     "resolve_push_target",
     "run_git",
+    "unfinished_operation",
     "unused_branch_name",
     "worktree_is_dirty",
 ]

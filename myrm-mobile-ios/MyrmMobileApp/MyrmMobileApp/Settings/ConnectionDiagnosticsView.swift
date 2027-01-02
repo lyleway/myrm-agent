@@ -20,7 +20,7 @@ struct ConnectionDiagnosticsView: View {
                         if let relay = host.relayDeviceID, !relay.isEmpty {
                             diagRow("Relay device", relay)
                         }
-                        diagRow("Safety code (SHA-512)", host.publicKeyFingerprint, mono: true)
+                        diagRow("Safety code (SHA-512)", host.publicKeyFingerprint ?? "-", mono: true)
                         diagRow("Storage", "iOS Keychain (per-host namespace)")
                         diagRow("Projects registered", "\(host.projects.count)")
                         if let expiry = host.pairTokenExpiresAt {

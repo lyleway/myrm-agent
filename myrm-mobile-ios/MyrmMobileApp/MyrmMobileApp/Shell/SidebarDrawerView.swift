@@ -125,7 +125,10 @@ struct SidebarDrawerView: View {
                 if !activeSessions.isEmpty {
                     sectionTitle("drawer.active_chats")
                     ForEach(activeSessions, id: \.chatId) { session in
-                        let title = session.agentName.isEmpty ? model.localized("drawer.new_chat") : session.agentName
+                        let agentName = session.agentName ?? ""
+                        let title = agentName.isEmpty
+                            ? (session.agentType.isEmpty ? model.localized("drawer.new_chat") : session.agentType)
+                            : agentName
                         let subtitleKey = ChatPresentationHelpers.sessionSubtitle(
                             isRunning: true,
                             awaitingApproval: false
@@ -145,9 +148,11 @@ struct SidebarDrawerView: View {
                         .padding(.top, activeSessions.isEmpty ? 0 : 8)
                     ForEach(recentSessions, id: \.chatId) { session in
                         // Idle chats display a single concise title line only.
-                        let title = session.title.isEmpty
-                            ? (session.agentName.isEmpty ? model.localized("drawer.new_chat") : session.agentName)
-                            : session.title
+                        let rawTitle = session.title ?? ""
+                        let rawAgent = session.agentName ?? ""
+                        let title = rawTitle.isEmpty
+                            ? (rawAgent.isEmpty ? model.localized("drawer.new_chat") : rawAgent)
+                            : rawTitle
                         sessionRow(
                             title: title,
                             subtitle: nil,

@@ -69,9 +69,16 @@ def merge_lock(repo_dir: str) -> asyncio.Lock:
 
 
 def git_environment(extra: Mapping[str, str] | None = None) -> dict[str, str]:
-    """The process environment, read now, with the C locale (git's messages stay byte-stable on any host) and nothing
-    that waits for a credential prompt."""
-    return {**os.environ, "LANG": "C", "LC_ALL": "C", **HARDENED_GIT_ENV, **(extra or {})}
+    """The process environment, read now, with the C locale (git's messages stay byte-stable on any host), optional
+    index locks disabled for read-only commands, and nothing that waits for a credential prompt."""
+    return {
+        **os.environ,
+        "LANG": "C",
+        "LC_ALL": "C",
+        "GIT_OPTIONAL_LOCKS": "0",
+        **HARDENED_GIT_ENV,
+        **(extra or {}),
+    }
 
 
 @contextlib.contextmanager
@@ -118,7 +125,13 @@ async def run_process(
 
 
 async def run_git(
-    args: Sequence[str], *, cwd: str, timeout: float, config: Sequence[str] = (), max_bytes: int = MAX_OUTPUT_BYTES
+    args: Sequence[str],
+    *,
+    cwd: str,
+    timeout: float,
+    config: Sequence[str] = (),
+    max_bytes: int = MAX_OUTPUT_BYTES,
+    literal_pathspecs: bool = False,
 ) -> ProcessResult:
     """Run one git command in *cwd* with the hardened argv, keeping at most *max_bytes* of each pipe.
 
@@ -126,7 +139,7 @@ async def run_git(
     drivers, fsmonitor) and, through a partial clone, remotes to fetch from; none of them may run here, outside any
     agent sandbox. Raises ``GitHardeningError`` (an ``OSError``) when the config cannot be neutralised.
     """
-    env = git_environment()
+    env = git_environment({"GIT_LITERAL_PATHSPECS": "1"} if literal_pathspecs else None)
     argv = await hardened_git_argv_async(args, repo_dir=cwd, env=env, config=config)
     return await run_process(argv, cwd=cwd, env=env, timeout=timeout, max_bytes=max_bytes)
 

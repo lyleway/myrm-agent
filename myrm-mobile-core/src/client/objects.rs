@@ -374,21 +374,4 @@ impl MobileClient {
         self.core
             .prepare_request("POST".to_string(), path, None, vec![])
     }
-
-    /// Sealed multipart upload with the desktop's 50 MiB per-file limit enforced.
-    pub fn prepare_attachment_upload_request(
-        &self,
-        filename: String,
-        content_type: String,
-        content: Vec<u8>,
-        chat_id: Option<String>,
-    ) -> Result<Arc<PreparedRequest>, CoreError> {
-        crate::client::attachments::prepare_attachment_upload_request(
-            &self.core,
-            filename,
-            content_type,
-            content,
-            chat_id,
-        )
-    }
 }
