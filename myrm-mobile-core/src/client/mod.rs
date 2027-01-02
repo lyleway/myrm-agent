@@ -6,6 +6,7 @@ pub mod attachments;
 pub mod cloud;
 pub mod core;
 pub mod dto;
+pub mod mobile_push;
 pub mod objects;
 pub mod requests;
 pub mod retry;
@@ -24,6 +25,7 @@ pub use dto::{
     parse_mobile_sessions_response, parse_turn_state_response, ActiveSessionDto,
     MobileHubSessionsDto, RecentSessionDto, SessionStateDto, TurnStateDto,
 };
+pub use mobile_push::{parse_mobile_push_payload, MobilePushPayloadDto, MobilePushType};
 pub use objects::{
     EventStreamDecoder, HandshakeAttempt, HandshakeTicket, MobileClient, PreparedRequest,
 };

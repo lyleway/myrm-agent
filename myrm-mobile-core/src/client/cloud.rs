@@ -111,13 +111,7 @@ impl CloudClient {
                 });
             }
         }
-        let token =
-            lock(&self.state)?
-                .bearer_token
-                .clone()
-                .ok_or_else(|| CoreError::InvalidRequest {
-                    detail: "cloud bearer token is not configured for this profile".to_string(),
-                })?;
+        let token = self.require_bearer_token()?;
         let url = resolve_cloud_target(&self.profile, &target)?;
         let mut request_headers = headers;
         if body.is_some()
@@ -141,6 +135,58 @@ impl CloudClient {
             body,
             follow_redirects: false,
         })
+    }
+
+    /// Builds a direct HTTPS multipart upload for `/proxy/me/api/v1/files/upload`, preserving the multipart
+    /// content type that the sealed self-hosted E2EE transport cannot carry to FastAPI `Form(...)` routes.
+    pub fn prepare_attachment_upload_request(
+        &self,
+        filename: String,
+        content_type: String,
+        content: Vec<u8>,
+        chat_id: Option<String>,
+    ) -> Result<HttpRequestSpec, CoreError> {
+        let parts = crate::client::attachments::build_attachment_upload_parts(
+            filename,
+            content_type,
+            content,
+            chat_id,
+        )?;
+        let token = self.require_bearer_token()?;
+        let url = resolve_cloud_target(
+            &self.profile,
+            crate::protocol::constants::ATTACHMENT_UPLOAD_PATH,
+        )?;
+        let headers = vec![
+            HttpHeader {
+                name: "Accept".to_string(),
+                value: "application/json".to_string(),
+            },
+            HttpHeader {
+                name: "Content-Type".to_string(),
+                value: format!("multipart/form-data; boundary={}", parts.boundary),
+            },
+            HttpHeader {
+                name: "Authorization".to_string(),
+                value: format!("Bearer {token}"),
+            },
+        ];
+        Ok(HttpRequestSpec {
+            method: "POST".to_string(),
+            url,
+            headers,
+            body: Some(parts.body),
+            follow_redirects: false,
+        })
+    }
+
+    fn require_bearer_token(&self) -> Result<String, CoreError> {
+        lock(&self.state)?
+            .bearer_token
+            .clone()
+            .ok_or_else(|| CoreError::InvalidRequest {
+                detail: "cloud bearer token is not configured for this profile".to_string(),
+            })
     }
 }
 
