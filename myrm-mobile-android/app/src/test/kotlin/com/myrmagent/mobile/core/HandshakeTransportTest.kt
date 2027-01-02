@@ -36,7 +36,7 @@ class HandshakeTransportTest {
             assertFalse(transport.sseClient.followRedirects)
             assertFalse(transport.sseClient.followSslRedirects)
             assertFalse(transport.sseClient.retryOnConnectionFailure)
-            assertEquals(0L, transport.sseClient.readTimeoutMillis)
+            assertEquals(0, transport.sseClient.readTimeoutMillis)
         } finally {
             transport.close()
         }
