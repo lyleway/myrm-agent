@@ -32,6 +32,8 @@ final class NotificationService: UNNotificationServiceExtension {
             content.subtitle = ""
             content.body = decision.body
             content.attachments = []
+            content.summaryArgument = ""
+            content.summaryArgumentCount = 0
             content.categoryIdentifier = decision.kind == .approvalRequest
                 ? Self.approvalCategory
                 : Self.generalCategory
@@ -55,6 +57,8 @@ final class NotificationService: UNNotificationServiceExtension {
             fallback.subtitle = ""
             fallback.body = "Open Myrm to review the update."
             fallback.attachments = []
+            fallback.summaryArgument = ""
+            fallback.summaryArgumentCount = 0
             fallback.threadIdentifier = "myrm"
             fallback.categoryIdentifier = Self.generalCategory
             fallback.userInfo = Self.bridge(["kind": "unknown", "requiresUnlock": "true"])
@@ -69,6 +73,8 @@ final class NotificationService: UNNotificationServiceExtension {
         fallback.subtitle = ""
         fallback.body = "Open Myrm to review the update."
         fallback.attachments = []
+        fallback.summaryArgument = ""
+        fallback.summaryArgumentCount = 0
         fallback.threadIdentifier = "myrm"
         fallback.categoryIdentifier = Self.generalCategory
         fallback.userInfo = Self.bridge(["kind": "unknown", "requiresUnlock": "true"])

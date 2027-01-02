@@ -150,14 +150,18 @@ public struct ApprovalItemView: Equatable, Sendable, Identifiable {
 
 public struct ApprovalBatchView: Equatable, Sendable, Identifiable {
     public let dto: ToolApprovalBatchDto
+    /// Top-level `messageId` of the SSE envelope, needed to resume the parked turn.
+    public let messageID: String?
 
-    public init(dto: ToolApprovalBatchDto) {
+    public init(dto: ToolApprovalBatchDto, messageID: String? = nil) {
         self.dto = dto
+        self.messageID = messageID
     }
 
     public var id: String { dto.requestId }
     public var requestID: String { dto.requestId }
     public var chatID: String? { dto.chatId }
+    public var interruptID: String? { dto.interruptId }
     public var isBatch: Bool { dto.items.count > 1 || dto.batchSize > 1 }
     public var expiresAt: Int64? { dto.expiresAt }
     public var timeoutSeconds: Int64? { dto.timeoutSeconds }
@@ -178,6 +182,7 @@ public struct ChatApprovalRecord: Decodable, Equatable, Sendable, Identifiable {
     public let actionType: String
     public let reason: String?
     public let severity: String
+    public let payload: JSONValue?
     public let status: String
     public let createdAt: String
     public let chatID: String?
@@ -188,10 +193,67 @@ public struct ChatApprovalRecord: Decodable, Equatable, Sendable, Identifiable {
         case actionType = "action_type"
         case reason
         case severity
+        case payload
         case status
         case createdAt = "created_at"
         case chatID = "chat_id"
         case expiresAt = "expires_at"
+    }
+
+    private var payloadObject: [String: JSONValue] {
+        payload?.objectValue ?? [:]
+    }
+
+    public var displayTitle: String {
+        if let title = payloadObject["title"]?.stringValue, !title.isEmpty {
+            return title
+        }
+        if let reason, !reason.isEmpty {
+            return reason
+        }
+        return "Permission request"
+    }
+
+    public var agentName: String? {
+        nonEmpty(payloadObject["agent"]?.stringValue)
+    }
+
+    public var actionKind: String? {
+        nonEmpty(payloadObject["kind"]?.stringValue)
+    }
+
+    public var command: String? {
+        nonEmpty(payloadObject["command"]?.stringValue)
+    }
+
+    public var workspace: String? {
+        nonEmpty(payloadObject["workspace"]?.stringValue)
+    }
+
+    public var subject: String? {
+        nonEmpty(payloadObject["subject"]?.stringValue)
+    }
+
+    public var paths: [String] {
+        payloadObject["paths"]?.arrayValue?.compactMap(\.stringValue).filter { !$0.isEmpty } ?? []
+    }
+
+    public var detailFields: [ApprovalField] {
+        var fields: [ApprovalField] = []
+        if let agentName { fields.append(ApprovalField(key: "agent", text: agentName)) }
+        if let actionKind { fields.append(ApprovalField(key: "kind", text: actionKind)) }
+        if let command { fields.append(ApprovalField(key: "command", text: command)) }
+        if !paths.isEmpty { fields.append(ApprovalField(key: "paths", text: paths.joined(separator: "\n"))) }
+        if let workspace { fields.append(ApprovalField(key: "workspace", text: workspace)) }
+        if let subject { fields.append(ApprovalField(key: "subject", text: subject)) }
+        return fields
+    }
+
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
     }
 }
 

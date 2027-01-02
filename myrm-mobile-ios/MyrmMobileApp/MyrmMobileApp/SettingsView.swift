@@ -24,7 +24,7 @@ struct SettingsView: View {
     private var pairingSection: some View {
         Section("Pair a host") {
             TextField(
-                "Paste pairing link (myrm:// or https://…/mobile#e2ee=…&pair=…)",
+                "Paste pairing link (https://…/mobile#e2ee=…&pair=…)",
                 text: $model.pairingLinkInput,
                 axis: .vertical
             )

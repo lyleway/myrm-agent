@@ -41,8 +41,11 @@ public actor HandshakeCoordinator {
         return try await runHandshake()
     }
 
-    /// Forces a fresh handshake even if a previous session exists, still single-flighting concurrent callers.
-    public func reestablish() async throws -> SessionStateDto {
+    /// Re-handshakes only when the session is still at `generation`; a newer session already built by another caller is reused.
+    public func reestablish(ifStillAt generation: UInt64) async throws -> SessionStateDto {
+        if let state = try? client.sessionState(), state.established, state.generation > generation {
+            return state
+        }
         return try await runHandshake()
     }
 

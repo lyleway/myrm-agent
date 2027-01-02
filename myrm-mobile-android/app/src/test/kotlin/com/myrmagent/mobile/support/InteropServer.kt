@@ -54,7 +54,11 @@ class InteropServer private constructor(
         process.destroy()
         if (!process.waitFor(5, TimeUnit.SECONDS)) {
             process.destroyForcibly()
+            process.waitFor(5, TimeUnit.SECONDS)
         }
+        runCatching { process.inputStream.close() }
+        runCatching { process.errorStream.close() }
+        runCatching { process.outputStream.close() }
         deleteRecursively(tempDir)
     }
 
@@ -78,21 +82,51 @@ class InteropServer private constructor(
                     "--data-dir",
                     tempDir.toAbsolutePath().toString(),
                 )
+            val logFile = tempDir.resolve("interop-server.log").toFile()
             val process =
                 ProcessBuilder(command)
-                    .redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .redirectErrorStream(true)
+                    .redirectOutput(logFile)
                     .start()
             process.outputStream.close()
-            val banner = process.inputStream.bufferedReader().readLine()
-            if (banner == null) {
+            val banner =
+                try {
+                    waitForBanner(process, logFile)
+                } catch (error: Throwable) {
+                    process.destroyForcibly()
+                    deleteRecursively(tempDir)
+                    throw error
+                }
+            val key = banner.trim().removePrefix("READY ").trim()
+            if (key.isEmpty()) {
                 process.destroyForcibly()
                 deleteRecursively(tempDir)
-                error("Python interop server exited before printing READY")
+                error("unexpected interop server banner: $banner")
             }
-            val key = banner.trim().removePrefix("READY ").trim()
-            check(key.isNotEmpty()) { "unexpected interop server banner: $banner" }
-            waitForPort(port)
+            try {
+                waitForPort(port)
+            } catch (error: Throwable) {
+                process.destroyForcibly()
+                deleteRecursively(tempDir)
+                throw error
+            }
             return InteropServer(port, key, process, tempDir)
+        }
+
+        private fun waitForBanner(process: Process, logFile: File): String {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            while (System.nanoTime() < deadline) {
+                val text = runCatching { logFile.readText() }.getOrDefault("")
+                val banner = text.lineSequence().firstOrNull { it.startsWith("READY ") }
+                if (banner != null) return banner
+                if (!process.isAlive) {
+                    val detail = text.takeLast(2000)
+                    error("Python interop server exited before printing READY: $detail")
+                }
+                Thread.sleep(50)
+            }
+            val detail = runCatching { logFile.readText().takeLast(2000) }.getOrDefault("")
+            error("Python interop server did not print READY in time: $detail")
         }
 
         private fun resolvePython(repoRoot: File): String {

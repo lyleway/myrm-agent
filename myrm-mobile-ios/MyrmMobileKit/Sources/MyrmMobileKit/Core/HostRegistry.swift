@@ -78,14 +78,49 @@ public final class HostRegistry: @unchecked Sendable {
         return activeSession
     }
 
-    @discardableResult
-    public func addHost(pairingLink: String, displayName: String? = nil) throws -> HostRecord {
-        let info: PairingLinkInfo
+    private func parseLink(_ pairingLink: String) throws -> PairingLinkInfo {
         do {
-            info = try parsePairingLink(link: pairingLink)
+            return try parsePairingLink(link: pairingLink)
         } catch let error as CoreError {
             throw HostRegistryError.invalidLink(error.errorDescription ?? "invalid pairing link")
         }
+    }
+
+    /// Validates a self-hosted relay's `/d/<device>` landing (302 + routing cookie) before persisting the host.
+    @discardableResult
+    public func addHostValidatingRelay(pairingLink: String, displayName: String? = nil) async throws -> HostRecord {
+        let info = try parseLink(pairingLink)
+        if info.channel == .selfHostedRelay {
+            guard let landingURL = info.landingRequestUrl, !landingURL.isEmpty else {
+                throw HostRegistryError.invalidLink("relay link has no landing URL")
+            }
+            let profile = HostIdentity.profile(from: info)
+            let temporaryCredentials = NamespacedCredentialStore(
+                base: credentials,
+                namespace: profile.profileId
+            )
+            let client: MobileClient
+            do {
+                client = try MobileClient(profile: profile, credentials: temporaryCredentials)
+            } catch let error as CoreError {
+                throw HostRegistryError.invalidProfile(error.errorDescription ?? "invalid host profile")
+            }
+            let spec = HttpRequestSpec(
+                method: "GET",
+                url: landingURL,
+                headers: [],
+                body: nil,
+                followRedirects: false
+            )
+            let response = try await transportFactory().send(spec)
+            _ = try client.validateRelayLanding(response: response)
+        }
+        return try addHost(pairingLink: pairingLink, displayName: displayName)
+    }
+
+    @discardableResult
+    public func addHost(pairingLink: String, displayName: String? = nil) throws -> HostRecord {
+        let info = try parseLink(pairingLink)
         guard let desktopKey = info.desktopPublicKeyB64, !desktopKey.isEmpty else {
             throw HostRegistryError.missingDesktopKey
         }
@@ -106,8 +141,12 @@ public final class HostRegistry: @unchecked Sendable {
         } catch let error as CoreError {
             throw HostRegistryError.invalidLink(error.errorDescription ?? "pairing link rejected")
         }
+        // Re-pairing invalidates any saved chat control tokens; Hub tokens are reseeded from the new pair token.
+        HostTokenVault(store: scoped, profileID: profileID).removeAll()
         lock.lock()
         let existing = records.first { $0.profileID == profileID }
+        let wasActive = activeSession?.record.profileID == profileID
+        let previous = wasActive ? activeSession : nil
         let trimmedName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName: String
         if let trimmedName, !trimmedName.isEmpty {
@@ -130,7 +169,12 @@ public final class HostRegistry: @unchecked Sendable {
         records.removeAll { $0.profileID == profileID }
         records.append(record)
         hostStore.saveHosts(records)
+        if wasActive {
+            activeSession = nil
+            hostStore.saveActiveHostID(nil)
+        }
         lock.unlock()
+        previous?.close()
         return record
     }
 
@@ -156,7 +200,8 @@ public final class HostRegistry: @unchecked Sendable {
         let next = HostSession(
             record: record,
             client: client,
-            transport: transportFactory()
+            transport: transportFactory(),
+            credentials: scoped
         )
         activeSession = next
         hostStore.saveActiveHostID(id)
@@ -193,9 +238,34 @@ public final class HostRegistry: @unchecked Sendable {
         scoped.delete(keys: [
             "myrm-mobile-core:\(id):desktop_public_key",
             "myrm-mobile-core:\(id):pair_token",
+            HostTokenVault.hubTokenKey,
+            HostTokenVault.chatTokensKey,
         ])
         lock.unlock()
         previous?.close()
+    }
+
+    @discardableResult
+    public func updatePairTokenExpiry(hostID: String, expiresAt: Int64?) throws -> HostRecord {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let index = records.firstIndex(where: { $0.profileID == hostID }) else {
+            throw HostRegistryError.unknownHost(hostID)
+        }
+        let old = records[index]
+        let updated = HostRecord(
+            profileID: old.profileID,
+            displayName: old.displayName,
+            baseURL: old.baseURL,
+            channelCode: old.channelCode,
+            relayDeviceID: old.relayDeviceID,
+            projects: old.projects,
+            publicKeyFingerprint: old.publicKeyFingerprint,
+            pairTokenExpiresAt: expiresAt
+        )
+        records[index] = updated
+        hostStore.saveHosts(records)
+        return updated
     }
 
     @discardableResult

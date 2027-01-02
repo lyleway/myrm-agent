@@ -9,8 +9,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 /** Initial edit-field texts mirroring the shared approval-card contract (`myrm-mobile-core` stringifyEntryValue). */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 object ApprovalArgTexts {
     private val prettyJson = Json { prettyPrint = true; prettyPrintIndent = "  " }
+    private val renderJson = Json { prettyPrint = true }
 
     fun initialTexts(argsJson: String): Map<String, String> {
         val root = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return emptyMap()
@@ -30,4 +32,6 @@ object ApprovalArgTexts {
 
     fun changedTexts(initial: Map<String, String>, current: Map<String, String>): Map<String, String> =
         current.filter { (key, text) -> initial[key] != null && initial[key] != text }
+
+    fun renderPretty(value: JsonElement): String = renderJson.encodeToString(JsonElement.serializer(), value)
 }

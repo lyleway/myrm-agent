@@ -306,6 +306,42 @@ final class PythonInteropTests: XCTestCase {
         XCTAssertEqual(transport.sendCount(method: "POST", pathSuffix: "/api/v1/echo"), 2)
     }
 
+    func testConcurrentSessionUnknownReadsShareOneRehandshake() async throws {
+        let server = try await PythonInteropServer.start()
+        defer { server.stop() }
+        let transport = RecordingTransport()
+        let (registry, _) = makeRecordingRegistry(transport: transport)
+        let session = try attachHost(server: server, registry: registry, transport: transport)
+        let initial = try await session.http.send(
+            method: "GET",
+            target: "/api/v1/remote-access/mobile/sessions"
+        )
+        XCTAssertEqual(initial.status, 200)
+        transport.reset()
+
+        let forgot = try await server.postRaw("/__test/forget_sessions")
+        XCTAssertEqual(forgot, 200)
+        let statuses = try await withThrowingTaskGroup(of: UInt16.self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    let response = try await session.http.send(
+                        method: "GET",
+                        target: "/api/v1/remote-access/mobile/sessions"
+                    )
+                    return response.status
+                }
+            }
+            var values: [UInt16] = []
+            for try await status in group {
+                values.append(status)
+            }
+            return values
+        }
+        XCTAssertEqual(statuses.count, 4)
+        XCTAssertTrue(statuses.allSatisfy { $0 == 200 })
+        XCTAssertEqual(transport.sendCount(method: "POST", pathSuffix: "/e2ee/handshake"), 1)
+    }
+
     func testUpgradeRequiredIsSurfacedAndRecoverable() async throws {
         let server = try await PythonInteropServer.start()
         defer { server.stop() }

@@ -34,8 +34,12 @@ final class AppModel: ObservableObject {
 
     // Chat and approvals
     @Published var activeChatID: String?
+    @Published var activeChatActionMode = "agent"
+    @Published var activeChatAgentID: String?
     @Published var chatLines: [ChatLine] = []
     @Published var pendingApprovals: [ApprovalBatchView] = []
+    @Published var pendingToolDecisions: [String: ToolApprovalDecisionInput] = [:]
+    @Published var externalApprovals: [ChatApprovalRecord] = []
     @Published var desktopOnlyApprovals = 0
     @Published var turnState: TurnStateDto?
     @Published var isStreaming = false
@@ -49,6 +53,7 @@ final class AppModel: ObservableObject {
 
     let registry: HostRegistry
     var streamTask: Task<Void, Never>?
+    var loadTask: Task<Void, Never>?
     private var didBootstrap = false
 
     init(registry: HostRegistry? = nil) {
@@ -82,6 +87,8 @@ final class AppModel: ObservableObject {
         do {
             if let session = try registry.restoreActiveHost() {
                 apply(session: session, reload: true)
+            } else {
+                activeHostID = registry.activeHostID()
             }
         } catch {
             errorMessage = Self.describe(error)
@@ -102,7 +109,7 @@ final class AppModel: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         do {
-            let record = try registry.addHost(pairingLink: link)
+            let record = try await registry.addHostValidatingRelay(pairingLink: link)
             pairingLinkInput = ""
             let session = try registry.selectHost(id: record.profileID)
             apply(session: session, reload: true)
@@ -138,10 +145,16 @@ final class AppModel: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         do {
-            _ = try await session.refreshPairToken()
+            let claims = try await session.refreshPairToken()
+            guard isCurrentSession(session) else { return }
+            _ = try? registry.updatePairTokenExpiry(
+                hostID: session.record.profileID,
+                expiresAt: claims?.exp
+            )
             refreshHosts()
             infoMessage = "Pairing token refreshed."
         } catch {
+            guard isCurrentSession(session) else { return }
             errorMessage = Self.describe(error)
         }
     }
@@ -152,23 +165,34 @@ final class AppModel: ObservableObject {
         refreshHosts()
         resetActiveView(keepHost: true)
         guard reload else { return }
-        Task { [weak self] in
+        loadTask = Task { [weak self] in
             guard let self else { return }
+            guard self.isCurrentSession(session), !Task.isCancelled else { return }
             await self.loadHub()
+            guard self.isCurrentSession(session), !Task.isCancelled else { return }
             await self.loadSpawnOptions()
+            guard self.isCurrentSession(session), !Task.isCancelled else { return }
             await self.loadTasksAndCron()
         }
     }
 
     func resetActiveView(keepHost: Bool) {
+        loadTask?.cancel()
+        loadTask = nil
+        hubLoading = false
+        tasksLoading = false
         hubSessions = nil
         spawnOptions = nil
         spawnAgentID = ""
         spawnProjectID = ""
         spawnMessage = ""
         activeChatID = nil
+        activeChatActionMode = "agent"
+        activeChatAgentID = nil
         chatLines = []
         pendingApprovals = []
+        pendingToolDecisions = [:]
+        externalApprovals = []
         desktopOnlyApprovals = 0
         turnState = nil
         isStreaming = false
@@ -190,6 +214,11 @@ final class AppModel: ObservableObject {
         streamTask?.cancel()
         streamTask = nil
         isStreaming = false
+    }
+
+    func isCurrentSession(_ session: HostSession) -> Bool {
+        guard let current = currentSession else { return false }
+        return current === session && session.isActive
     }
 
     static func describe(_ error: Error) -> String {

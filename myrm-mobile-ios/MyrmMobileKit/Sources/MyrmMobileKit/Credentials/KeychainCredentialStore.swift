@@ -73,11 +73,11 @@ public struct SecItemKeychainClient: KeychainClient {
             return false
         }
         let query = baseQuery(service: service, account: account)
-        let attributes: [String: Any] = [
+        // Accessibility is fixed when the item is first added; updates only replace the value.
+        let updateAttributes: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: accessibility.secAttribute,
         ]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        let updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
         if updateStatus == errSecSuccess {
             return true
         }
