@@ -85,6 +85,8 @@ fun ChatCanvas(
     val scope = rememberCoroutineScope()
     var showTakeover by remember { mutableStateOf(false) }
     var htmlPreviewDoc by remember { mutableStateOf<String?>(null) }
+    val previewTitle = str("chat.preview_title")
+    val jumpBottomLabel = str("chat.jump_bottom")
 
     val effectiveChatId = selectedChatId.ifBlank { chat.chatId.orEmpty() }
     val activeTitle =
@@ -226,7 +228,7 @@ fun ChatCanvas(
                         MessageRow(
                             line = line,
                             onPreviewHtml = { source ->
-                                htmlPreviewDoc = HtmlPreviewDocument.make(str("chat.preview_title"), source)
+                                htmlPreviewDoc = HtmlPreviewDocument.make(previewTitle, source)
                             },
                         )
                     }
@@ -238,25 +240,18 @@ fun ChatCanvas(
                 }
             }
 
-            AnimatedVisibility(
+            JumpToBottomButton(
                 visible = chat.lines.isNotEmpty() && !isNearBottom,
+                label = jumpBottomLabel,
+                onClick = {
+                    scope.launch {
+                        if (chat.lines.isNotEmpty()) listState.animateScrollToItem(chat.lines.lastIndex)
+                    }
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 12.dp),
-            ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        scope.launch {
-                            if (chat.lines.isNotEmpty()) listState.animateScrollToItem(chat.lines.lastIndex)
-                        }
-                    },
-                    shape = CircleShape,
-                    containerColor = palette.card,
-                    contentColor = palette.foreground,
-                ) {
-                    Icon(MyrmIcons.ArrowDown, contentDescription = str("chat.jump_bottom"), modifier = Modifier.size(18.dp))
-                }
-            }
+            )
         }
 
         Column(
@@ -315,6 +310,26 @@ fun ChatCanvas(
                     ReadOnlyWebViewPreview(html = htmlPreviewDoc.orEmpty())
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun JumpToBottomButton(
+    visible: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = MyrmThemeTokens.colors
+    AnimatedVisibility(visible = visible, modifier = modifier) {
+        SmallFloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = palette.card,
+            contentColor = palette.foreground,
+        ) {
+            Icon(MyrmIcons.ArrowDown, contentDescription = label, modifier = Modifier.size(18.dp))
         }
     }
 }

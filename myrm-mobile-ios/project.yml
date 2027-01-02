@@ -22,6 +22,7 @@ targets:
       - path: MyrmNotificationService
         excludes:
           - Info.plist
+          - "**/_ARCH.md"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.myrmagent.mobile.notification-service
@@ -40,6 +41,7 @@ targets:
       - path: MyrmMobileApp/MyrmMobileApp
         excludes:
           - Info.plist
+          - "**/_ARCH.md"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.myrmagent.mobile
