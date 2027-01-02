@@ -10,18 +10,6 @@ on:
       - 'myrm-agent-harness/scripts/validate_tool_registry.py'
       - 'myrm-agent-server/app/**/*.py'
       - '.github/workflows/harness-tool-registry.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-agent-harness/src/myrm_agent_harness/**/*.py'
-      - 'myrm-agent-harness/src/myrm_agent_harness/agent/tool_management/**'
-      - 'myrm-agent-harness/tests/architecture/test_tool_registry.py'
-      - 'myrm-agent-harness/scripts/tool_registry_*.py'
-      - 'myrm-agent-harness/scripts/validate_tool_registry.py'
-      - 'myrm-agent-server/app/**/*.py'
-      - '.github/workflows/harness-tool-registry.yml'
-
 permissions:
   contents: read
 

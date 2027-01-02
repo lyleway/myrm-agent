@@ -12,20 +12,6 @@ on:
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-android-ci.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-mobile-android/**'
-      - 'myrm-mobile-core/**'
-      - 'shared/config/design_tokens.json'
-      - 'myrm-agent-frontend/src/app/theme-variables.css'
-      - 'scripts/ci/check_mobile_design_tokens.py'
-      - 'scripts/ci/check_mobile_ui_purity.py'
-      - 'myrm-agent-server/app/middleware/e2ee.py'
-      - 'myrm-agent-server/app/remote_access/e2ee/**'
-      - '.github/workflows/mobile-android-ci.yml'
-
 permissions:
   contents: read
 
@@ -147,4 +133,4 @@ jobs:
           path: |
             myrm-mobile-android/app/build/outputs/apk/debug/app-debug.apk
             myrm-mobile-android/SHA256SUMS
-          retention-days: 7
+          retention-days: 1

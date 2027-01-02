@@ -93,6 +93,7 @@ jobs:
           name: core-wheel-${{ matrix.platform }}
           path: myrm-agent-harness/build/core/wheels/${{ matrix.platform }}/*.whl
           if-no-files-found: error
+          retention-days: 1
 
   release-wheel:
     name: Release wheel (tag)
@@ -126,6 +127,7 @@ jobs:
           name: release-wheel
           path: myrm-agent-harness/dist/myrm_agent_harness-*.whl
           if-no-files-found: error
+          retention-days: 1
 
   # The delegation runtime is written against the latest claude, codex, gemini, qwen and opencode: a release that
   # no longer starts or speaks to them must not be uploaded. Building runs alongside; only the upload waits.
