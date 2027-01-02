@@ -91,7 +91,7 @@ class SecureApiClient(
                             current.close()
                             throw error
                         }
-                        val decision = classifyTransportFailure(error).let { retryDecision(normalized, it) }
+                        val decision = classifyTransportFailure(error)?.let { retryDecision(normalized, it) }
                         if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
                             transientUsed += 1
                             current.close()
@@ -201,8 +201,8 @@ class SecureApiClient(
                         current.close()
                         if (error is CancellationException) throw error
                         currentCoroutineContext().ensureActive()
-                        val decision = classifyTransportFailure(error).let { retryDecision(normalized, it) }
-                        if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                        val decision = classifyTransportFailure(error)?.let { retryDecision(normalized, it) }
+                        if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
                             transientUsed += 1
                             continue
                         }
