@@ -1,49 +1,91 @@
-// [INPUT] `PairingLinkPreview` parsed by the shared core and confirm/cancel callbacks.
-// [OUTPUT] `PairingConfirmationView` showing origin, channel and SHA-512 fingerprint only.
+// [INPUT] `PairingLinkPreview` parsed safely and confirm/cancel callbacks.
+// [OUTPUT] `PairingConfirmationView` showing device origin, channel and safety code only.
 // [POS] Incoming pairing URL confirmation sheet; never displays or persists the raw pairing link.
 
-import SwiftUI
 import MyrmMobileKit
+import SwiftUI
 
 struct PairingConfirmationView: View {
     let preview: PairingLinkPreview
+    let language: AppLanguage
     let isBusy: Bool
     let onConfirm: () -> Void
     let onCancel: () -> Void
+    @Environment(\.myrmPalette) private var palette
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Host") {
-                    LabeledRow(title: "Name", value: preview.displayName)
-                    LabeledRow(title: "Origin", value: preview.origin)
-                    LabeledRow(title: "Channel", value: preview.channelLabel)
-                }
-                Section("Desktop public key fingerprint") {
-                    Text(preview.publicKeyFingerprint)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                    Text("Compare this SHA-512 fingerprint with the desktop before confirming. The pairing link is kept in memory only until you confirm or cancel.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    Button {
-                        onConfirm()
-                    } label: {
-                        if isBusy {
-                            ProgressView()
-                        } else {
-                            Text("Confirm and pair")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        row(title: L10n.text("settings.devices", language: language), value: preview.displayName)
+                        row(title: L10n.text("onboarding.eyebrow", language: language), value: preview.origin)
+                        row(title: L10n.text("settings.diagnostics", language: language), value: preview.channelLabel)
+                    }
+                    .padding(16)
+                    .background(palette.card)
+                    .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.lg, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: MyrmRadii.lg, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(preview.publicKeyFingerprint)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(palette.foreground)
+                            .textSelection(.enabled)
+                        Text(L10n.text("settings.privacy_note", language: language))
+                            .font(.caption)
+                            .foregroundStyle(palette.mutedForeground)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.card)
+                    .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.lg, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: MyrmRadii.lg, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+
+                    Button(action: onConfirm) {
+                        HStack {
+                            Spacer()
+                            if isBusy {
+                                ProgressView().tint(palette.accentWarmForeground)
+                            } else {
+                                Text(L10n.text("common.confirm", language: language))
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            Spacer()
                         }
+                        .padding(.vertical, 14)
+                        .background(palette.accentWarm)
+                        .foregroundStyle(palette.accentWarmForeground)
+                        .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.md, style: .continuous))
                     }
                     .disabled(isBusy)
-                    Button("Cancel", role: .cancel) {
-                        onCancel()
-                    }
+
+                    Button(L10n.text("common.cancel", language: language), role: .cancel, action: onCancel)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(palette.mutedForeground)
                 }
+                .padding(20)
             }
-            .navigationTitle("Confirm pairing")
+            .background(palette.background)
+            .navigationTitle(L10n.text("onboarding.manual_connect", language: language))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func row(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(palette.mutedForeground)
+            Text(value)
+                .font(.subheadline)
+                .foregroundStyle(palette.foreground)
         }
     }
 }

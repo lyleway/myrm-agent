@@ -1,37 +1,45 @@
-// [INPUT] `HostRegistry`, Keychain credentials, UserDefaults host records and `HostSession`.
-// [OUTPUT] `AppModel` observable state plus host pairing, switching, revocation and token refresh actions.
-// [POS] Main-actor view model root; keeps all host state changes deterministic and resets per-host UI state.
+// [INPUT] `HostRegistry`, secure credential store, UserDefaults host records and `HostSession`.
+// [OUTPUT] `AppModel` observable state for brand theme, language, chat-first shell, spawn guard and host actions.
+// [POS] Main-actor view model root; removes cold-start Cron/Tasks fetches and guards async updates by host identity.
 
 import Combine
 import Foundation
 import MyrmMobileKit
 
+enum ApprovalReceiptStatus: Equatable {
+    case confirmed
+    case handledOnDesktop
+    case pendingCheck
+}
+
+struct ApprovalReceipt: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let status: ApprovalReceiptStatus
+}
+
 @MainActor
 final class AppModel: ObservableObject {
-    enum Tab: Hashable {
-        case hub
-        case chat
-        case approvals
-        case tasks
-        case settings
-    }
+    private static let themeDefaultsKey = "ui.theme_mode"
+    private static let languageDefaultsKey = "ui.language"
 
-    @Published var selectedTab: Tab = .hub
+    @Published var themeMode: AppearanceMode
+    @Published var language: AppLanguage
     @Published var hosts: [HostRecord] = []
     @Published var activeHostID: String?
     @Published var pairingLinkInput = ""
     @Published var pendingPairingPreview: PairingLinkPreview?
     @Published var isBusy = false
+    @Published var isSpawning = false
     @Published var errorMessage: String?
     @Published var infoMessage: String?
 
-    // Hub
+    // Hub & spawn
     @Published var hubSessions: MobileHubSessionsDto?
     @Published var hubLoading = false
     @Published var spawnOptions: SpawnOptions?
     @Published var spawnAgentID = ""
     @Published var spawnProjectID = ""
-    @Published var spawnMessage = ""
 
     // Chat and approvals
     @Published var activeChatID: String?
@@ -42,6 +50,7 @@ final class AppModel: ObservableObject {
     @Published var pendingToolDecisions: [String: ToolApprovalDecisionInput] = [:]
     @Published var externalApprovals: [ChatApprovalRecord] = []
     @Published var desktopOnlyApprovals = 0
+    @Published var approvalReceipts: [ApprovalReceipt] = []
     @Published var turnState: TurnStateDto?
     @Published var isStreaming = false
     @Published var composerText = ""
@@ -54,10 +63,11 @@ final class AppModel: ObservableObject {
     @Published var takeoverSnapshotLoading = false
     @Published var takeoverSnapshotError: String?
 
-    // Tasks and Cron
+    // Schedules (loaded on demand only)
     @Published var tasks: [TaskRecord] = []
     @Published var cronJobs: [CronJobRecord] = []
     @Published var tasksLoading = false
+    @Published var tasksRestricted = false
     @Published var tasksError: String?
 
     let registry: HostRegistry
@@ -67,6 +77,9 @@ final class AppModel: ObservableObject {
     private var didBootstrap = false
 
     init(registry: HostRegistry? = nil) {
+        let defaults = UserDefaults.standard
+        self.themeMode = AppearanceMode(rawValue: defaults.string(forKey: Self.themeDefaultsKey) ?? "") ?? .system
+        self.language = AppLanguage(rawValue: defaults.string(forKey: Self.languageDefaultsKey) ?? "") ?? .system
         if let registry {
             self.registry = registry
         } else {
@@ -89,6 +102,20 @@ final class AppModel: ObservableObject {
         registry.currentSession()
     }
 
+    func setThemeMode(_ mode: AppearanceMode) {
+        themeMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.themeDefaultsKey)
+    }
+
+    func setLanguage(_ newLanguage: AppLanguage) {
+        language = newLanguage
+        UserDefaults.standard.set(newLanguage.rawValue, forKey: Self.languageDefaultsKey)
+    }
+
+    func localized(_ key: String) -> String {
+        L10n.text(key, language: language)
+    }
+
     func bootstrap() {
         guard !didBootstrap else { return }
         didBootstrap = true
@@ -101,7 +128,7 @@ final class AppModel: ObservableObject {
                 activeHostID = registry.activeHostID()
             }
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
         }
     }
 
@@ -115,9 +142,9 @@ final class AppModel: ObservableObject {
         do {
             let session = try registry.selectHost(id: id)
             apply(session: session, reload: true)
-            infoMessage = "Switched to \(session.record.displayName)."
+            infoMessage = session.record.displayName
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
         }
     }
 
@@ -128,7 +155,7 @@ final class AppModel: ObservableObject {
         if activeHostID == nil || currentSession == nil {
             resetActiveView(keepHost: false)
         }
-        infoMessage = "Host revoked and credentials removed."
+        infoMessage = localized("settings.revoke_success")
     }
 
     func refreshPairToken() async {
@@ -143,11 +170,16 @@ final class AppModel: ObservableObject {
                 expiresAt: claims?.exp
             )
             refreshHosts()
-            infoMessage = "Pairing token refreshed."
+            infoMessage = localized("common.done")
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
         }
+    }
+
+    func recordReceipt(id: String, label: String, status: ApprovalReceiptStatus) {
+        let entry = ApprovalReceipt(id: id, label: label, status: status)
+        approvalReceipts = ([entry] + approvalReceipts.filter { $0.id != id }).prefix(3).map { $0 }
     }
 
     func apply(session: HostSession, reload: Bool) {
@@ -156,14 +188,13 @@ final class AppModel: ObservableObject {
         refreshHosts()
         resetActiveView(keepHost: true)
         guard reload else { return }
+        // Only fetch sessions and spawn options at startup; schedules load on demand to avoid 401 noise.
         loadTask = Task { [weak self] in
             guard let self else { return }
             guard self.isCurrentSession(session), !Task.isCancelled else { return }
             await self.loadHub()
             guard self.isCurrentSession(session), !Task.isCancelled else { return }
             await self.loadSpawnOptions()
-            guard self.isCurrentSession(session), !Task.isCancelled else { return }
-            await self.loadTasksAndCron()
         }
     }
 
@@ -172,11 +203,12 @@ final class AppModel: ObservableObject {
         loadTask = nil
         hubLoading = false
         tasksLoading = false
+        tasksRestricted = false
+        isSpawning = false
         hubSessions = nil
         spawnOptions = nil
         spawnAgentID = ""
         spawnProjectID = ""
-        spawnMessage = ""
         activeChatID = nil
         activeChatActionMode = "agent"
         activeChatAgentID = nil
@@ -185,6 +217,7 @@ final class AppModel: ObservableObject {
         pendingToolDecisions = [:]
         externalApprovals = []
         desktopOnlyApprovals = 0
+        approvalReceipts = []
         turnState = nil
         isStreaming = false
         composerText = ""

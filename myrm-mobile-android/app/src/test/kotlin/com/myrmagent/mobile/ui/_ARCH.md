@@ -1,12 +1,21 @@
-# ui 测试包架构
+# test/ui 模块架构
 
 [INPUT]
-- `ui/HtmlPreviewDocument` 纯 Kotlin HTML 预览文档与净化逻辑
+- `ui/` 纯逻辑函数：`HtmlPreviewDocument`、`MarkdownParser`、`Strings`、`MyrmTheme`、`ComposerSubmissionGuard`、`ApprovalGate`
 
 [OUTPUT]
-- `HtmlPreviewDocumentTest.kt`：纯文本转义与 CSP 头、净化脚本/iframe/事件属性/`javascript:` 链接
+- JVM 单元测试验证 CSP 净化、GFM/流式 Markdown、双语键 1:1 完整、亮暗品牌色板与就地审批/发送防重门控
 
 [POS]
-UI 域纯 JVM 逻辑单测；不依赖 Android WebView 运行时。
+Android UI 纯逻辑单元测试目录。
 
 父模块：[../_ARCH.md](../_ARCH.md)
+
+## 文件清单
+
+| 文件 | 职责 |
+|------|------|
+| `HtmlPreviewDocumentTest.kt` | HTML 转义、CSP 头与危险标签/事件净化测试 |
+| `MarkdownParserTest.kt` | GFM 表格、未闭合流式代码块、中文标点行内码与 HTML 片段检测测试 |
+| `StringsAndThemeTest.kt` | 中英双语键 1:1 完整性、外观/语言覆盖解析与亮暗品牌色板校验 |
+| `ChatUiStateAndGateTest.kt` | 未配对欢迎态门控、`submitComposer` 互斥防双发与前台 `ApprovalGate` 测试 |

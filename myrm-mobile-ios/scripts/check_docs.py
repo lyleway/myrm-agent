@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Fractal documentation and source-shape gate for myrm-mobile-ios.
+"""Fractal docs, source shape, design-token, ToC-purity and i18n parity gate for myrm-mobile-ios.
 
 [INPUT]
-- myrm-mobile-ios directory tree, `_ARCH.md` files, `.swift`/`.sh`/`.py` sources
+- `myrm-mobile-ios` directory tree, `_ARCH.md` files and `.swift`/`.sh`/`.py` sources
+- Shared validator `scripts/ci/check_mobile_design_tokens.py` & `shared/config/design_tokens.json`
 
 [OUTPUT]
-- Exit code 0 when every directory has `_ARCH.md`, every source has a `[POS]` header and no checked file exceeds 400 lines
+- Exit code 0 when fractal docs, `[POS]` headers, 400-line ceiling, design tokens,
+  ToC purity and zh/en localization parity all pass.
 
 [POS]
-CI/local quality gate invoked by `.github/workflows/mobile-ios-ci.yml`; keeps the Swift package and App fractal-documented.
+CI/local quality gate invoked by `.github/workflows/mobile-ios-ci.yml`.
 """
 
 from __future__ import annotations
@@ -17,6 +19,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = ROOT.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts/ci"))
+import check_mobile_design_tokens as token_gate  # noqa: E402
+
 SKIP_DIR_NAMES = {
     ".git",
     ".build",
@@ -29,6 +35,11 @@ SOURCE_SUFFIXES = {".swift", ".sh", ".py"}
 MAX_LINES = 400
 HEADER_SCAN_LINES = 50
 GENERATED_PARTS = {"Generated"}
+
+APP_ROOT = ROOT / "MyrmMobileApp/MyrmMobileApp"
+THEME_PATH = APP_ROOT / "Theme/MyrmTheme.swift"
+L10N_PATH = APP_ROOT / "Localization/L10n.swift"
+TOC_ALLOWLIST_NAMES = {"ConnectionDiagnosticsView.swift"}
 
 
 def collect_dirs(root: Path) -> list[Path]:
@@ -85,8 +96,15 @@ def main() -> int:
         if "[POS]" not in head:
             violations.append(f"{relative} lacks [POS] header in first {HEADER_SCAN_LINES} lines")
 
+    # R6 design token, ToC purity and bilingual parity gates.
+    violations.extend(token_gate.validate_design_tokens())
+    violations.extend(token_gate.validate_mobile_theme_file(token_gate.TOKENS_PATH, THEME_PATH, "ios"))
+    violations.extend(token_gate.validate_bilingual_keys(L10N_PATH, "ios"))
+    app_swift_files = sorted(p for p in APP_ROOT.rglob("*.swift") if p.is_file())
+    violations.extend(token_gate.scan_toc_purity(app_swift_files, TOC_ALLOWLIST_NAMES, ROOT))
+
     if violations:
-        print("myrm-mobile-ios docs/source gate failed:", file=sys.stderr)
+        print("myrm-mobile-ios gate failed:", file=sys.stderr)
         for violation in violations:
             print(f"  - {violation}", file=sys.stderr)
         return 1
@@ -97,7 +115,7 @@ def main() -> int:
     )
     print(
         f"OK: {len(directories)} fractal docs, {len(sources)} sources <= {MAX_LINES} lines "
-        f"(max {max_measured})"
+        f"(max {max_measured}), tokens matched, ToC clean, zh/en parity verified"
     )
     return 0
 

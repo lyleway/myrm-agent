@@ -5,6 +5,8 @@ on:
     paths:
       - 'myrm-mobile-android/**'
       - 'myrm-mobile-core/**'
+      - 'shared/config/design_tokens.json'
+      - 'scripts/ci/check_mobile_design_tokens.py'
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-android-ci.yml'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'myrm-mobile-android/**'
       - 'myrm-mobile-core/**'
+      - 'shared/config/design_tokens.json'
+      - 'scripts/ci/check_mobile_design_tokens.py'
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-android-ci.yml'
@@ -89,63 +93,10 @@ jobs:
           cargo install cargo-ndk --locked --version 4.1.2
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Structure gate (fractal docs, 400-line ceiling, no artifacts)
+      - name: Structure, tokens, ToC purity and i18n parity gate
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import subprocess
-
-          root = pathlib.Path(".")
-          package_roots = [
-              root / "app/src/main/kotlin/com/myrmagent/mobile",
-              root / "app/src/test/kotlin/com/myrmagent/mobile",
-          ]
-          required = [
-              root,
-              root / "scripts",
-              root / "app",
-              root / "app/src/main",
-              root / "app/src/test",
-              *package_roots,
-          ]
-          for base in package_roots:
-              for directory in base.rglob("*"):
-                  if directory.is_dir() and any(p.suffix == ".kt" for p in directory.iterdir() if p.is_file()):
-                      required.append(directory)
-          missing = [str(directory) for directory in required if not (directory / "_ARCH.md").is_file()]
-          if missing:
-              raise SystemExit(f"missing _ARCH.md: {missing}")
-          checked_suffixes = {".kt", ".kts", ".sh", ".xml", ".md", ".gradle"}
-          oversized = []
-          for path in root.rglob("*"):
-              if not path.is_file():
-                  continue
-              if path.name not in {"gradlew", "gradlew.bat"} and path.suffix not in checked_suffixes:
-                  continue
-              if "build" in path.parts or ".gradle" in path.parts:
-                  continue
-              lines = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
-              if lines > 400:
-                  oversized.append(f"{path}: {lines}")
-          if oversized:
-              raise SystemExit(f"files over 400 lines: {oversized}")
-          tracked = subprocess.check_output(["git", "ls-files", "--full-name"], text=True).splitlines()
-          forbidden = [
-              path for path in tracked
-              if path.startswith("myrm-mobile-android/")
-              and (
-                  path.endswith((".apk", ".so", ".a", ".dylib", "myrm_mobile_core.kt"))
-                  or "/build/" in path
-                  or path.startswith("myrm-mobile-android/app/src/main/jniLibs/")
-              )
-          ]
-          if forbidden:
-              raise SystemExit(f"generated artifacts must not be tracked: {forbidden}")
-          gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-          if 'applicationId = "com.myrmagent.mobile"' not in gradle:
-              raise SystemExit("applicationId must be com.myrmagent.mobile")
-          print(f"OK: {len(required)} fractal docs, no file over 400 lines, no tracked artifacts")
-          PY
+          python3 ../scripts/ci/test_check_mobile_design_tokens.py -v
+          python3 scripts/check_structure.py
 
       - name: Build host core and generate UniFFI Kotlin bindings
         run: bash scripts/build-mobile-core.sh host
