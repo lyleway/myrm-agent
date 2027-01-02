@@ -2,7 +2,7 @@
 
 [INPUT]
 - runner (POS: the one place a process starts, hardened and bounded)
-- worktree / commit / merge (POS: linked worktrees, commits, merges)
+- worktree / commit / landing (POS: linked worktrees, commits, sandboxed landing)
 - status (POS: read-only state of a working tree and the two sides of every changed file)
 - setup (POS: prepare a new worktree: copy untracked files, link shared directories, run the user's command)
 - delivery / remote (POS: resolve the push target, push, open a pull request)
@@ -11,10 +11,11 @@
 [OUTPUT]
 - git_environment / run_git / merge_lock / ProcessResult: run one hardened command with bounded output; serialise merges
   into one repository
-- is_valid_branch_name / add_worktree / remove_worktree / worktree_is_dirty / delete_branch / unused_branch_name /
-  branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and the branches they carry
-- commit_all / commit_if_dirty / identity_settings: stage everything and commit
-- merge_branch / conflict_files / abort_merge: merge one branch into the checked-out one
+- is_valid_branch_name / add_worktree / attach_branch / remove_worktree / worktree_is_dirty / delete_branch /
+  unused_branch_name / branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and branches
+- head_branch / unfinished_operation: HEAD and in-progress git operation probes
+- commit_all / commit_paths / commit_if_dirty / identity_settings: stage and commit
+- land_branch / LandingResult / LandingStatus: sandboxed merge and advance into a target branch
 - repository_status / change_diffs / commits_ahead: what a working tree holds against its branch
 - initialize_worktree: prepare a new worktree
 - resolve_push_target / push_branch / create_pull_request: deliver a branch
@@ -27,9 +28,10 @@ runs through ``core.security.safe_git``; only a delivery the user started opens 
 with that user's own credentials. The host decides where worktrees live, who may deliver and what it tells the user.
 """
 
-from .commit import commit_all, commit_if_dirty, identity_settings
+from .commit import commit_all, commit_if_dirty, commit_paths, identity_settings
 from .delivery import create_pull_request, push_branch, resolve_push_target
-from .merge import MergeOutcome, abort_merge, conflict_files, merge_branch
+from .landing import LandingResult, LandingStatus, land_branch
+from .operations import head_branch, unfinished_operation
 from .runner import git_environment, merge_lock, run_git
 from .setup import initialize_worktree
 from .status import change_diffs, commits_ahead, repository_status
@@ -53,6 +55,7 @@ from .types import (
 )
 from .worktree import (
     add_worktree,
+    attach_branch,
     branch_only_commits,
     delete_branch,
     head_only_commits,
@@ -72,7 +75,8 @@ __all__ = [
     "DeliveryFailure",
     "FileDiff",
     "GitIdentity",
-    "MergeOutcome",
+    "LandingResult",
+    "LandingStatus",
     "ProcessResult",
     "PullRequestResult",
     "PushTarget",
@@ -81,22 +85,23 @@ __all__ = [
     "SetupSpec",
     "WorktreeCreateError",
     "WorktreeErrorReason",
-    "abort_merge",
     "add_worktree",
+    "attach_branch",
     "branch_only_commits",
     "change_diffs",
     "commit_all",
     "commit_if_dirty",
+    "commit_paths",
     "commits_ahead",
-    "conflict_files",
     "create_pull_request",
     "delete_branch",
     "git_environment",
+    "head_branch",
     "head_only_commits",
     "identity_settings",
     "initialize_worktree",
     "is_valid_branch_name",
-    "merge_branch",
+    "land_branch",
     "merge_lock",
     "prune_worktrees",
     "push_branch",
@@ -104,6 +109,7 @@ __all__ = [
     "repository_status",
     "resolve_push_target",
     "run_git",
+    "unfinished_operation",
     "unused_branch_name",
     "worktree_is_dirty",
 ]

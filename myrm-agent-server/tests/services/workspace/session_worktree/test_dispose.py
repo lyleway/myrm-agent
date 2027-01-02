@@ -105,6 +105,20 @@ class TestTheWorkOfADeletedChat:
         assert (repo / "mine.txt").read_text(encoding="utf-8") == "mine\n"
         assert git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
 
+    async def test_a_detached_head_with_edits_is_rescued_to_a_detached_branch(
+        self, make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
+    ) -> None:
+        chat_id, repo, record = await _isolated(make_repo, make_chat)
+        git(record.path, "checkout", "-q", "--detach", "HEAD")
+        (Path(record.path) / "edit.txt").write_text("saved\n", encoding="utf-8")
+
+        await dispose_chat_worktrees([chat_id])
+
+        rescue = f"{record.branch}-detached"
+        assert not os.path.lexists(record.path)
+        assert git(repo, "show", f"{rescue}:edit.txt") == "saved"
+        assert git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+
 
 class TestACopyThatCannotBeSaved:
     async def test_is_kept_and_removed_by_the_next_sweep(

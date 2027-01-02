@@ -24,12 +24,13 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.git_workspace import (
+    LandingStatus,
     WorktreeCreateError,
     WorktreeErrorReason,
     add_worktree,
     change_diffs,
     delete_branch,
-    merge_branch,
+    land_branch,
     repository_status,
     worktree_is_dirty,
 )
@@ -88,11 +89,11 @@ async def test_reading_the_diffs_does_not_run_the_repositorys_fsmonitor(repo: Pa
     assert fired(markers) == set()
 
 
-async def test_a_merge_driver_the_repository_names_does_not_run(repo: Path, markers: Path) -> None:
-    git(repo, "checkout", "-q", "-b", "topic")
-    (repo / "f.txt").write_text("one\ntopic\n")
-    git(repo, "commit", "-q", "-am", "topic edits f.txt")
-    git(repo, "checkout", "-q", "main")
+async def test_a_merge_driver_the_repository_names_does_not_run(repo: Path, markers: Path, tmp_path: Path) -> None:
+    wt = await add_worktree(str(repo), "topic", str(tmp_path / "topic"), context="test")
+    assert isinstance(wt, str)
+    (Path(wt) / "f.txt").write_text("one\ntopic\n")
+    git(Path(wt), "commit", "-q", "-am", "topic edits f.txt")
     (repo / ".gitattributes").write_text("f.txt merge=evil\n")
     (repo / "f.txt").write_text("one\nmain\n")
     git(repo, "add", ".")
@@ -104,11 +105,12 @@ async def test_a_merge_driver_the_repository_names_does_not_run(repo: Path, mark
     git(repo, "reset", "-q", "--hard", "ORIG_HEAD")
     clear(markers)
 
-    outcome = await merge_branch(str(repo), "topic", "m")
+    outcome = await land_branch(str(repo), wt, "topic", "main", "m")
 
-    assert outcome.merged is False
+    assert outcome.status is LandingStatus.CONFLICT
     assert fired(markers) == set()
     assert _git(repo, "status", "--porcelain").stdout == "", "a refused merge must leave the repository usable"
+    assert _git(Path(wt), "status", "--porcelain").stdout == ""
 
 
 @pytest.mark.parametrize("merged_only", [False, True])

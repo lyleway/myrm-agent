@@ -372,18 +372,70 @@ class TestARefusedRemoval:
         assert (await read_chat(chat_id)).workspace_dir == record.path
 
 
-async def test_a_detached_head_with_own_commit_is_kept_when_saving_for_deletion(
+async def test_a_detached_head_with_own_commit_is_rescued_when_removing_copy(
     make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
 ) -> None:
-    chat_id, _, record = await _isolated(make_repo, make_chat)
+    chat_id, repo, record = await _isolated(make_repo, make_chat)
     git(record.path, "checkout", "-q", "--detach", "HEAD")
     _commit(git, record.path, "detached.txt")
+    commit_sha = git(record.path, "rev-parse", "HEAD")
+
+    result = await remove_copy(chat_id, record.id, discard=False)
+
+    assert not os.path.lexists(record.path)
+    assert result.kept_branch == f"{record.branch}-detached"
+    assert result.kept_commits == 1
+    assert git(repo, "rev-parse", result.kept_branch) == commit_sha
+    assert git(repo, "show", f"{result.kept_branch}:detached.txt") == "detached.txt"
+
+
+async def test_a_clean_detached_head_without_own_commits_creates_no_rescue_branch(
+    make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
+) -> None:
+    chat_id, repo, record = await _isolated(make_repo, make_chat)
+    git(record.path, "checkout", "-q", "--detach", "HEAD")
+
+    result = await remove_copy(chat_id, record.id, discard=False)
+
+    assert not os.path.lexists(record.path)
+    assert (result.kept_branch, result.kept_commits) == (None, 0)
+    assert git(repo, "branch", "--list", f"{record.branch}-detached") == ""
+
+
+async def test_a_detached_head_with_own_commit_is_rescued_when_saving_for_deletion(
+    make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
+) -> None:
+    chat_id, repo, record = await _isolated(make_repo, make_chat)
+    git(record.path, "checkout", "-q", "--detach", "HEAD")
+    _commit(git, record.path, "detached.txt")
+    (Path(record.path) / "unsaved.txt").write_text("unsaved\n", encoding="utf-8")
 
     await dispose_chat_worktrees([chat_id])
 
+    rescue = f"{record.branch}-detached"
+    assert not os.path.lexists(record.path)
+    assert git(repo, "branch", "--list", rescue) != ""
+    assert git(repo, "show", f"{rescue}:detached.txt") == "detached.txt"
+    assert git(repo, "show", f"{rescue}:unsaved.txt") == "unsaved"
+
+
+async def test_a_copy_mid_rebase_is_not_rescued_and_directory_is_kept(
+    make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
+) -> None:
+    chat_id, repo, record = await _isolated(make_repo, make_chat)
+    git(record.path, "checkout", "-q", "--detach", "HEAD")
+    git_dir = Path(git(record.path, "rev-parse", "--path-format=absolute", "--git-dir"))
+    (git_dir / "rebase-merge").mkdir()
+
+    with pytest.raises(SessionWorktreeError) as refused:
+        await remove_copy(chat_id, record.id, discard=True)
+    assert refused.value.reason is SessionWorktreeFailure.REMOVE_FAILED
     assert os.path.isdir(record.path)
-    assert (Path(record.path) / "detached.txt").exists()
-    assert [item.id for item in await store.list_records(chat_id)] == [record.id]
+    assert git(repo, "branch", "--list", f"{record.branch}-detached") == ""
+
+    await dispose_chat_worktrees([chat_id])
+    assert os.path.isdir(record.path)
+    assert git(repo, "branch", "--list", f"{record.branch}-detached") == ""
 
 
 async def _no_removal(base_dir: str, path: str, *, context: str) -> bool:

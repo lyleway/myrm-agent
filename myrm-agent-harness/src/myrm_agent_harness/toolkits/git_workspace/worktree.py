@@ -7,6 +7,7 @@
 [OUTPUT]
 - is_valid_branch_name: whether a name is a branch git accepts and no option can be mistaken for
 - add_worktree: a new linked worktree on a new (or reset) branch cut from a start point
+- attach_branch: create and check out a branch at the current detached HEAD
 - remove_worktree: ``git worktree remove --force`` for a worktree whose edits the caller has already secured
 - worktree_is_dirty: fail-closed check for uncommitted edits
 - delete_branch: ``branch -D``, or ``branch -d`` which refuses a branch whose commits never reached the current one
@@ -39,6 +40,7 @@ from .types import MESSAGE_CHARS, WorktreeCreateError, WorktreeErrorReason
 __all__ = [
     "add_exclude_pattern",
     "add_worktree",
+    "attach_branch",
     "branch_only_commits",
     "classify_git_error",
     "delete_branch",
@@ -169,6 +171,17 @@ async def add_worktree(
     except Exception as exc:
         logger.warning("Failed to create %s worktree: %s", context, exc)
         return WorktreeCreateError(reason=WorktreeErrorReason.ERROR, message=str(exc)[:MESSAGE_CHARS])
+
+
+async def attach_branch(worktree_path: str, branch: str) -> bool:
+    """Create and check out *branch* at the current HEAD (``checkout -b``); False on invalid name or git failure."""
+    if not is_valid_branch_name(branch):
+        return False
+    try:
+        result = await run_git(("checkout", "-b", branch), cwd=worktree_path, timeout=10)
+    except OSError:
+        return False
+    return result.returncode == 0
 
 
 async def remove_worktree(base_dir: str, worktree_path: str, *, context: str) -> bool:
