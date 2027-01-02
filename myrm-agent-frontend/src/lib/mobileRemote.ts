@@ -14,6 +14,7 @@
  * - getMobilePairToken / storeMobilePairToken / refreshMobilePairToken / scheduleMobilePairRefresh: the page's pair token (link fragment, then tab storage, memory when the browser refuses storage) and its renewal before it expires
  * - ensureMobileE2EE: the page's secure session, opened on first use; `null` when the link carried no desktop key
  * - remoteFetch / remoteFetchNow: `fetch` for a page that may be a paired phone; sealed, with the pair token inside the seal, when the page has a desktop key; plain and without any token when it has none (`remoteFetchNow` serves a closing page and only uses a session that is already open)
+ * - MobileWriteNotReplayedError: the explicit error a write gets after the desktop forgot its session; it re-handshakes, never replays the write
  * - mobileApiRequest / mobileRemotePost: JSON requests to the desktop through `remoteFetch`; a refused request throws `MobileApiError`, which carries the status
  * - mintVoiceTicket: trades the pair token, inside the seal, for a one-minute ticket that opens the voice socket
  * - buildMobileHubUrl: the absolute link a phone opens, or `null` when no address a phone could reach exists
@@ -47,6 +48,21 @@ const PAIR_REFRESH_LEAD_MS = 5 * 60 * 1000;
 const MIN_REFRESH_DELAY_MS = 30_000;
 /** A voice ticket trade that a stalled network leaves hanging would hold the microphone open with no socket to feed. */
 const VOICE_TICKET_TIMEOUT_MS = 8_000;
+/** Methods that are idempotent reads; a write (anything else) is never auto-replayed after a lost session. */
+const SAFE_READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** A write hit the desktop's plaintext 409 e2ee_session_unknown: the session was renewed, the write itself was not replayed. */
+export class MobileWriteNotReplayedError extends Error {
+  readonly code = E2EE_SESSION_UNKNOWN_CODE;
+  readonly status = 409;
+
+  constructor(
+    message = 'e2ee_session_unknown on a write: session renewed, request not replayed; verify server state before sending again',
+  ) {
+    super(message);
+    this.name = 'MobileWriteNotReplayedError';
+  }
+}
 
 type PairingTokenResponse = {
   token: string;
@@ -129,9 +145,13 @@ async function isSessionUnknown(response: Response): Promise<boolean> {
 
 /**
  * `fetch` for a page that may be a paired phone. With a desktop key in the link the request is sealed end to end,
- * the pair token inside the seal (a desktop that restarted and forgot the session is handshaken with again, once);
- * without one it is a plain request that carries no pair token: the pair token never travels in the clear. A page
- * that has a key never falls back to the plain form.
+ * the pair token inside the seal; without one it is a plain request that carries no pair token: the pair token never
+ * travels in the clear. A page that has a key never falls back to the plain form.
+ *
+ * The exact plaintext `409 e2ee_session_unknown` means the desktop forgot the session (it restarted or expired it).
+ * A safe read (GET/HEAD/OPTIONS) renews the session and is replayed once; a write renews the session and throws
+ * `MobileWriteNotReplayedError` without replaying, because an intermediary can forge that plaintext refusal after the
+ * desktop already executed the write. Any other 409 is returned as the handler's own conflict.
  */
 export async function remoteFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const session = await ensureMobileE2EE();
@@ -143,7 +163,11 @@ export async function remoteFetch(url: string, init: RequestInit = {}): Promise<
   if (!(await isSessionUnknown(answer))) {
     return answer;
   }
-  return sealedFetch(await renewE2EESession(session, getBackendUrl()), url, init, { pairToken });
+  const renewed = await renewE2EESession(session, getBackendUrl());
+  if (!SAFE_READ_METHODS.has((init.method ?? 'GET').toUpperCase())) {
+    throw new MobileWriteNotReplayedError();
+  }
+  return sealedFetch(renewed, url, init, { pairToken });
 }
 
 /**

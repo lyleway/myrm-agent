@@ -11,6 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from app.api.remote_access.mobile_push import router as mobile_push_router
 from app.api.remote_access.relay import router as relay_router
 from app.api.remote_access.schemas import (
     PAIRING_PURPOSES,
@@ -57,6 +58,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 router.include_router(relay_router, prefix="/relay")
+router.include_router(mobile_push_router)
 
 
 @router.post("/e2ee/handshake")

@@ -69,15 +69,28 @@ describe('a phone scanned a link with the desktop key', () => {
     expect(captured.toLowerCase()).not.toContain('x-pair-token');
   });
 
-  it('picks up again, once, when the desktop restarted and forgot its sessions', async () => {
+  it('picks up again, once, for a safe read when the desktop restarted and forgot its sessions', async () => {
     const { mobileApiRequest } = await loadPage();
     await mobileApiRequest('/api/v1/chats');
     daemon.forgetSessions();
 
-    await expect(mobileApiRequest('/api/v1/chats', { method: 'POST', body: '{"a":1}' })).resolves.toEqual({ ok: true });
+    await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual({ ok: true });
 
     expect(daemon.handshakes).toBe(2);
-    expect(daemon.seen.filter((request) => request.body === '{"a":1}')).toHaveLength(1);
+    expect(daemon.seen).toHaveLength(2);
+  });
+
+  it('renews the session but never replays a write when the desktop restarted and forgot its sessions', async () => {
+    const { mobileApiRequest, MobileWriteNotReplayedError } = await loadPage();
+    await mobileApiRequest('/api/v1/chats');
+    daemon.forgetSessions();
+
+    await expect(mobileApiRequest('/api/v1/chats', { method: 'POST', body: '{"a":1}' })).rejects.toBeInstanceOf(
+      MobileWriteNotReplayedError,
+    );
+
+    expect(daemon.handshakes).toBe(2);
+    expect(daemon.seen).toHaveLength(1);
   });
 
   it('sends nothing but the handshake when it cannot be completed, so the pair token never goes out unprotected', async () => {

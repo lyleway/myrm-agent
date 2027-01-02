@@ -264,7 +264,7 @@ def resolve_identity(
         # A phone that scanned the pairing code has no session. Anywhere but this machine, on a host that asks for
         # sign-in, its pair token is what lets it in; a LAN or tailnet source without a usable one falls through to the
         # branches below.
-        pair = resolve_pair_identity(path, pair_token) if remote_exposed or (protected and not loopback) else None
+        pair = resolve_pair_identity(path, pair_token, method) if remote_exposed or (protected and not loopback) else None
         if session_user and protected:
             user_id = LOCAL_USER_ID
             auth_source = "webui_session"

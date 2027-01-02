@@ -52,6 +52,7 @@ from .memory import (
     SharedContextWriteProposalModel,
 )
 from .milestone import Milestone
+from .mobile_push_device import MobilePushDevice
 from .notification import SystemNotification
 from .outbound_action_ledger import OutboundActionLedgerModel
 from .project import Project
@@ -115,6 +116,8 @@ __all__ = [
     # Config
     "UserConfig",
     "ConfigAuditLog",
+    # Mobile Push Devices
+    "MobilePushDevice",
     # Cron
     "CronInflightModel",
     "CronJobModel",

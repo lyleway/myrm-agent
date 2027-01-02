@@ -51,9 +51,10 @@ webhooks and the IM cards. A long turn whose client left is announced by `SYSTEM
 
 | File | Role | Description |
 |------|------|-------------|
-| `__init__.py` | Package | Re-exports WebPushService |
+| `__init__.py` | Package | Re-exports WebPushService and the native mobile push registry / payload builder |
 | `vapid_keys.py` | Crypto | ECDSA P-256 key pair generation/persistence |
 | `service.py` | Core | Subscription CRUD + push sending via pywebpush; `PushDelivery` (the ttl and urgency a push goes out with) and its two policies `APPROVAL_DELIVERY`, `ROUTINE_DELIVERY`; `BroadcastResult` (what a broadcast reached, a reason per missed subscription) |
+| `native_push.py` | Core | Native mobile push registry and outer payload contract: stable host id under `{state_dir}/mobile_push/host_id`; `MobilePushDeviceService` registers/unregisters/lists APNs/FCM tokens keyed by `(host_id, device_id, transport)`, files each under the admitting `CredentialClass` for revocation cascade, and builds delivery targets; `build_mobile_push_payload` emits only `type`, `chatId` (null when absent) and the sealed `envelope` (no title/body/prompt/preview plaintext) |
 | `dispatcher.py` | EventBus | ServerEventBus subscriber for Web Push fan-out; chooses each event's delivery policy from `service.py`; feeds every broadcast result to `DeliveryAlert` |
 | `delivery_alert.py` | Alert | `DeliveryAlert`: one `HEALTH_ALERT` per streak of broadcasts that reach no registered device |
 | `push_deep_links.py` | Routing | Map AppEvent → same-origin click-through path (mirrors WebUI SSE routes) |

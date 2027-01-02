@@ -6,7 +6,9 @@ Request/response models used by ``router.py``.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
@@ -61,3 +63,44 @@ class NodeEventRequest(BaseModel):
     source: str = Field(..., min_length=1, max_length=200)
     event_type: str = Field(..., min_length=1, max_length=200)
     payload: dict[str, object] = Field(default_factory=dict)
+
+
+MobilePushTransportName = Literal["apns", "fcm"]
+
+
+class MobilePushRegisterRequest(BaseModel):
+    """Register one paired device's APNs or FCM token; hostId, when sent, must name this host."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    device_id: str = Field(..., alias="deviceId", pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+    transport: MobilePushTransportName
+    token: str = Field(..., min_length=1, max_length=4096)
+    host_id: str | None = Field(default=None, alias="hostId", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+    @field_validator("transport", mode="before")
+    @classmethod
+    def normalize_transport(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("token")
+    @classmethod
+    def token_has_no_whitespace(cls, value: str) -> str:
+        if any(char.isspace() or ord(char) < 32 for char in value):
+            raise ValueError("token must be one printable push token")
+        return value
+
+
+class MobilePushUnregisterRequest(BaseModel):
+    """Unregister a paired device's native push token from this host (optionally one transport only)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    device_id: str = Field(..., alias="deviceId", pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+    transport: MobilePushTransportName | None = None
+    host_id: str | None = Field(default=None, alias="hostId", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+    @field_validator("transport", mode="before")
+    @classmethod
+    def normalize_transport(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
