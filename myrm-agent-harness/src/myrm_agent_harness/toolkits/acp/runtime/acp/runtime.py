@@ -10,7 +10,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.status_updates::images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
-- toolkits.acp.runtime.acp.ask_mode::expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
+- toolkits.acp.runtime.acp.ask_mode::hold_opened_session (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, StartupPrelude, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.failures::classify_failure (POS: ACP failure classification of AcpRuntime: a refused login and an agent that stopped while working)
@@ -19,7 +19,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.sessions::AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
 - toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, missing_program_refusal, require_acp_sdk, require_ask_proof, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
-- toolkits.acp.runtime.acp.stalled_agent::cancel_session, end_agent, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
+- toolkits.acp.runtime.acp.stalled_agent::cancel_session, close_held_sessions, end_agent, leave_transport (POS: Bounded stop of an ACP agent)
 - toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
 
 [OUTPUT]
@@ -78,14 +78,19 @@ from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_
 from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
-from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import expected_ask_mode, hold_to_ask_mode
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_opened_session
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, StartupPrelude, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.failures import classify_failure
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt, settle_prompt
 from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AgentSessions, OpenedSession
-from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, end_agent, leave_transport
+from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import (
+    cancel_session,
+    close_held_sessions,
+    end_agent,
+    leave_transport,
+)
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
     agent_argv,
@@ -121,10 +126,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
-
-# `session/close` is advisory. Bounded so an agent that advertises it but never answers still reaches the
-# transport teardown (SDK-bounded terminate/kill) that actually stops the process.
-_CLOSE_SESSION_TIMEOUT_SECONDS = 4.0
 
 
 class AcpRuntime(BaseRuntime):
@@ -290,16 +291,7 @@ class AcpRuntime(BaseRuntime):
             await end_agent(self._process)
         # ACP: a client MUST NOT call `session/close` unless the agent advertised sessionCapabilities.close.
         if self._conn is not None and self._agent.close_session:
-            try:
-                async with asyncio.timeout(_CLOSE_SESSION_TIMEOUT_SECONDS):
-                    for agent_session_id in self._sessions.held():
-                        await self._conn.close_session(session_id=agent_session_id)
-            except TimeoutError:
-                logger.warning(
-                    "acp_close_session_timeout name=%s timeout_s=%.0f", self._name, _CLOSE_SESSION_TIMEOUT_SECONDS
-                )
-            except Exception:
-                logger.debug("acp_close_session_failed name=%s", self._name, exc_info=True)
+            await close_held_sessions(self._conn, self._sessions.held(), self._name)
 
         if self._ctx_manager is not None:
             try:
@@ -397,10 +389,7 @@ class AcpRuntime(BaseRuntime):
 
         A session the running agent already held was held to it when it was opened.
         """
-        if self._config.permission_mode != "safe" or opened.reported is None:
-            return
-        expected = expected_ask_mode(self._config)
-        problem = await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected, self._name)
+        problem = await hold_opened_session(conn, self._config, opened, self._name)
         if problem is not None:
             await self._stop_agent()  # no later turn finds an agent whose session cannot be run safely half set up
             raise RuntimeError(problem)

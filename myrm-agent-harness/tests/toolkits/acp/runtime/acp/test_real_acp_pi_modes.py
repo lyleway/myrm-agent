@@ -11,11 +11,20 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeEvent, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.types import (
+    AcpErrorCode,
+    PermissionMode,
+    RuntimeConfig,
+    RuntimeEvent,
+    RuntimeEventType,
+)
 from tests.toolkits.acp._brokers import AnsweringBroker
+from tests.toolkits.acp._events import error_of
 from tests.toolkits.acp._fake_model_apis import ToolCall
+from tests.toolkits.acp.cli_contract import agent_binary
 
-from ._real_agents import SCRIPTED_AGENTS, scripted_pool
+from ._real_agents import SCRIPTED_AGENTS, TURN_SECONDS, scripted_pool
 
 pytestmark = pytest.mark.integration
 
@@ -97,6 +106,39 @@ async def test_safe_refuses_it_by_naming_allow_all_and_asks_the_model_nothing(wo
             await pool.close_all()
 
     assert events[-1].type is RuntimeEventType.ERROR
-    assert "'allow_all'" in events[-1].data["error"].message
+    assert "'allow_all'" in error_of(events[-1]).message
     assert api.requests == []
     assert not (workspace / "out.txt").exists()
+
+
+async def _turn_without_a_login(workspace: Path, home: Path) -> list[RuntimeEvent]:
+    """A turn of Pi in a home that holds no model and no login, as a host runs it before its user has set Pi up."""
+    pool = RuntimePool(max_concurrent=1)
+    pool.register(
+        _AGENT,
+        RuntimeConfig(
+            backend_type="cli",
+            command=agent_binary(_AGENT),
+            auth_mode="api_key",
+            env={"HOME": str(home)},
+            timeout_seconds=TURN_SECONDS,
+            permission_mode="allow_all",
+        ),
+    )
+    try:
+        return [
+            event
+            async for event in pool.run_turn(
+                _AGENT, _PROMPT, "chat-1", workspace=str(workspace), permissions=AnsweringBroker(False)
+            )
+        ]
+    finally:
+        await pool.close_all()
+
+
+async def test_without_a_login_the_turn_ends_as_an_auth_failure(workspace: Path, home: Path) -> None:
+    events = await _turn_without_a_login(workspace, home)
+
+    assert events[-1].type is RuntimeEventType.ERROR
+    assert error_of(events[-1]).code is AcpErrorCode.AUTH_FAILED
+    assert not any(event.type is RuntimeEventType.DONE for event in events)
