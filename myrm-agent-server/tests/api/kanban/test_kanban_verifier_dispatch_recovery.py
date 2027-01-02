@@ -40,16 +40,7 @@ def _llm(content: str) -> MagicMock:
     return llm
 
 
-@pytest.mark.asyncio
-@patch("app.services.agent.platform_config.load_platform_llm", new_callable=AsyncMock)
-@patch("app.core.kanban.verifier.ShellCriterion")
-async def test_dispatcher_retry_retries_only_semantic_and_reuses_shell(
-    mock_shell_cls: MagicMock,
-    mock_load_llm: AsyncMock,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_JUDGE_RETRY_DELAY_SECONDS", 0.0)
-    store = InMemoryKanbanStore()
+async def _running_task(store: InMemoryKanbanStore) -> tuple[KanbanTask, str]:
     board = KanbanBoard(
         board_id="b1",
         name="Recovery",
@@ -73,6 +64,20 @@ async def test_dispatcher_retry_retries_only_semantic_and_reuses_shell(
     run = await store.create_run("t1", "w1")
     current = await store.get_task("t1")
     assert current is not None
+    return current, run.run_id
+
+
+@pytest.mark.asyncio
+@patch("app.services.agent.platform_config.load_platform_llm", new_callable=AsyncMock)
+@patch("app.core.kanban.verifier.ShellCriterion")
+async def test_dispatcher_retry_retries_only_semantic_and_reuses_shell(
+    mock_shell_cls: MagicMock,
+    mock_load_llm: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_JUDGE_RETRY_DELAY_SECONDS", 0.0)
+    store = InMemoryKanbanStore()
+    current, run_id = await _running_task(store)
 
     shell_instance = AsyncMock()
     shell_instance.verify.return_value = CriterionResult(passed=True)
@@ -86,7 +91,7 @@ async def test_dispatcher_retry_retries_only_semantic_and_reuses_shell(
     mock_load_llm.return_value = llm
 
     verifier = KanbanCompletionVerifier()
-    loop = await run_verification_with_recovery(store, verifier, current, "done", run.run_id)
+    loop = await run_verification_with_recovery(store, verifier, current, "done", run_id)
 
     assert loop.stale is False
     assert loop.attempts == 2
@@ -97,3 +102,39 @@ async def test_dispatcher_retry_retries_only_semantic_and_reuses_shell(
     assert llm.ainvoke.await_count == 2
     assert {item["kind"] for item in loop.result.evidence} == {"shell", "semantic"}
     assert all(item["passed"] is True for item in loop.result.evidence)
+
+
+@pytest.mark.asyncio
+@patch("app.services.agent.platform_config.load_platform_llm", new_callable=AsyncMock)
+@patch("app.core.kanban.verifier.ShellCriterion")
+async def test_new_worker_run_reruns_shell_instead_of_reusing_prior_run(
+    mock_shell_cls: MagicMock,
+    mock_load_llm: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_JUDGE_RETRY_DELAY_SECONDS", 0.0)
+    store = InMemoryKanbanStore()
+    current, run_id = await _running_task(store)
+    shell_instance = AsyncMock()
+    shell_instance.verify.side_effect = [
+        CriterionResult(passed=True),
+        CriterionResult(
+            passed=False,
+            reason="shell failed after worker edit",
+            error_logs="exit 1",
+            fault_kind="CODE_DEFECT_FAILURE",
+        ),
+    ]
+    mock_shell_cls.return_value = shell_instance
+    mock_load_llm.return_value = _llm('{"done": false, "reason": "summary incomplete"}')
+
+    verifier = KanbanCompletionVerifier()
+    first = await run_verification_with_recovery(store, verifier, current, "first run", run_id)
+    second = await run_verification_with_recovery(store, verifier, current, "second run", run_id)
+
+    assert first.result.outcome.value == "quality_failed"
+    assert first.result.reason == "summary incomplete"
+    assert second.result.outcome.value == "quality_failed"
+    assert "Shell verification failed" in (second.result.reason or "")
+    assert shell_instance.verify.await_count == 2
+    assert mock_load_llm.return_value.ainvoke.await_count == 1

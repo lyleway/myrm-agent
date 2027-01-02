@@ -50,6 +50,36 @@ async def test_shell_criterion_no_executor():
 
         assert result.passed is False
         assert "Sandbox executor not found" in result.reason
+        assert result.fault_kind == "INFRA_ENVIRONMENT_FAILURE"
+        assert result.is_infra_fault is True
+
+
+@pytest.mark.asyncio
+async def test_shell_criterion_executor_creation_failure_is_infra_fault(tmp_path):
+    with (
+        patch("myrm_agent_harness.agent.goals.verification.shell.get_executor", return_value=None),
+        patch(
+            "myrm_agent_harness.toolkits.code_execution.factory.create_executor",
+            side_effect=RuntimeError("sandbox unavailable"),
+        ),
+    ):
+        criterion = ShellCriterion(command="echo success", candidate_dir=str(tmp_path))
+        result = await criterion.verify()
+
+    assert result.passed is False
+    assert result.is_infra_fault is True
+    assert "sandbox unavailable" in (result.error_logs or "")
+
+
+@pytest.mark.asyncio
+async def test_shell_criterion_execution_exception_is_infra_fault(mock_executor):
+    mock_executor.execute_bash.side_effect = ConnectionError("daemon down")
+
+    result = await ShellCriterion(command="echo success").verify()
+
+    assert result.passed is False
+    assert result.fault_kind == "INFRA_ENVIRONMENT_FAILURE"
+    assert result.is_infra_fault is True
 
 
 def test_shell_criterion_from_dict():
