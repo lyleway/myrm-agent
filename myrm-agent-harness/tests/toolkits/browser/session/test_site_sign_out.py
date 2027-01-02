@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
+from myrm_agent_harness.core.security.credential_binding import SignOutBlockedError
 from myrm_agent_harness.toolkits.browser.session.site_sign_out import (
-    SignOutBlockedError,
     delete_saved_sessions_of,
     sign_out_of_contexts,
 )

@@ -75,9 +75,10 @@ def sign_outs(monkeypatch: pytest.MonkeyPatch) -> SignOuts:
         return None
 
     monkeypatch.setattr(f"{_SERVICE}.running_browser_pool", no_pool)
-    monkeypatch.setattr(f"{_SERVICE}.sign_out_of_contexts", record.sign_out)
     monkeypatch.setattr(f"{_SERVICE}.all_session_vaults", lambda: [object()])
-    monkeypatch.setattr(f"{_SERVICE}.delete_saved_sessions_of", record.sweep)
+    # The sign-out imports these when it runs, so they are replaced on the facade it imports from.
+    monkeypatch.setattr("myrm_agent_harness.api.security.sign_out_of_contexts", record.sign_out)
+    monkeypatch.setattr("myrm_agent_harness.api.security.delete_saved_sessions_of", record.sweep)
     return record
 
 

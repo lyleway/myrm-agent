@@ -7,11 +7,12 @@
 - CredentialBinding: the origin and the desktop application a credential is bound to, None where unbound
 - normalize_origin: the canonical origin of a website, spelled the way a browser spells location.origin
 - normalize_desktop_app_id: the canonical id of a desktop application, spelled the way the desktop snapshot reports it
+- SignOutBlockedError: a website's sign-out cannot complete, so the credential bound to it must keep its binding
 
 [POS]
 Shared by the vault, which stores the binding, and the server, which validates what a user types, so both spell a
 binding one way. A credential without a binding is never filled: the binding is the only thing that decides where a
-secret may go.
+secret may go. The sign-out error lives here too, so the server can map it without loading the browser stack.
 """
 
 from __future__ import annotations
@@ -114,3 +115,7 @@ class CredentialBinding:
     def allows_desktop_app(self, app_id: str) -> bool:
         """Whether the foreground application with this id is the one the credential is bound to."""
         return self.desktop_app_id is not None and self.desktop_app_id == app_id.strip().lower()
+
+
+class SignOutBlockedError(RuntimeError):
+    """A browser that is still open cannot clear a website's storage, so the sign-out is not complete."""
