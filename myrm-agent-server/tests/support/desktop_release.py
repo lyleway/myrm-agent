@@ -103,7 +103,8 @@ def release_jobs() -> dict[str, YamlMapping]:
 
 
 def release_steps(job_id: str) -> list[YamlMapping]:
-    return cast("list[YamlMapping]", release_jobs()[job_id]["steps"])
+    """The inline steps of `job_id`; a job that calls a reusable workflow has none."""
+    return cast("list[YamlMapping]", release_jobs()[job_id].get("steps", []))
 
 
 def expanded_release_steps(job_id: str) -> list[YamlMapping]:

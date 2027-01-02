@@ -7,15 +7,15 @@ on:
       - '.github/workflows/install-smoke.yml'
       - 'myrm-agent-server/pyproject.toml'
       - 'myrm-agent-server/uv.lock'
-  push:
-    branches:
-      - main
-    paths:
-      - 'scripts/**'
-      - '.github/workflows/install-smoke.yml'
-      - 'myrm-agent-server/pyproject.toml'
-      - 'myrm-agent-server/uv.lock'
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke-unix:

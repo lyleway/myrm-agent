@@ -1,17 +1,9 @@
 name: Server unit tests
 
+# Full server pytest suite (40k+ tests). Runs on pull requests, on demand via workflow_dispatch, and as a release
+# gate on v* tags (called by desktop-release.yml). Fast startup/locked-use/schema gates run on every push in
+# server-architecture.yml.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-agent-server/**'
-      - 'myrm-agent-harness/src/**'
-      - 'myrm-agent-harness/pyproject.toml'
-      - 'myrm-agent-harness/uv.lock'
-      - 'myrm-agent-relay/src/**'
-      - 'shared/**'
-      - '.github/workflows/server-unit-tests.yml'
   pull_request:
     paths:
       - 'myrm-agent-server/**'
@@ -21,12 +13,14 @@ on:
       - 'myrm-agent-relay/src/**'
       - 'shared/**'
       - '.github/workflows/server-unit-tests.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  # The default suite takes over half an hour and pushes to main often arrive closer together than that, so a push
-  # never cancels the run in progress: at most one run executes and one waits, and a newer push replaces the waiting
-  # one. Only a pull request is superseded by a newer run.
-  group: server-unit-tests-${{ github.event.pull_request.number || github.ref }}
+  group: server-unit-tests-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI has no LLM credentials: tests resolve model identifiers from the environment first, so
@@ -63,40 +57,3 @@ jobs:
         uses: ./.github/actions/report-failed-tests
         with:
           junit: /tmp/server-unit.xml
-
-  locked-use-pytest:
-    name: Locked Use regression (tests/services/locked_use)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: myrm-agent-server
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
-
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Run Locked Use pytest suite
-        run: bash scripts/ci/run_locked_use_tests.sh
-
-  # A job of its own, so the gate's result does not depend on the default suite being green.
-  startup-import-gate:
-    name: Startup import gate (tests/startup/test_import_budget.py)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: myrm-agent-server
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
-
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Run startup import gate
-        run: bash scripts/ci/run_startup_gate_tests.sh

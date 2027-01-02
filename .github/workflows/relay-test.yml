@@ -18,10 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  # A push never cancels the run in progress: a cancelled run ends without a verdict, and the commit that broke the
-  # gate is then named by no run. Only a pull request is superseded by a newer run.
   group: relay-test-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true

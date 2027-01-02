@@ -1,12 +1,11 @@
 name: Harness CLI contract
 
 # The real claude, codex, gemini, qwen, kimi, opencode and pi binaries, and pi's adapter, are the contract of the
-# delegation runtime: the flags and values it passes, the handshake it sends, the frames it reads. They release on their
-# own schedule, so the checks run against their latest releases: on every pull request and push to main that touches
-# what the runtime sends them, weekly, on demand, and before every harness release (harness-publish.yml calls this
-# workflow; its wheels are not uploaded while it is red). Codex, Gemini, Kimi Code, OpenCode and Pi's adapter are also
-# run at the oldest version the runtime accepts, read from the code that refuses older ones, so what is tested and what
-# is accepted cannot drift apart. The
+# delegation runtime: the flags and values it passes, the handshake it sends, the frames it reads. The checks run on
+# pull requests touching the delegation/terminal layers, on demand via workflow_dispatch, and before every harness
+# release (harness-publish.yml calls this workflow; its wheels are not uploaded while it is red). Codex, Gemini, Kimi
+# Code, OpenCode and Pi's adapter are also run at the oldest version the runtime accepts, read from the code that
+# refuses older ones, so what is tested and what is accepted cannot drift apart. The
 # checks that need no model gate everything, and so does the login a person runs in a terminal: each CLI's own login is
 # started in a real terminal as a named account on Linux, macOS and Windows and must reach its sign-in step without
 # touching the user's home.
@@ -28,17 +27,6 @@ on:
       - 'myrm-agent-harness/tests/toolkits/acp/**'
       - 'myrm-agent-harness/tests/toolkits/terminal/**'
       - '.github/workflows/harness-cli-contract.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/acp/**'
-      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/terminal/**'
-      - 'myrm-agent-harness/tests/toolkits/acp/**'
-      - 'myrm-agent-harness/tests/toolkits/terminal/**'
-      - '.github/workflows/harness-cli-contract.yml'
-  schedule:
-    - cron: '23 3 * * 1'
   workflow_dispatch:
   workflow_call:
     secrets:

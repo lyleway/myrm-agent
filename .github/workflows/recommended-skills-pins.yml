@@ -2,14 +2,11 @@ name: Recommended skills pins
 
 # Each entry of the Discover shelf names an outside repository, a path and a commit. The commit itself never changes,
 # but the repository can be deleted, renamed or made private, and a tightening of our own scan can start to flag a skill
-# that was reviewed clean. The shelf only references those repositories, so nothing else notices: every entry is
-# installed from its pin through the real market pipeline, as a person would, on a schedule and whenever what the check
-# reads changes. No model and no credential is involved.
+# that was reviewed clean. Every entry is installed from its pin through the real market pipeline on pull requests
+# touching the shelf or installer, on demand via workflow_dispatch, and via workflow_call. No model or credential is involved.
 
 on:
-  push:
-    branches:
-      - main
+  pull_request:
     paths:
       - 'myrm-agent-server/assets/recommended_skills.yaml'
       - 'myrm-agent-server/app/core/skills/marketplace/**'
@@ -17,17 +14,15 @@ on:
       - 'myrm-agent-server/tests/integration/skills/test_recommended_skills_pinned_install.py'
       - 'myrm-agent-server/scripts/ci/run_recommended_pins_tests.sh'
       - '.github/workflows/recommended-skills-pins.yml'
-  schedule:
-    - cron: '17 4 * * 3'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
-# A run that a later push cancels ends without a verdict, so a push waits for the run in progress.
 concurrency:
-  group: recommended-skills-pins-${{ github.ref }}
-  cancel-in-progress: false
+  group: recommended-skills-pins-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI has no LLM credentials: tests resolve model identifiers from the environment first, so offline placeholders stand in
 # for the developer-only .env.test.

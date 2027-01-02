@@ -1,9 +1,7 @@
 name: Harness performance regression
 
-# A pull request runs every check. A push to main runs only the import-set test: the benchmark thresholds and the
-# wall-clock tests measure a shared runner's clock, so on a push, which can no longer be amended, they would turn red
-# on noise as readily as on a slowdown. The import-set test fails only when a module that has to stay unloaded gets
-# loaded; without it, that regression reaches main unseen through any commit pushed without a pull request.
+# A pull request runs every check (import-set + benchmarks). On demand (workflow_dispatch) and release tags
+# (workflow_call from harness-publish.yml) run the deterministic import-set regression check without runner clock noise.
 on:
   pull_request:
     paths:
@@ -11,21 +9,15 @@ on:
       - 'myrm-agent-harness/pyproject.toml'
       - 'myrm-agent-harness/benchmarks/**'
       - '.github/workflows/harness-performance.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-agent-harness/src/myrm_agent_harness/**/*.py'
-      - 'myrm-agent-harness/pyproject.toml'
-      - 'myrm-agent-harness/benchmarks/**'
-      - '.github/workflows/harness-performance.yml'
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: harness-performance-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: harness-performance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true

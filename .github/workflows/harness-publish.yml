@@ -137,6 +137,16 @@ jobs:
     uses: ./.github/workflows/harness-cli-contract.yml
     secrets: inherit
 
+  harness-tests:
+    name: Release gate — Harness tests
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/harness-test.yml
+
+  harness-performance:
+    name: Release gate — Harness import-set performance
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/harness-performance.yml
+
   validate-wheels:
     name: Validate wheels before upload
     if: startsWith(github.ref, 'refs/tags/')
@@ -144,6 +154,8 @@ jobs:
       - build-core
       - release-wheel
       - contract
+      - harness-tests
+      - harness-performance
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

@@ -67,7 +67,7 @@ def _workflow_commands() -> list[str]:
 @pytest.mark.parametrize(
     ("file_name", "joins_gate"),
     [
-        ("test_gate_workflow_triggers.py", True),
+        ("test_ci_workflow_policy.py", True),
         ("test_brand_domain_gate_extra.py", True),
         ("test_no_credential_literals_extra.py", True),
         ("test_no_private_references_extra.py", True),

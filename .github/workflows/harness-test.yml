@@ -1,27 +1,22 @@
 name: Harness tests
 
+# Full cross-platform harness test matrix (unit, real OS/browser/pty, fresh wheel install, and slow dual-wheel
+# distribution packaging). Runs on pull requests, on demand via workflow_dispatch, and as a release gate on v* and
+# harness-v* tags (called by desktop-release.yml and harness-publish.yml).
 on:
   pull_request:
     paths:
       - 'myrm-agent-harness/**'
       - '!myrm-agent-harness/benchmarks/**'
       - '.github/workflows/harness-test.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'myrm-agent-harness/**'
-      - '!myrm-agent-harness/benchmarks/**'
-      - '.github/workflows/harness-test.yml'
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  # The suite takes close to twenty minutes and pushes to main often arrive closer together than that, so a push
-  # never cancels the run in progress: at most one run executes and one waits, and a newer push replaces the waiting
-  # one. Only a pull request is superseded by a newer run.
-  group: harness-test-${{ github.event.pull_request.number || github.ref }}
+  group: harness-test-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -499,3 +494,26 @@ jobs:
         uses: ./.github/actions/report-failed-tests
         with:
           junit: /tmp/browser.xml
+
+  distribution-packaging-slow:
+    name: Distribution packaging (slow)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --dev --group build
+
+      - name: Run slow architecture packaging tests
+        run: uv run --no-sync pytest tests/architecture/test_distribution_packaging.py -m "architecture and slow" -n0 -v --tb=short --timeout=3000

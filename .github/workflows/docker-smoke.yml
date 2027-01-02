@@ -1,0 +1,84 @@
+name: Docker smoke
+
+# Container builds (server Dockerfile + frontend static SPA compose service) run on PRs that touch container inputs,
+# on demand via workflow_dispatch, and as a release gate on v* tags (called by desktop-release.yml).
+on:
+  pull_request:
+    paths:
+      - 'myrm-agent-server/Dockerfile'
+      - 'myrm-agent-server/docker-compose.yaml'
+      - 'myrm-agent-server/pyproject.toml'
+      - 'myrm-agent-server/uv.lock'
+      - 'myrm-agent-server/app/**'
+      - 'myrm-agent-harness/src/**'
+      - 'myrm-agent-frontend/**'
+      - '.github/workflows/docker-smoke.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server-image:
+    name: OSS server Docker image (in-repo harness wheel)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build public server image
+        run: docker build -f myrm-agent-server/Dockerfile -t myrm-server:ci .
+
+      - name: Smoke import shared provider remap in container
+        run: |
+          docker run --rm myrm-server:ci python -c "
+          from app.services.agent.params.model_config import LEGACY_STORAGE_PROVIDER_ID_REMAP
+          assert LEGACY_STORAGE_PROVIDER_ID_REMAP.get('google') == 'gemini'
+          print('provider remap ok', len(LEGACY_STORAGE_PROVIDER_ID_REMAP))
+          "
+
+      - name: Smoke bundled seeds in container
+        run: |
+          docker run --rm myrm-server:ci python -c "
+          from pathlib import Path
+          from app.core.skills.marketplace.recommended import load_recommended_skills
+          from app.core.skills.prebuilt_sync import SEEDS_DIR
+          from app.services.agent.template_utils import PREBUILT_AGENTS_DIR
+          skills = [path for path in SEEDS_DIR.iterdir() if path.is_dir()]
+          agents = list(Path(PREBUILT_AGENTS_DIR).glob('*.yaml'))
+          shelf = load_recommended_skills()
+          assert skills and agents and shelf, (len(skills), len(agents), len(shelf))
+          print('bundled seeds ok', len(skills), len(agents), len(shelf))
+          "
+
+  frontend-compose:
+    name: Static SPA server image (compose service)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build and start the backend service
+        working-directory: myrm-agent-server
+        run: docker compose --profile app up -d --build --no-deps backend
+
+      - name: The container serves the push worker
+        run: |
+          for _ in $(seq 30); do
+            curl -fsS -o "$RUNNER_TEMP/sw.js" http://127.0.0.1:25808/sw.js && break
+            sleep 2
+          done
+          if ! grep -q notificationclick "$RUNNER_TEMP/sw.js"; then
+            echo "::error::the container did not serve the push worker on /sw.js"
+            exit 1
+          fi
+
+      - name: Backend container logs
+        if: failure()
+        working-directory: myrm-agent-server
+        run: docker compose --profile app logs backend

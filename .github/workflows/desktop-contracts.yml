@@ -1,18 +1,19 @@
 name: Desktop release contracts
 
 # The release pipeline is spread over the Tauri config, the sidecar build, the CI scripts and the workflows;
-# these tests pin what those files must agree on.
-# No path filter: the tests read files across the repository, and a list of paths stops covering a file the day a
-# test starts reading it. tests/architecture/test_gate_workflow_triggers.py pins that neither trigger takes one.
+# these tests pin what those files must agree on. Runs on pull requests, on demand via workflow_dispatch, and as a
+# release gate on v* tags (called by desktop-release.yml).
 on:
-  push:
-    branches:
-      - main
   pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: desktop-contracts-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: desktop-contracts-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   contracts:
@@ -38,9 +39,8 @@ jobs:
       - name: Install server dependencies
         run: uv sync --frozen --group dev
 
-      # The trigger guard also runs here: server-architecture.yml reaches it after its other gates, so any earlier
-      # failure there stops it, and a filter added to that workflow alone could skip the run that carries it.
-      - name: Run the desktop contract tests and the gate trigger guard
+      # Also re-runs the CI policy guard so a workflow-only PR catches release-gate regressions directly here.
+      - name: Run the desktop contract tests and the CI policy guard
         run: >-
-          uv run --frozen pytest tests/architecture/test_desktop_*.py tests/architecture/test_gate_workflow_triggers.py
+          uv run --frozen pytest tests/architecture/test_desktop_*.py tests/architecture/test_ci_workflow_policy.py
           -n0 --tb=short -q

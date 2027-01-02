@@ -1,7 +1,7 @@
 name: Frontend build
 
-# The paths cover what the jobs read: the frontend, the extension (the clip contract below reads its sources and
-# locales), shared/, and the compose file whose frontend service the docker-image job runs.
+# The paths cover what the build job reads: the frontend, the extension (the clip contract reads its sources and
+# locales), and shared/. The compose Docker smoke build lives in docker-smoke.yml.
 on:
   push:
     branches:
@@ -10,15 +10,16 @@ on:
       - 'myrm-agent-frontend/**'
       - 'myrm-agent-extension/**'
       - 'shared/**'
-      - 'myrm-agent-server/docker-compose.yaml'
       - '.github/workflows/frontend-build.yml'
   pull_request:
     paths:
       - 'myrm-agent-frontend/**'
       - 'myrm-agent-extension/**'
       - 'shared/**'
-      - 'myrm-agent-server/docker-compose.yaml'
       - '.github/workflows/frontend-build.yml'
+
+permissions:
+  contents: read
 
 concurrency:
   # Every push to main keeps its own run so no commit goes unchecked; only a pull request is superseded by a newer run.
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: myrm-agent-frontend
@@ -177,30 +178,3 @@ jobs:
       - name: Production build (module graph and Web Push service worker bundle)
         if: ${{ !cancelled() }}
         run: bun run build
-
-  # The quickstart's `docker compose --profile app up` without the frontend container: the backend image embeds the
-  # Vite dist and serves the SPA + push worker on :25808. `build` cannot see any of this, because the Dockerfile
-  # brings its own toolchain and output layout.
-  docker-image:
-    name: Static SPA server image (compose service)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Build and start the backend service
-        working-directory: myrm-agent-server
-        run: docker compose --profile app up -d --build --no-deps backend
-      - name: The container serves the push worker
-        run: |
-          for _ in $(seq 30); do
-            curl -fsS -o "$RUNNER_TEMP/sw.js" http://127.0.0.1:25808/sw.js && break
-            sleep 2
-          done
-          if ! grep -q notificationclick "$RUNNER_TEMP/sw.js"; then
-            echo "::error::the container did not serve the push worker on /sw.js"
-            exit 1
-          fi
-      - name: Backend container logs
-        if: failure()
-        working-directory: myrm-agent-server
-        run: docker compose --profile app logs backend
