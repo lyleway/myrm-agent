@@ -26,9 +26,9 @@
 | `HostSession.kt` | 单宿主对象生命周期、令牌门控装配、spawn/外部审批/cancel/steer 动作、`stopChat` 本地先停再异步远端取消、审批队列与 `messageId` 映射、`close()` 清空并回收 client/transport |
 | `HostSessionManager.kt` | 多宿主切换/配对/原子新增配对（`addAndPairHost` 校验失败零副作用且不留空槽）/撤销、令牌槽清理、spawn-options 项目同步；`SELF_HOSTED_RELAY` 用临时 client/transport 校验 landing 302 + Cookie 后落库；关闭旧会话并同步名册 flows |
 | `HostTokenController.kt` | Hub/chat 令牌激活、升权、刷新、过期处理与 `TokenActivator` 实现；`*Locked` 方法由 `SecureApiClient.withTokenLock` 或令牌门控在锁内调用 |
-| `ChatStreamController.kt` | 状态与 attach stream/事件归约/line 追加/工具进度/job/chatId 守卫；`stop` 与 `reportStopFailure` |
+| `ChatStreamController.kt` | 状态与 attach stream/事件归约/line 追加/工具进度/job/chatId 守卫；`sendMessage` 暴露显式 `onAccepted`/`onFailed` 回调；`stop` 与 `reportStopFailure` |
 | `ChatHistoryController.kt` | 进入 chat 自动加载 detail 与最新消息页、`before=next_cursor` 向前分页、错误降级 |
-| `ChatStreamActions.kt` | 发送/steer/审批续跑动作；用户气泡、`onOpened`、409/`messageId` 保持与失败回滚 |
+| `ChatStreamActions.kt` | 发送/steer/审批续跑动作；`/steer` 接受调 `onAccepted`、拒收或异常调 `onFailed`；`agent-stream` 开流即调 `onAccepted`，仅开流前失败删气泡并调 `onFailed`（开流后断流绝不触发防重发）；审批 409/`messageId` 保持 |
 | `ChatModels.kt` | `ChatRole`、`ChatLine`、`ChatToolProgress`、`StreamStatus`、`ChatUiState`（历史/分页/流式/进度/turn 标记） |
 | `ChatEndpoints.kt` | `GET /api/v1/chats/{id}` 与 `/messages` 分页解析 |
 | `TakeoverEndpoints.kt` | `GET /api/v1/remote-access/mobile/takeover/{id}/snapshot`（`TokenScope.CHAT`，404 返回 null） |

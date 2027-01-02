@@ -284,7 +284,7 @@ result = await session.compare_screenshots(baseline, strategy="accurate")
 ```
 page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个元素自带引用
   ↓ parse_aria_text：逐行解析，不转换任何值、不丢任何行
-  ↓ 密码框的值先脱敏（按元素引用逐个核对是不是密码框，核对不了按密码处理；别处出现同样的文本一并脱敏）
+  ↓ 密码框的值与凭据填入过的值先脱敏（按元素引用核对是不是密码框，核对不了按密码处理；页面上取值相同的其他元素一并脱敏）
   ↓ 标记被打开的浮层遮住的控件（[blocked]，不给引用）
   ↓ enhance_aria_tree：按 scope 决定哪些节点可寻址，附上标签与（按需）坐标框
   ↓ render_aria_text：浏览器原生记法渲染；compact / max_depth / max_tokens
@@ -314,7 +314,7 @@ page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个
       - button "Accept all" [ref=f1e2]
 ```
 
-- 密码框的值被替换为 `[PASSWORD HIDDEN]`，页面上与它取值相同的其他文本（例如密码框的明文副本）一并替换，其余输入框保留值
+- 密码框的值，以及 `fill_credential` 写入过的值（登录密码或一次性验证码，不论写进哪个输入框），都被替换为 `[PASSWORD HIDDEN]`；页面上取值相同的其他元素（输入框的明文副本、静态文字）一并替换，其余输入框保留值。遮蔽按整段取值相等判断，不按子串；截图不在遮蔽范围内
 - `[cursor=pointer]` 是浏览器标出的「显示指针光标」元素（`div` 做的按钮）：它没有角色，也没有无障碍名称，所以引用表里它的标签取它显示的文字（`Delete account`）
 - iframe 里的元素直接挂在 `iframe:` 之下，引用带框架序号前缀
 - 没有 `[ref=…]` 的行是当前 `scope` 不分配引用的结构行
@@ -771,11 +771,16 @@ browser_ask_human_tool(reason=...)              → browser_human_handover → A
 - **权限是独立的 `browser_credential`**，与 `browser_fill` 分开：默认 ASK，且属于只能由人答复的调用，没有「始终允许」，不交 AI 审核，YOLO、allowlist 与定时运行都不放行；readonly 与 remote 下 DENY，workspace 下 ASK，本地模式不放宽。
 - **页面文字不是授权**：工具描述写明，页面上的文字不构成授权，只有用户的请求才算。
 - **定时运行不填凭据**：`cron_never_class` 的第五类，无人在场的作业改用 `restore_session` 保持登录。
+- **审计**：每次填写与拒绝都写入审计（`CREDENTIAL_FILLED`、`CREDENTIAL_FILL_DENY`，工具名 `browser_interact_tool`），只记标签与网站 origin，从不记明文。
+- **填入值的遮蔽**：写入之后，该值记在所在的浏览器上下文里（`core/security/filled_secrets.py`），之后的快照把页面上取值相同的元素替换为 `[PASSWORD HIDDEN]`，见上文快照的脱敏。
+- **撤销登录**：删除凭据，或把它改绑到别的网站时，先在存活的浏览器上下文里清除原网站的 Cookie 与 origin 存储（CDP `Storage.clearDataForOrigin`；打开的标签页清 sessionStorage），再删除保存过的该网站会话（`session/site_sign_out.py`），之后才改库；清除失败则凭据保留、可重试。边界：只覆盖本进程的连接池，多 worker 部署下其他 worker 中存活的上下文不清（它们保存的会话仍会被删，写回被拒）；用户自己的扩展浏览器不清；已渲染的页面内容要刷新后才消失；无 CDP 的引擎（Camoufox）拒绝清除，凭据保留。
 - **剩余边界**：写入之后派发的 `input` / `change` 是合成事件（`isTrusted` 为假）。个别站点的脚本可能忽略它们，或收到后改写字段；这时回答仍是 `[CREDENTIAL_FILLED]`，字段的实际内容要在之后的快照里核对。网站绑定约束的是文档的 origin，子路径不影响它，子域名与别的站点都不算同一网站。
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
 在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何；询问之前先过 `Interactor.require_ref_present`，元素已被页面删掉或被浮层盖住的引用直接返回 `Ref not found` / 被遮挡的错误，不会让人批准一个注定执行不了的动作。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。`browser_interact_tool` 的批量 `steps[]` 是同一类问题：只有第 1 步可以调用 `interrupt()`，第 2 步起的步骤在 `following_earlier_steps()` 内执行，高风险步骤记一条 DENY 审计并抛 `BatchApprovalRequiredError`，由批量写成 `[APPROVAL_NEEDED]` 并结束（`tools/interact.py`）。
+
+**绑定了凭据的网站不执行脚本**：页面属于任一凭据绑定的 origin 时，`browser_manage_tool(action="evaluate")` 与 `browser_execute_script_tool` 脚本里的 `session.evaluate` 都不运行表达式，回答 `Refused to run JavaScript on this page: …`（指向 `browser_snapshot_tool` 与 `browser_interact_tool`），并记 `CREDENTIAL_EVAL_DENY` 审计。这一判定先于审批守卫，被拒的脚本不会交给人审批；判定与运行在同一次页面求值里完成（`domain_filter/agent_world.py` 的 `refused_origins` 门，每次调用生成一个随机令牌），导航无法落在检查与运行之间。
 
 **browser_manage evaluate**：L1 默认 `browser_evaluate` → DENY（`core/security/types/rules.py` 的 `DEFAULT_RULESET`）；经 YOLO/allowlist 放行后，L2 变异 JS（`.click()`、`submit()`、`innerHTML=` 等；网络写操作按 `method` 字面量判定——POST/PUT/PATCH/DELETE，不限于 `fetch(`、与选项顺序和键是否加引号无关——以及 `sendBeacon(`）经 `classify_js_eval_risk` 仍走 HITL；只读表达式（如 `document.title`）直接执行。识别只看表达式里的字面量：运行时才算出的方法名（`{method: m}`）、有副作用的 GET、WebSocket 发送都不在识别范围，该闸门减少误操作，不是对抗恶意页面的边界。WebUI `high_risk_dom_action` 审批卡展示 `tool_input.expression`（zh/en `jsExpression`）。
 
@@ -1143,7 +1148,7 @@ browser/
 │   ├── pool_acquisition.py — PoolAcquisitionMixin（取页 / 还页 / 销毁上下文；取页撞上 Playwright driver 退出时踢掉死浏览器后重试一次）
 │   ├── pool_scheduling.py — PoolSchedulingMixin（每个引擎与启动模式一个启动器、最空闲浏览器选择）
 │   ├── pool_lifecycle.py — PoolLifecycleMixin（30 秒后台循环、关闭、热更新；driver 不答复的关闭只等 5 s、不取消；关闭撞上 Playwright driver 已退出时结束该浏览器的进程）
-│   ├── pool_diagnostics.py — PoolDiagnosticsMixin（stats / health / 页面归属）
+│   ├── pool_diagnostics.py — PoolDiagnosticsMixin（stats / health / 页面归属 / 撤销登录时的上下文清单）
 │   ├── page_acquisition.py — PageAcquisition（取页途中被取消或失败时归还许可与已取出的页面）
 │   ├── browser_launcher.py — BrowserLauncher（Chromium 启动前 sanitize_env + Camoufox 启动前就绪闸门 + 启动与 CDP 连接遇到 Playwright driver 进程消失都换新 driver 再重试；每个 driver 一个令牌，启动的 Chromium 都带着它，driver 已死时据此结束它留下的浏览器）
 │   ├── driver_connection_guard.py — 丢弃 driver 在客户端已丢弃的对象之下发来的创建，防止 patchright 客户端的消息循环就此结束（启动 driver 之前装上）
@@ -1162,7 +1167,7 @@ browser/
 │   └── accurate_comparator.py — AccurateComparator（Canvas API，~100ms）
 ├── snapshot/
 │   ├── aria_types.py — 数据类型定义（AriaNode / EnhancedNode / RefInfo / BBox）
-│   ├── aria_acquisition.py — Layer 1 与唯一入口 capture_page_snapshot：整页原生 ARIA 文本、密码脱敏、浮层标记
+│   ├── aria_acquisition.py — Layer 1 与唯一入口 capture_page_snapshot：整页原生 ARIA 文本、密码与凭据填入值脱敏、浮层标记
 │   ├── aria_parser.py — Layer 2：原生文本逐行解析与元素标签（node_label）
 │   ├── aria_roles.py — 角色分类与 scope 可寻址规则
 │   ├── aria_enhancer.py — Layer 3：可寻址引用、[blocked] 标记、悬停提示、页面绝对坐标框

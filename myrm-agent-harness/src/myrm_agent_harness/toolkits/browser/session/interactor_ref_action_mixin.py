@@ -1,26 +1,33 @@
 """Ref-based verb dispatch for the Interactor.
 
 [INPUT]
+- core.security.audit::record_decision (POS: audit entry for each credential fill and refusal, by label only)
+- core.security.credential_vault::get_global_credential_vault (POS: the saved logins a fill may take, read after the field and the binding pass)
+- core.security.filled_secrets::get_filled_secrets (POS: remembers a written secret for its browser context, so snapshots mask it)
 - pool.humanize_config::HumanizeConfig (POS: humanization parameters of the interaction layer)
+- session.credential_target::FIELD_ATTRIBUTES_JS, WRITE_SECRET_AT_ORIGIN_JS, FieldAttributes, WriteOutcome, credential_target_refusal, not_editable_refusal, unbound_refusal, wrong_site_refusal (POS: the field checks and the origin-checked write of fill_credential)
 - session.humanize::INTERACTION_TIMEOUT_MS, click_delay, type_delay (POS: humanized delay helpers and the shared interaction timeout)
 - session.interactor_scroll_mixin::_parse_scroll_params (POS: humanized wheel-input scrolling behaviors)
 
 [OUTPUT]
-- RefActionMixin: performs one of the 15 ref verbs on a resolved locator and describes the outcome
+- RefActionMixin: performs one of the 15 ref verbs on a resolved locator and describes the outcome; `fill_credential` writes a saved login into a field of its bound website and audits the fill or the refusal by label
 
 [POS]
 Ref verb dispatch mixed into Interactor. Given a resolved locator, performs one of 15 verbs
 (click/dblclick/type/fill/fill_credential/press/hover/focus/select/scroll/scroll_to_bottom/
 upload_file/drag/check/uncheck) with the humanization stack of the rest of the interaction
-(Gaussian delays, Bézier trajectory in CAREFUL mode) and returns the answer text. Action
-validation, ref resolution, the wait after the action and the answers to a failed interaction
-stay in Interactor.interact.
+(Gaussian delays, Bézier trajectory in CAREFUL mode) and returns the answer text. A credential
+fill is checked against its binding before the vault is read, and every fill or refusal is
+recorded by label. Action validation, ref resolution, the wait after the action and the answers
+to a failed interaction stay in Interactor.interact.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.core.security.audit import record_decision
+from myrm_agent_harness.core.security.filled_secrets import get_filled_secrets
 from myrm_agent_harness.toolkits.browser.session.credential_target import (
     FIELD_ATTRIBUTES_JS,
     WRITE_SECRET_AT_ORIGIN_JS,
@@ -44,6 +51,9 @@ if TYPE_CHECKING:
     from patchright.async_api import Locator, Page
 
     from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig
+
+# The verb a model calls a fill through; the audit names it so a fill traces back to its tool.
+_FILL_TOOL = "browser_interact_tool"
 
 
 class RefActionMixin:
@@ -169,10 +179,21 @@ class RefActionMixin:
         return f"Unknown action: {action}"
 
     async def _fill_credential(self, locator: Locator, ref: str, label: str) -> str:
-        """Type a saved credential into the field ``locator`` names, where the credential's binding allows it.
+        """Type a saved credential into the field ``locator`` names, and audit the fill or the refusal by label only."""
+        try:
+            origin = await self._write_credential(locator, label)
+        except ValueError as refusal:
+            record_decision(_FILL_TOOL, "CREDENTIAL_FILL_DENY", str(refusal))
+            raise
+        record_decision(_FILL_TOOL, "CREDENTIAL_FILLED", f"Filled credential '{label}' into {ref} of {origin}")
+        return f"Filled credential '{label}' into {ref} [CREDENTIAL_FILLED]"
+
+    async def _write_credential(self, locator: Locator, label: str) -> str:
+        """Write the saved credential into the field ``locator`` names, where the credential's binding allows it.
 
         The type check, the origin check and the write all act on one element handle, so a page that re-renders between
         them cannot move the secret to another field. The vault is read only after the field and its binding pass.
+        Returns the origin the secret was written on.
         """
         from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 
@@ -189,9 +210,10 @@ class RefActionMixin:
             binding = vault.binding_of(label)
             if binding is None:
                 raise ValueError(f"Failed to retrieve credential for label '{label}': not found in vault")
-            if binding.origin is None:
+            origin = binding.origin
+            if origin is None:
                 raise ValueError(unbound_refusal(label))
-            if field["origin"] != binding.origin:
+            if field["origin"] != origin:
                 raise ValueError(wrong_site_refusal(label))
 
             # A fill waits for a field to show, so a hidden one is reported rather than written out of sight.
@@ -203,12 +225,14 @@ class RefActionMixin:
 
             # The origin is checked again in the page that holds the field, in the same call that writes the secret.
             outcome: WriteOutcome = await element.evaluate(
-                WRITE_SECRET_AT_ORIGIN_JS, {"origin": binding.origin, "secret": secret}
+                WRITE_SECRET_AT_ORIGIN_JS, {"origin": origin, "secret": secret}
             )
             if outcome == "wrong_origin":
                 raise ValueError(wrong_site_refusal(label))
             if outcome == "not_editable":
                 raise ValueError(not_editable_refusal(label))
+            # Remembered once written, so the snapshots of this context mask the value wherever the page shows it.
+            get_filled_secrets().remember(self._page.context, secret)
+            return origin
         finally:
             await element.dispose()
-        return f"Filled credential '{label}' into {ref} [CREDENTIAL_FILLED]"

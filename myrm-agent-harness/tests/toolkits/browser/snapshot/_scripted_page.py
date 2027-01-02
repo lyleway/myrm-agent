@@ -41,6 +41,10 @@ class ScriptedLocator:
         return ref in self._page.passwords
 
 
+class ScriptedContext:
+    """The browser context of a scripted page: a plain object, so the filled-secret registry can key it."""
+
+
 class ScriptedPage:
     """What the capture asks of a page, answered from the script the test gives it."""
 
@@ -61,6 +65,7 @@ class ScriptedPage:
         viewport_error: Exception | None = None,
     ) -> None:
         self.text = text
+        self.context = ScriptedContext()
         self.passwords = passwords
         self.unprobeable = unprobeable
         self.layer = layer

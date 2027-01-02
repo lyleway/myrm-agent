@@ -15,6 +15,7 @@ import pytest
 from patchright.async_api import Page
 from patchright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from myrm_agent_harness.core.security.audit import get_audit_entries, reset_audit_log
 from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.session import interactor_ref_action_mixin
@@ -261,3 +262,31 @@ async def test_a_value_tracking_input_takes_the_secret_as_a_keystroke_would() ->
 
         assert await page.evaluate("() => window.__state") == _PASSWORD
         assert await page.locator(FIELD_KINDS["password"].selector).input_value() == _PASSWORD
+
+
+async def test_a_write_is_audited_by_label_and_the_secret_is_in_no_record() -> None:
+    async with iframe_session() as (session, _page):
+        await session.navigate("http://main.example/login?field=password")
+        ref = await _field_ref(session, "password")
+        reset_audit_log()
+
+        with patch(_VAULT, return_value=_vault()):
+            await session.interact("fill_credential", ref, "github-password")
+
+        filled = [entry.reason for entry in get_audit_entries() if entry.decision == "CREDENTIAL_FILLED"]
+        assert filled == [f"Filled credential 'github-password' into {ref} of http://main.example"]
+        assert all(_PASSWORD not in entry.reason for entry in get_audit_entries())
+
+
+async def test_a_refused_write_is_audited_by_label_and_the_secret_is_in_no_record() -> None:
+    async with iframe_session() as (session, _page):
+        await session.navigate("http://main.example/nest?field=password")
+        ref = await _field_ref(session, "password")
+        reset_audit_log()
+
+        with patch(_VAULT, return_value=_vault()), pytest.raises(ValueError):
+            await session.interact("fill_credential", ref, "github-password")
+
+        denied = [entry.reason for entry in get_audit_entries() if entry.decision == "CREDENTIAL_FILL_DENY"]
+        assert denied == [wrong_site_refusal("github-password")]
+        assert all(_PASSWORD not in entry.reason for entry in get_audit_entries())

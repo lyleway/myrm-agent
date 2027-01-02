@@ -246,6 +246,10 @@ def build_app(server_root: Path, strict: bool):
             if mode == "slow":
                 yield 'data: {"type":"text","data":"opened"}\n\n'
                 await asyncio.sleep(0.4)
+            elif mode == "midstream_error":
+                yield 'data: {"type":"text","data":"partial"}\n\n'
+                await asyncio.sleep(0.1)
+                raise RuntimeError("midstream drop")
             yield 'data: {"type":"message_end","data":""}\n\n'
 
         return StreamingResponse(events(), media_type="text/event-stream")
@@ -261,7 +265,7 @@ def build_app(server_root: Path, strict: bool):
         assert isinstance(steered, list)
         steered.append({"chat_id": chat_id, "message": message})
         chat = chats().get(chat_id)
-        if chat and chat.get("running"):
+        if chat and chat.get("running") and not chat.get("steer_reject"):
             return success({"steered": True, "chat_id": chat_id})
         return JSONResponse({"success": False, "message": "No active agent for this chat", "code": 404})
 

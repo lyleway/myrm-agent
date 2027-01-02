@@ -129,6 +129,11 @@ DecisionKind = Literal[
     # Desktop vision key action: block-list chords and system action keys are blocked, text that is no key is rejected
     "DESKTOP_KEY_BLOCKED",
     "DESKTOP_KEY_REJECTED",
+    # Saved logins: a fill that wrote the field, a fill refused before the secret was read, and a script refused on a
+    # page of a website a saved login is bound to
+    "CREDENTIAL_FILLED",
+    "CREDENTIAL_FILL_DENY",
+    "CREDENTIAL_EVAL_DENY",
 ]
 
 # A name carrying one of these refused the action it was about, unless it is listed in _ESCALATIONS.

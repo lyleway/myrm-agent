@@ -71,6 +71,19 @@ def test_binding_of_a_label_not_in_the_vault_is_none():
     assert CredentialVault().binding_of("missing") is None
 
 
+def test_bound_origins_lists_each_bound_website_once_and_skips_unbound_credentials():
+    vault = CredentialVault()
+    vault.add_credential("first", binding=_SITE, password="p1")
+    vault.add_credential("second", binding=_SITE, totp_seed="JBSWY3DPEHPK3PXP")
+    vault.add_credential("bank", binding=CredentialBinding.of(origin="https://bank.example", desktop_app_id=None))
+    vault.add_credential("loose", binding=CredentialBinding(), password="pw")
+
+    assert vault.bound_origins() == frozenset({"https://example.com", "https://bank.example"})
+
+    vault.clear()
+    assert vault.bound_origins() == frozenset()
+
+
 def test_global_vault():
     vault = get_global_credential_vault()
     assert isinstance(vault, CredentialVault)

@@ -284,3 +284,45 @@ class TestCleanupAllVaults:
 
         with patch("app.config.settings.settings", mock_settings):
             assert await vault_module.cleanup_all_vaults() == 0
+
+
+class TestAllSessionVaults:
+    def setup_method(self) -> None:
+        vault_module._global_vault = None
+        vault_module._agent_vaults.clear()
+
+    def teardown_method(self) -> None:
+        vault_module._global_vault = None
+        vault_module._agent_vaults.clear()
+
+    def test_the_global_vault_comes_first_and_every_agent_directory_on_disk_follows(self, tmp_path: Path) -> None:
+        mock_settings = MagicMock()
+        mock_settings.database.state_dir = str(tmp_path)
+        (tmp_path / "session_vault" / "agent_1").mkdir(parents=True)
+        (tmp_path / "session_vault" / "agent_2").mkdir(parents=True)
+        (tmp_path / "session_vault" / "stray.enc").touch()
+
+        with (
+            patch.object(vault_module, "SessionVault", side_effect=lambda *_args: MagicMock()),
+            patch.object(vault_module, "FileVaultBackend"),
+            patch.object(vault_module, "load_or_create_key", return_value=b"fake-key"),
+            patch("app.config.settings.settings", mock_settings),
+        ):
+            vaults = vault_module.all_session_vaults()
+
+        assert len(vaults) == 3
+        assert vaults[0] is vault_module._global_vault
+        assert sorted(vault_module._agent_vaults) == ["agent_1", "agent_2"]
+        assert all(vault in vaults for vault in vault_module._agent_vaults.values())
+
+    def test_a_state_dir_without_agent_directories_has_only_the_global_vault(self, tmp_path: Path) -> None:
+        mock_settings = MagicMock()
+        mock_settings.database.state_dir = str(tmp_path)
+
+        with (
+            patch.object(vault_module, "SessionVault", side_effect=lambda *_args: MagicMock()),
+            patch.object(vault_module, "FileVaultBackend"),
+            patch.object(vault_module, "load_or_create_key", return_value=b"fake-key"),
+            patch("app.config.settings.settings", mock_settings),
+        ):
+            assert vault_module.all_session_vaults() == [vault_module._global_vault]

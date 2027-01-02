@@ -48,6 +48,7 @@ def register_control_routes(app: Any, state: dict[str, object], get_e2ee_session
                 "running": bool(body.get("running", False)),
                 "awaiting_approval": bool(body.get("awaiting_approval", False)),
                 "attach": str(body.get("attach", "stream")),
+                "steer_reject": bool(body.get("steer_reject", False)),
             }
         return {"ok": True}
 

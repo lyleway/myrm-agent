@@ -9,7 +9,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-internal fun ChatStreamController.runSendMessage(chatId: String, text: String) {
+internal fun ChatStreamController.runSendMessage(
+    chatId: String,
+    text: String,
+    onAccepted: () -> Unit = {},
+    onFailed: () -> Unit = {},
+) {
     if (mutableState.value.chatId != null && mutableState.value.chatId != chatId) {
         attachJob?.cancel()
         historyJob?.cancel()
@@ -36,9 +41,11 @@ internal fun ChatStreamController.runSendMessage(chatId: String, text: String) {
                     if (!result.accepted) {
                         val message = result.message ?: "No active turn accepted the message"
                         mutableState.update { it.copy(error = message, statusDetail = message) }
+                        onFailed()
                     } else {
                         appendUserLine(text)
                         mutableState.update { it.copy(error = null) }
+                        onAccepted()
                     }
                     return@launch
                 }
@@ -70,6 +77,7 @@ internal fun ChatStreamController.runSendMessage(chatId: String, text: String) {
                         ensureCurrent(job, chatId)
                         opened = true
                         mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null) }
+                        onAccepted()
                     },
                 ) { block ->
                     ensureCurrent(job, chatId)
@@ -98,6 +106,8 @@ internal fun ChatStreamController.runSendMessage(chatId: String, text: String) {
                         error = error.message ?: "Send failed",
                     )
                 }
+                // Never report failure after the stream opened so drafts cannot cause duplicate sends.
+                if (!opened) onFailed()
             }
         }
 }

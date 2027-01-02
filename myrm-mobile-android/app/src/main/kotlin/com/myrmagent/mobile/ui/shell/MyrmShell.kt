@@ -198,6 +198,13 @@ private fun IntentPairingConfirmDialog(
 ) {
     val palette = MyrmThemeTokens.colors
     val fingerprint = com.myrmagent.mobile.core.KeyFingerprint.ofPublicKeyB64(preview.desktopPublicKeyB64) ?: "-"
+    val channelKey =
+        when (preview.channel) {
+            uniffi.myrm_mobile_core.MobileChannel.LAN -> "pairing.channel_lan"
+            uniffi.myrm_mobile_core.MobileChannel.TAILSCALE -> "pairing.channel_tailscale"
+            uniffi.myrm_mobile_core.MobileChannel.SELF_HOSTED_RELAY -> "pairing.channel_self_hosted_relay"
+            uniffi.myrm_mobile_core.MobileChannel.PUBLIC_TUNNEL -> "pairing.channel_public_tunnel"
+        }
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = palette.card,
@@ -205,7 +212,7 @@ private fun IntentPairingConfirmDialog(
         text = {
             Column {
                 Text("${str("pairing.origin_label")}: ${preview.origin}", color = palette.foreground, fontSize = 13.sp)
-                Text("${str("pairing.channel_label")}: ${preview.channel.name}", color = palette.mutedForeground, fontSize = 12.sp)
+                Text("${str("pairing.channel_label")}: ${str(channelKey)}", color = palette.mutedForeground, fontSize = 12.sp)
                 Text("${str("pairing.safety_code_label")}: $fingerprint", color = palette.mutedForeground, fontSize = 12.sp)
             }
         },

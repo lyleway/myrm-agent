@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from myrm_agent_harness.core.security.filled_secrets import get_filled_secrets
 from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError
 from myrm_agent_harness.toolkits.browser.snapshot import RefReach
 from myrm_agent_harness.toolkits.browser.snapshot.aria_acquisition import restore_page_refs
@@ -115,6 +116,31 @@ class TestPasswords:
 
         assert "alice" not in capture.tree
         assert "hunter2" in capture.tree
+
+
+class TestFilledSecrets:
+    """A value the browser filled from a saved login is masked by its value, in any element and with no password field."""
+
+    _TEXT = '- textbox "Code" [ref=e1]: 123456\n- paragraph: 123456\n- paragraph: Welcome back'
+
+    async def test_a_filled_value_is_masked_in_a_plain_text_box_and_in_static_text(self) -> None:
+        page = ScriptedPage(self._TEXT)
+        get_filled_secrets().remember(page.context, "123456")
+
+        capture = await capture_scripted(page)
+
+        assert "123456" not in capture.tree
+        assert capture.tree.count('"[PASSWORD HIDDEN]"') == 2
+        assert "Welcome back" in capture.tree
+
+    async def test_a_value_filled_in_another_context_is_not_masked(self) -> None:
+        page = ScriptedPage(self._TEXT)
+        other = ScriptedPage("")
+        get_filled_secrets().remember(other.context, "123456")
+
+        capture = await capture_scripted(page)
+
+        assert capture.tree.count("123456") == 2
 
 
 class TestOpenLayers:

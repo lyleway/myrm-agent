@@ -3,7 +3,7 @@
 import logging
 
 from fastapi import APIRouter, HTTPException, status
-from myrm_agent_harness.api.security import CredentialBinding
+from myrm_agent_harness.api.security import CredentialBinding, SignOutBlockedError
 from pydantic import BaseModel
 
 from app.database.models.vault_credential import VaultCredential
@@ -136,6 +136,9 @@ async def update_credential(label: str, req: VaultCredentialUpdate) -> VaultCred
         return VaultCredentialResponse.from_orm(cred)
     except HTTPException:
         raise
+    except SignOutBlockedError as e:
+        logger.warning(f"Vault credential '{label}' was not rebound: {e}")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to update vault credential '{label}': {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update vault credential") from e
@@ -151,6 +154,9 @@ async def delete_credential(label: str) -> None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Credential '{label}' not found.")
     except HTTPException:
         raise
+    except SignOutBlockedError as e:
+        logger.warning(f"Vault credential '{label}' was not deleted: {e}")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Failed to delete vault credential '{label}': {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to delete vault credential") from e
