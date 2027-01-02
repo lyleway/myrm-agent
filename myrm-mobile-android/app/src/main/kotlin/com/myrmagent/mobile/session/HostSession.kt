@@ -21,6 +21,7 @@ import uniffi.myrm_mobile_core.MobileHubSessionsDto
 import uniffi.myrm_mobile_core.PairTokenClaimsDto
 import uniffi.myrm_mobile_core.ToolApprovalBatchDto
 import uniffi.myrm_mobile_core.parsePairTokenClaims
+import java.util.concurrent.ConcurrentHashMap
 
 /** One active host's native client, transport, coordinator, token slots, chat stream and approval queue. */
 class HostSession private constructor(
@@ -35,32 +36,38 @@ class HostSession private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableApprovals = MutableStateFlow<List<ToolApprovalBatchDto>>(emptyList())
     val approvals: StateFlow<List<ToolApprovalBatchDto>> = mutableApprovals.asStateFlow()
-    val chatController: ChatStreamController = ChatStreamController(api, scope) { batch -> addApproval(batch) }
+    val chatController: ChatStreamController = ChatStreamController(api, scope) { batch, messageId ->
+        addApproval(batch, messageId)
+    }
     val chatState: StateFlow<ChatUiState> = chatController.state
+    private val approvalMessageIds = ConcurrentHashMap<String, String>()
 
-    fun addApproval(batch: ToolApprovalBatchDto) {
+    fun addApproval(batch: ToolApprovalBatchDto, messageId: String? = null) {
+        if (!messageId.isNullOrBlank()) approvalMessageIds[batch.requestId] = messageId
         mutableApprovals.update { current ->
             if (current.any { it.requestId == batch.requestId }) current else current + batch
         }
     }
 
+    fun approvalMessageId(batchId: String): String? = approvalMessageIds[batchId]
+
     fun dismissApproval(batchId: String) {
+        approvalMessageIds.remove(batchId)
         mutableApprovals.update { current -> current.filterNot { it.requestId == batchId } }
     }
 
     fun clearApprovals() {
+        approvalMessageIds.clear()
         mutableApprovals.value = emptyList()
     }
 
     fun refreshApprovalsSnapshot(): List<ToolApprovalBatchDto> = mutableApprovals.value
 
-    fun activateHubToken(): Boolean = tokens.activateHubToken()
+    suspend fun ensureHubToken() = api.withTokenLock { tokens.ensureHubTokenLocked() }
 
-    suspend fun ensureHubToken() = tokens.ensureHubToken()
+    suspend fun ensureChatToken(chatId: String) = api.withTokenLock { tokens.ensureChatTokenLocked(chatId) }
 
-    suspend fun ensureChatToken(chatId: String) = tokens.ensureChatToken(chatId)
-
-    suspend fun refreshActiveToken(): PairTokenClaimsDto? = tokens.refreshActiveToken()
+    suspend fun refreshActiveToken(): PairTokenClaimsDto? = api.withTokenLock { tokens.refreshActiveTokenLocked() }
 
     suspend fun loadHub(): MobileHubSessionsDto = api.getHub(TokenScope.HUB)
 
@@ -72,7 +79,6 @@ class HostSession private constructor(
         if (claims?.purpose != "mobile_hub" || claims.chatId != spawned.chatId) {
             throw HostTokenUnavailableException("Spawn returned an unexpected chat token")
         }
-        client.storePairToken(spawned.token)
         tokenVault.rememberChatToken(spawned.token, spawned.chatId)
         return spawned
     }
@@ -95,6 +101,7 @@ class HostSession private constructor(
 
     override fun close() {
         chatController.reset()
+        approvalMessageIds.clear()
         mutableApprovals.value = emptyList()
         scope.cancel()
         (transport as? AutoCloseable)?.let { runCatching { it.close() } }

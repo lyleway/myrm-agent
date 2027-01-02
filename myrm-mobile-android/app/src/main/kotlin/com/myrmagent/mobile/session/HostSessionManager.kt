@@ -104,6 +104,7 @@ class HostSessionManager(
     suspend fun loadSpawnOptions(): SpawnOptionsUi? {
         val session = mutableActiveSession.value ?: return null
         val options = session.loadSpawnOptions()
+        if (mutableActiveSession.value !== session) return null
         roster.setProjects(session.record.id, options.projects)
         mutableHosts.value = roster.all()
         return options

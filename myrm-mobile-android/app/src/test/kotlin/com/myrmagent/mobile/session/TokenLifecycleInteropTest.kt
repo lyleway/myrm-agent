@@ -91,6 +91,7 @@ class TokenLifecycleInteropTest {
             assertEquals("chat-spawn-1", spawned.chatId)
             assertEquals(spawned.token, vault.savedChatToken(spawned.chatId))
             assertEquals(hubToken, vault.savedHubToken())
+            assertEquals("mobile_hub_list", session.client.pairTokenClaims()?.purpose)
 
             runBlocking { session.loadHub() }
             assertEquals("mobile_hub_list", session.client.pairTokenClaims()?.purpose)

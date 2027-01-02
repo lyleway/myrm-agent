@@ -64,6 +64,8 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val externalApprovals: StateFlow<ChatApprovalsUiState> = mutableExternalApprovals.asStateFlow()
     internal val mutableSubmitting = MutableStateFlow<Set<String>>(emptySet())
     val submitting: StateFlow<Set<String>> = mutableSubmitting.asStateFlow()
+    internal val mutableApprovalNotice = MutableStateFlow<String?>(null)
+    val approvalNotice: StateFlow<String?> = mutableApprovalNotice.asStateFlow()
     private val mutablePairingInfo = MutableStateFlow<PairingLinkInfo?>(null)
     val pairingInfo: StateFlow<PairingLinkInfo?> = mutablePairingInfo.asStateFlow()
     private val mutableNotice = MutableStateFlow<String?>(null)
@@ -108,6 +110,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableChatInput.value = ""
         mutableExternalApprovals.value = ChatApprovalsUiState()
         mutableSubmitting.value = emptySet()
+        mutableApprovalNotice.value = null
         mutableSessionState.value = null
     }
 
@@ -192,6 +195,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableHub.update { it.copy(loading = true, error = null) }
         try {
             val sessions = session.loadHub()
+            if (manager.activeSession.value !== session) return
             mutableHub.value = HubUiState(sessions = sessions)
             if (mutableSelectedChatId.value.isBlank()) {
                 mutableSelectedChatId.value = sessions.activeSessions.firstOrNull()?.chatId.orEmpty()
@@ -201,20 +205,26 @@ class MyrmViewModel(context: Context) : ViewModel() {
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
-            mutableHub.update { it.copy(loading = false, error = error.message ?: "Failed to load hub") }
+            if (manager.activeSession.value === session) {
+                mutableHub.update { it.copy(loading = false, error = error.message ?: "Failed to load hub") }
+            }
         }
     }
 
     fun refreshToken() {
+        val session = manager.activeSession.value ?: return
         viewModelScope.launch {
             try {
-                manager.refreshActiveToken()
-                mutableSessionState.value = manager.activeSession.value?.api?.sessionState()
+                session.refreshActiveToken()
+                if (manager.activeSession.value !== session) return@launch
+                mutableSessionState.value = session.api.sessionState()
                 mutableNotice.value = "Pairing token refreshed"
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Throwable) {
-                mutableNotice.value = "Token refresh failed: ${error.message ?: "unknown error"}"
+                if (manager.activeSession.value === session) {
+                    mutableNotice.value = "Token refresh failed: ${error.message ?: "unknown error"}"
+                }
             }
         }
     }

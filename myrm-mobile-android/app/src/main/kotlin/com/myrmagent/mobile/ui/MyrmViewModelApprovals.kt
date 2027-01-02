@@ -3,6 +3,7 @@ package com.myrmagent.mobile.ui
 import androidx.lifecycle.viewModelScope
 import com.myrmagent.mobile.approval.ApprovalDecisionType
 import com.myrmagent.mobile.approval.ApprovalPlanner
+import com.myrmagent.mobile.session.ApprovalResumeOutcome
 import com.myrmagent.mobile.session.ExternalApprovalDecision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -60,13 +61,37 @@ fun MyrmViewModel.submitApproval(batchId: String) {
         return
     }
     mutableSubmitting.update { it + batchId }
-    session.chatController.resolveApproval(chatId, resumeJson) { result ->
-        mutableSubmitting.update { it - batchId }
-        result.onSuccess {
-            session.dismissApproval(batchId)
-            mutableApprovals.update { list -> list.filterNot { it.batch.requestId == batchId } }
-        }.onFailure { error -> updateBatchError(batchId, error.message ?: "Approval request failed") }
-    }
+    mutableApprovalNotice.value = null
+    val messageId = session.approvalMessageId(batchId)
+    session.chatController.resolveApproval(
+        chatId = chatId,
+        resumeValueJson = resumeJson,
+        messageId = messageId,
+        onOpened = {
+            if (manager.activeSession.value === session) {
+                session.dismissApproval(batchId)
+                mutableApprovals.update { list -> list.filterNot { it.batch.requestId == batchId } }
+                mutableSubmitting.update { it - batchId }
+            }
+        },
+        onResult = { result ->
+            if (manager.activeSession.value === session) {
+                mutableSubmitting.update { it - batchId }
+                result.onSuccess { outcome ->
+                    session.dismissApproval(batchId)
+                    mutableApprovals.update { list -> list.filterNot { it.batch.requestId == batchId } }
+                    mutableApprovalNotice.value =
+                        if (outcome == ApprovalResumeOutcome.ALREADY_RESOLVED) {
+                            "Approval was already resolved elsewhere."
+                        } else {
+                            null
+                        }
+                }.onFailure { error ->
+                    updateBatchError(batchId, error.message ?: "Approval request failed")
+                }
+            }
+        },
+    )
 }
 
 fun MyrmViewModel.refreshApprovals() {
@@ -76,18 +101,22 @@ fun MyrmViewModel.refreshApprovals() {
 
 internal fun MyrmViewModel.refreshChatApprovalsInternal(chatId: String) {
     if (chatId.isBlank()) return
-    viewModelScope.launch {
-        val session = manager.activeSession.value ?: return@launch
-        mutableExternalApprovals.update { it.copy(loading = true, error = null) }
+    val vm = this
+    vm.viewModelScope.launch {
+        val session = vm.manager.activeSession.value ?: return@launch
+        vm.mutableExternalApprovals.update { it.copy(loading = true, error = null) }
         try {
             val list = session.loadChatApprovals(chatId)
-            mutableExternalApprovals.value =
+            if (!vm.isCurrentChat(session, chatId)) return@launch
+            vm.mutableExternalApprovals.value =
                 ChatApprovalsUiState(approvals = list.approvals, desktopOnly = list.desktopOnly)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
-            mutableExternalApprovals.update {
-                it.copy(loading = false, error = error.message ?: "Failed to load approvals")
+            if (vm.isCurrentChat(session, chatId)) {
+                vm.mutableExternalApprovals.update {
+                    it.copy(loading = false, error = error.message ?: "Failed to load approvals")
+                }
             }
         }
     }
@@ -99,10 +128,11 @@ fun MyrmViewModel.resolveExternalApproval(approvalId: String, decision: External
     if (key in mutableSubmitting.value) return
     mutableSubmitting.update { it + key }
     val vm = this
-    viewModelScope.launch {
+    val session = vm.manager.activeSession.value ?: return
+    vm.viewModelScope.launch {
         try {
-            val session = vm.manager.activeSession.value ?: return@launch
             session.resolveExternalApproval(chatId, approvalId, decision)
+            if (!vm.isCurrentChat(session, chatId)) return@launch
             vm.mutableExternalApprovals.update { state ->
                 state.copy(approvals = state.approvals.filterNot { it.id == approvalId }, error = null)
             }
@@ -110,11 +140,15 @@ fun MyrmViewModel.resolveExternalApproval(approvalId: String, decision: External
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
-            vm.mutableExternalApprovals.update {
-                it.copy(error = error.message ?: "External approval request failed")
+            if (vm.isCurrentChat(session, chatId)) {
+                vm.mutableExternalApprovals.update {
+                    it.copy(error = error.message ?: "External approval request failed")
+                }
             }
         } finally {
-            vm.mutableSubmitting.update { it - key }
+            if (vm.manager.activeSession.value === session) {
+                vm.mutableSubmitting.update { it - key }
+            }
         }
     }
 }

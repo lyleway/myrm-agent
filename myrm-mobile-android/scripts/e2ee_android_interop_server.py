@@ -21,6 +21,7 @@ import sys
 import time
 from pathlib import Path
 
+from android_interop_control import register_control_routes
 from android_interop_legacy import register_legacy_routes
 from android_interop_support import (
     CronSlashAliasMiddleware,
@@ -74,66 +75,7 @@ def build_app(server_root: Path, strict: bool):
 
     register_legacy_routes(app, state, secret_key, get_e2ee_session_store, E2EECryptoError)
 
-    @app.get("/healthz")
-    async def healthz() -> dict[str, object]:
-        return {"ok": True}
-
-    @app.post("/__test/forget_sessions")
-    async def forget_sessions() -> dict[str, object]:
-        store = get_e2ee_session_store()
-        async with store._lock:  # noqa: SLF001 - test control endpoint
-            store._sessions.clear()  # noqa: SLF001
-        return {"ok": True}
-
-    @app.post("/__test/arm_426")
-    async def arm_426() -> dict[str, object]:
-        state["force_426"] = True
-        return {"ok": True}
-
-    @app.post("/__test/mint_token")
-    async def control_mint_token(request: Request) -> dict[str, object]:
-        body = await request.json()
-        token = mint_token(
-            purpose=str(body.get("purpose") or "mobile_hub_list"),
-            chat_id=body.get("chat_id"),
-            ttl_seconds=int(body.get("ttl_seconds", 3600)),
-        )
-        return {"token": token}
-
-    @app.post("/__test/set_chat_state")
-    async def control_set_chat_state(request: Request) -> dict[str, object]:
-        body = await request.json()
-        chat_id = str(body.get("chat_id") or "")
-        if body.get("remove"):
-            chats().pop(chat_id, None)
-        else:
-            chats()[chat_id] = {
-                "running": bool(body.get("running", False)),
-                "awaiting_approval": bool(body.get("awaiting_approval", False)),
-                "attach": str(body.get("attach", "stream")),
-            }
-        return {"ok": True}
-
-    @app.post("/__test/set_approvals")
-    async def control_set_approvals(request: Request) -> dict[str, object]:
-        body = await request.json()
-        state["approvals"] = list(body.get("approvals", []))
-        state["desktop_only"] = int(body.get("desktop_only", 0))
-        return {"ok": True}
-
-    @app.post("/__test/set_cron_status")
-    async def control_set_cron_status(request: Request) -> dict[str, object]:
-        body = await request.json()
-        state["cron_status"] = body.get("status")
-        return {"ok": True}
-
-    @app.get("/__test/recorded")
-    async def control_recorded() -> dict[str, object]:
-        return {
-            "approval_decisions": state["approval_decisions"],
-            "cancelled": state["cancelled"],
-            "steered": state["steered"],
-        }
+    register_control_routes(app, state, get_e2ee_session_store)
 
     @app.get("/api/v1/remote-access/mobile/sessions")
     async def mobile_sessions(request: Request) -> Response:
@@ -253,6 +195,19 @@ def build_app(server_root: Path, strict: bool):
             raise HTTPException(404, "No active task found for this chat in memory")
         if mode in ("401", "403"):
             raise HTTPException(int(mode), "Attach refused")
+        if mode == "long":
+            async def long_events():
+                state["active_long_streams"] = int(state["active_long_streams"]) + 1
+                try:
+                    yield 'data: {"type":"text","data":"first"}\n\n'
+                    for index in range(1, 30):
+                        await asyncio.sleep(0.1)
+                        yield f'data: {{"type":"text","data":"late-{index}"}}\n\n'
+                finally:
+                    state["active_long_streams"] = max(0, int(state["active_long_streams"]) - 1)
+                    state["closed_long_streams"] = int(state["closed_long_streams"]) + 1
+
+            return StreamingResponse(long_events(), media_type="text/event-stream")
 
         async def events():
             yield 'data: {"type":"text","data":"hello"}\n\n'
@@ -266,12 +221,19 @@ def build_app(server_root: Path, strict: bool):
         if not isinstance(chat_id, str) or not chat_id:
             raise HTTPException(422, "chat_id required")
         require(request, "mobile_hub", chat_id)
+        state["last_agent_stream_body"] = body
+        mode = str(state["agent_stream_mode"])
+        if mode == "409":
+            raise HTTPException(409, "This approval has already been resolved.")
         if strict:
             chat = chats().setdefault(chat_id, {"running": False, "awaiting_approval": False, "attach": "stream"})
             chat["running"] = False
             chat["awaiting_approval"] = False
 
         async def events():
+            if mode == "slow":
+                yield 'data: {"type":"text","data":"opened"}\n\n'
+                await asyncio.sleep(0.4)
             yield 'data: {"type":"message_end","data":""}\n\n'
 
         return StreamingResponse(events(), media_type="text/event-stream")

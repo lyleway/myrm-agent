@@ -2,6 +2,10 @@ package com.myrmagent.mobile.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,6 +40,8 @@ class SecureApiClient(
 ) {
     var tokenActivator: TokenActivator? = null
     private val tokenMutex = Mutex()
+
+    suspend fun <T> withTokenLock(block: suspend () -> T): T = tokenMutex.withLock { block() }
 
     suspend fun ensureSession(): SessionStateDto = coordinator.ensureSession()
 
@@ -155,11 +161,13 @@ class SecureApiClient(
         extraHeaders: List<HttpHeader> = emptyList(),
         tokenScope: TokenScope = TokenScope.ACTIVE,
         chatId: String? = null,
+        onOpened: () -> Unit = {},
         onEvent: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
-        streamEventsWithPolicy(method, path, bodyJson, extraHeaders, tokenScope, chatId, onEvent)
+        streamEventsWithPolicy(method, path, bodyJson, extraHeaders, tokenScope, chatId, onOpened, onEvent)
     }
 
+    @OptIn(InternalCoroutinesApi::class)
     private suspend fun streamEventsWithPolicy(
         method: String,
         path: String,
@@ -167,6 +175,7 @@ class SecureApiClient(
         extraHeaders: List<HttpHeader>,
         tokenScope: TokenScope,
         chatId: String?,
+        onOpened: () -> Unit,
         onEvent: (String) -> Unit,
     ) {
         val normalized = method.uppercase()
@@ -203,107 +212,124 @@ class SecureApiClient(
                         current.close()
                         throw error
                     }
-                val status = stream.status
-                val headers = stream.headers
-                val contentType = headers.firstOrNull { it.name.equals("content-type", ignoreCase = true) }?.value
-                val isEventStream =
-                    status == HTTP_OK &&
-                        contentType != null &&
-                        contentType.substringBefore(';').trim().equals("text/event-stream", ignoreCase = true)
-                if (!isEventStream) {
-                    val limit =
-                        if (status.toInt() in 200..299) {
-                            ResponseLimits.MAX_BODY_BYTES
-                        } else {
-                            ResponseLimits.MAX_ERROR_BODY_BYTES
-                        }
-                    val bytes =
-                        try {
-                            try {
-                                readBounded(stream.body, limit)
-                            } finally {
-                                stream.close()
-                            }
-                        } catch (error: Throwable) {
-                            current.close()
-                            throw error
-                        }
-                    val opened =
-                        try {
-                            client.openResponse(current, HttpResponse(status, headers, bytes))
-                        } catch (error: Throwable) {
-                            current.close()
-                            throw error
-                        }
-                    if (opened.kind == ResponseKind.SESSION_UNKNOWN) {
-                        val decision = retryDecision(normalized, RetryFailureKind.SESSION_UNKNOWN)
-                        if (current.isSafeRead()) {
-                            val recoveryAttempt = current.isSessionRecoveryAttempt()
-                            if (decision.allowed && decision.requiresRehandshake && !recoveryUsed && !recoveryAttempt) {
-                                recoveryUsed = true
-                                val retry =
-                                    try {
-                                        coordinator.renewSession(generation)
-                                        prepareRetryWithToken(current, tokenScope, chatId)
-                                    } catch (error: Throwable) {
-                                        current.close()
-                                        throw error
-                                    }
-                                current.close()
-                                prepared = retry
-                                continue
-                            }
-                            current.close()
-                            throw ApiException(opened.status.toInt(), decision.reason, opened.kind)
-                        }
-                        current.close()
-                        coordinator.renewSession(generation)
-                        throw WriteSessionUnknownException(
-                            "The secure session expired on a write stream. Reconnected without replaying; verify server state.",
-                        )
-                    }
-                    if (opened.status.toInt() >= 500) {
-                        val decision = retryDecision(normalized, RetryFailureKind.SERVER_ERROR)
-                        if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
-                            transientUsed += 1
-                            current.close()
-                            continue
-                        }
-                    }
-                    current.close()
-                    throw ApiException(
-                        opened.status.toInt(),
-                        "Expected event stream, got ${opened.kind} (${opened.status}): ${bodyText(opened).take(240)}",
-                        opened.kind,
-                    )
-                }
-                val decoder =
-                    try {
-                        client.openEventStream(current, status, headers)
-                    } catch (error: Throwable) {
-                        stream.close()
-                        current.close()
-                        throw error
+                val streamJob = currentCoroutineContext().job
+                val closeOnCancel =
+                    streamJob.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
+                        if (cause != null) runCatching { stream.close() }
                     }
                 try {
-                    val input = stream.body
-                    val buffer = ByteArray(STREAM_BUFFER_BYTES)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        val events = decoder.pushChunk(buffer.copyOf(read))
-                        for (event in events) {
-                            onEvent(String(event.plaintext, Charsets.UTF_8))
+                    currentCoroutineContext().ensureActive()
+                    val status = stream.status
+                    val headers = stream.headers
+                    val contentType = headers.firstOrNull { it.name.equals("content-type", ignoreCase = true) }?.value
+                    val isEventStream =
+                        status == HTTP_OK &&
+                            contentType != null &&
+                            contentType.substringBefore(';').trim().equals("text/event-stream", ignoreCase = true)
+                    if (!isEventStream) {
+                        val limit =
+                            if (status.toInt() in 200..299) {
+                                ResponseLimits.MAX_BODY_BYTES
+                            } else {
+                                ResponseLimits.MAX_ERROR_BODY_BYTES
+                            }
+                        val bytes =
+                            try {
+                                readBounded(stream.body, limit)
+                            } catch (error: Throwable) {
+                                current.close()
+                                throw error
+                            }
+                        val opened =
+                            try {
+                                client.openResponse(current, HttpResponse(status, headers, bytes))
+                            } catch (error: Throwable) {
+                                current.close()
+                                throw error
+                            }
+                        if (opened.kind == ResponseKind.SESSION_UNKNOWN) {
+                            val decision = retryDecision(normalized, RetryFailureKind.SESSION_UNKNOWN)
+                            if (current.isSafeRead()) {
+                                val recoveryAttempt = current.isSessionRecoveryAttempt()
+                                if (decision.allowed && decision.requiresRehandshake && !recoveryUsed && !recoveryAttempt) {
+                                    recoveryUsed = true
+                                    val retry =
+                                        try {
+                                            coordinator.renewSession(generation)
+                                            prepareRetryWithToken(current, tokenScope, chatId)
+                                        } catch (error: Throwable) {
+                                            current.close()
+                                            throw error
+                                        }
+                                    current.close()
+                                    prepared = retry
+                                    continue
+                                }
+                                current.close()
+                                throw ApiException(opened.status.toInt(), decision.reason, opened.kind)
+                            }
+                            current.close()
+                            coordinator.renewSession(generation)
+                            throw WriteSessionUnknownException(
+                                "The secure session expired on a write stream. Reconnected without replaying; verify server state.",
+                            )
                         }
+                        if (opened.status.toInt() >= 500) {
+                            val decision = retryDecision(normalized, RetryFailureKind.SERVER_ERROR)
+                            if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                                transientUsed += 1
+                                current.close()
+                                continue
+                            }
+                        }
+                        current.close()
+                        throw ApiException(
+                            opened.status.toInt(),
+                            "Expected event stream, got ${opened.kind} (${opened.status}): ${bodyText(opened).take(240)}",
+                            opened.kind,
+                        )
                     }
-                    decoder.finish()
+                    val decoder =
+                        try {
+                            client.openEventStream(current, status, headers)
+                        } catch (error: Throwable) {
+                            current.close()
+                            throw error
+                        }
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        onOpened()
+                        val input = stream.body
+                        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read =
+                                try {
+                                    input.read(buffer)
+                                } catch (error: Throwable) {
+                                    currentCoroutineContext().ensureActive()
+                                    throw error
+                                }
+                            if (read < 0) break
+                            if (read == 0) continue
+                            currentCoroutineContext().ensureActive()
+                            val events = decoder.pushChunk(buffer.copyOf(read))
+                            for (event in events) {
+                                currentCoroutineContext().ensureActive()
+                                onEvent(String(event.plaintext, Charsets.UTF_8))
+                            }
+                        }
+                        currentCoroutineContext().ensureActive()
+                        decoder.finish()
+                    } finally {
+                        decoder.close()
+                        current.close()
+                    }
+                    return
                 } finally {
-                    stream.close()
-                    decoder.close()
-                    current.close()
+                    closeOnCancel.dispose()
+                    runCatching { stream.close() }
                 }
-                return
             }
         } finally {
             prepared?.close()

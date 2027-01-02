@@ -23,7 +23,7 @@ class HostTokenController(
     private val vault: HostTokenVault,
     private val executeActive: suspend (method: String, path: String, bodyJson: String?) -> OpenedResponse,
 ) : TokenActivator {
-    fun activateHubToken(): Boolean {
+    private fun activateHubTokenLocked(): Boolean {
         vault.seedFromCoreStore()
         val token = vault.savedHubToken() ?: return false
         if (!vault.isUnexpired(token)) return false
@@ -31,21 +31,21 @@ class HostTokenController(
         return true
     }
 
-    suspend fun ensureHubToken() {
-        if (activateHubToken()) return
+    suspend fun ensureHubTokenLocked() {
+        if (activateHubTokenLocked()) return
         val saved = vault.savedHubToken()
             ?: throw HostTokenUnavailableException("No hub-list token is stored for this host")
         client.storePairToken(saved)
-        val refreshed = refreshActiveToken()
+        val refreshed = refreshActiveTokenLocked()
         if (refreshed?.purpose != "mobile_hub_list") {
             throw HostTokenUnavailableException("Hub-list token refresh did not return a hub-list token")
         }
-        if (!activateHubToken()) {
+        if (!activateHubTokenLocked()) {
             throw HostTokenUnavailableException("Refreshed hub-list token is not usable")
         }
     }
 
-    suspend fun ensureChatToken(chatId: String) {
+    suspend fun ensureChatTokenLocked(chatId: String) {
         vault.seedFromCoreStore()
         if (isUsableChatToken(client.pairTokenClaims(), chatId)) return
         val saved = vault.savedChatToken(chatId)
@@ -54,7 +54,7 @@ class HostTokenController(
             client.storePairToken(saved)
             return
         }
-        ensureHubToken()
+        ensureHubTokenLocked()
         val body =
             JsonObject(
                 mapOf(
@@ -80,7 +80,7 @@ class HostTokenController(
         vault.rememberChatToken(token, chatId)
     }
 
-    suspend fun refreshActiveToken(): PairTokenClaimsDto? {
+    suspend fun refreshActiveTokenLocked(): PairTokenClaimsDto? {
         client.pairTokenClaims() ?: throw HostTokenUnavailableException("No active pairing token to refresh")
         val response = executeActive("POST", "/api/v1/remote-access/pairing-token/refresh", "{}")
         if (response.status.toInt() !in 200..299) {
@@ -100,11 +100,11 @@ class HostTokenController(
     override suspend fun activate(scope: TokenScope, chatId: String?) {
         when (scope) {
             TokenScope.ACTIVE -> Unit
-            TokenScope.HUB -> ensureHubToken()
+            TokenScope.HUB -> ensureHubTokenLocked()
             TokenScope.CHAT -> {
                 val id = chatId?.takeIf { it.isNotBlank() }
                     ?: throw HostTokenUnavailableException("Chat token scope requires a chat id")
-                ensureChatToken(id)
+                ensureChatTokenLocked(id)
             }
         }
     }

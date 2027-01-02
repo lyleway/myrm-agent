@@ -27,6 +27,7 @@ fun ApprovalsScreen(viewModel: MyrmViewModel) {
     val approvals by viewModel.approvals.collectAsStateWithLifecycle()
     val external by viewModel.externalApprovals.collectAsStateWithLifecycle()
     val submitting by viewModel.submitting.collectAsStateWithLifecycle()
+    val approvalNotice by viewModel.approvalNotice.collectAsStateWithLifecycle()
     val selectedChatId by viewModel.selectedChatId.collectAsStateWithLifecycle()
     val chat by viewModel.chat.collectAsStateWithLifecycle()
     val resumed = rememberIsResumed()
@@ -54,6 +55,13 @@ fun ApprovalsScreen(viewModel: MyrmViewModel) {
             Text(
                 "${external.desktopOnly} more approval(s) for this chat require the desktop.",
                 color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (approvalNotice != null) {
+            Text(
+                approvalNotice ?: "",
+                color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }

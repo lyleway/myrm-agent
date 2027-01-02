@@ -23,3 +23,8 @@ data class ChatUiState(
     val turnRunning: Boolean = false,
     val awaitingApproval: Boolean = false,
 )
+
+enum class ApprovalResumeOutcome {
+    ACCEPTED,
+    ALREADY_RESOLVED,
+}

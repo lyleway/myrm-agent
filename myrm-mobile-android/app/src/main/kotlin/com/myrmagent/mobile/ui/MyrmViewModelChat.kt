@@ -18,11 +18,18 @@ fun MyrmViewModel.setChatInput(text: String) {
 internal fun MyrmViewModel.currentChatId(): String? =
     mutableSelectedChatId.value.ifBlank { mutableChat.value.chatId ?: "" }.ifBlank { null }
 
+internal fun MyrmViewModel.isCurrentSession(session: HostSession): Boolean =
+    manager.activeSession.value === session
+
+internal fun MyrmViewModel.isCurrentChat(session: HostSession, chatId: String): Boolean =
+    manager.activeSession.value === session && currentChatId() == chatId
+
 fun MyrmViewModel.openChat(chatId: String) {
     if (chatId.isBlank()) return
     mutableSelectedChatId.value = chatId
     mutableChatInput.value = ""
     mutableExternalApprovals.value = ChatApprovalsUiState()
+    mutableApprovalNotice.value = null
     this.attachChat(chatId)
     this.refreshChatApprovalsInternal(chatId)
 }
@@ -33,13 +40,16 @@ fun MyrmViewModel.attachChat(chatId: String) {
 }
 
 fun MyrmViewModel.stopChat() {
-    val session = manager.activeSession.value ?: return
-    val chatId = this.currentChatId()
-    viewModelScope.launch {
+    val vm = this
+    val session = vm.manager.activeSession.value ?: return
+    val chatId = vm.currentChatId()
+    vm.viewModelScope.launch {
         if (chatId != null) {
             runCatching { session.cancelTurn(chatId) }
         }
-        session.chatController.stop()
+        if (vm.isCurrentSession(session) && (chatId == null || vm.currentChatId() == chatId)) {
+            session.chatController.stop()
+        }
     }
 }
 
@@ -60,11 +70,14 @@ internal suspend fun MyrmViewModel.refreshSpawnOptionsInternal(session: HostSess
     mutableSpawn.update { it.copy(loading = true, error = null) }
     try {
         val options = manager.loadSpawnOptions() ?: SpawnOptionsUi()
+        if (!isCurrentSession(session)) return
         mutableSpawn.value = SpawnUiState(options = options)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (error: Throwable) {
-        mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Failed to load spawn options") }
+        if (isCurrentSession(session)) {
+            mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Failed to load spawn options") }
+        }
     }
 }
 
@@ -79,7 +92,8 @@ fun MyrmViewModel.spawnChat(
         return
     }
     val vm = this
-    viewModelScope.launch {
+    val session = vm.manager.activeSession.value ?: return
+    vm.viewModelScope.launch {
         vm.mutableSpawn.update { it.copy(loading = true, error = null) }
         try {
             val effectiveAgent = agentId.ifBlank { vm.mutableSpawn.value.options.defaultAgentId ?: "" }
@@ -88,6 +102,7 @@ fun MyrmViewModel.spawnChat(
                 return@launch
             }
             val spawned = vm.manager.spawnSession(effectiveAgent, projectId?.takeIf { it.isNotBlank() }, message.trim())
+            if (!vm.isCurrentSession(session)) return@launch
             vm.mutableSpawn.update { it.copy(loading = false, error = null) }
             vm.mutableSelectedChatId.value = spawned.chatId
             vm.mutableChatInput.value = ""
@@ -98,7 +113,9 @@ fun MyrmViewModel.spawnChat(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
-            vm.mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Spawn failed") }
+            if (vm.isCurrentSession(session)) {
+                vm.mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Spawn failed") }
+            }
         }
     }
 }

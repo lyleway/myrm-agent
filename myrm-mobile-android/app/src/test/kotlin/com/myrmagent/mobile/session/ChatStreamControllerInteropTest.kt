@@ -5,14 +5,20 @@ import com.myrmagent.mobile.data.HostRoster
 import com.myrmagent.mobile.data.InMemoryCredentialStore
 import com.myrmagent.mobile.support.InteropServer
 import com.myrmagent.mobile.support.pairingLink
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.myrm_mobile_core.MobileClient
+import java.util.concurrent.atomic.AtomicLong
 
 class ChatStreamControllerInteropTest {
     private fun managerFor(server: InteropServer, store: InMemoryCredentialStore): HostSessionManager {
@@ -90,6 +96,114 @@ class ChatStreamControllerInteropTest {
             assertNull(session.chatState.value.error)
             session.chatController.stop()
             assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
+        } finally {
+            manager.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun longBlockingStreamCancellationClosesSocketAndNeverLeaksAcrossChatsOrStop() {
+        val server = InteropServer.start(strict = true)
+        val manager = managerFor(server, InMemoryCredentialStore())
+        try {
+            val session = manager.activeSession.value ?: error("active session missing")
+            server.setChatState("chat-long", running = true, attach = "long")
+            session.chatController.attach("chat-long")
+            waitFor {
+                session.chatState.value.chatId == "chat-long" &&
+                    session.chatState.value.events.any { it.text.contains("first") }
+            }
+            waitFor { server.streamStats()["active"]!!.jsonPrimitive.int >= 1 }
+
+            server.setChatState("chat-b", running = false, attach = "stream")
+            session.chatController.attach("chat-b")
+            waitFor {
+                session.chatState.value.chatId == "chat-b" &&
+                    session.chatState.value.status == StreamStatus.IDLE &&
+                    session.chatState.value.events.any { it.text.contains("hello") }
+            }
+            waitFor(3_000) { server.streamStats()["active"]!!.jsonPrimitive.int == 0 }
+            val closedAfterSwitch = server.streamStats()["closed"]!!.jsonPrimitive.int
+            assertTrue(closedAfterSwitch >= 1)
+            Thread.sleep(350)
+            assertEquals("chat-b", session.chatState.value.chatId)
+            assertTrue(session.chatState.value.events.none { it.text.startsWith("late-") })
+
+            server.setChatState("chat-long-2", running = true, attach = "long")
+            session.chatController.attach("chat-long-2")
+            waitFor {
+                session.chatState.value.chatId == "chat-long-2" &&
+                    session.chatState.value.events.any { it.text.contains("first") }
+            }
+            session.chatController.stop()
+            assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
+            waitFor(3_000) { server.streamStats()["active"]!!.jsonPrimitive.int == 0 }
+            Thread.sleep(350)
+            assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
+            assertTrue(session.chatState.value.events.none { it.text.startsWith("late-") })
+            assertTrue(server.streamStats()["closed"]!!.jsonPrimitive.int > closedAfterSwitch)
+        } finally {
+            manager.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun approvalResumeOpensEarlyHandles409AndKeepsOriginalMessageId() {
+        val server = InteropServer.start(strict = true)
+        val manager = managerFor(server, InMemoryCredentialStore())
+        try {
+            val session = manager.activeSession.value ?: error("active session missing")
+            server.setAgentStream("slow")
+            val openedAt = AtomicLong(0L)
+            val resultAt = AtomicLong(0L)
+            val firstResult = CompletableDeferred<Result<ApprovalResumeOutcome>>()
+            session.chatController.resolveApproval(
+                chatId = "chat-approval",
+                resumeValueJson = """{"decisions":[]}""",
+                messageId = "msg-77",
+                onOpened = { openedAt.set(System.nanoTime()) },
+                onResult = {
+                    resultAt.set(System.nanoTime())
+                    firstResult.complete(it)
+                },
+            )
+            runBlocking {
+                val outcome = withTimeout(5_000) { firstResult.await() }
+                assertTrue(outcome.isSuccess)
+                assertEquals(ApprovalResumeOutcome.ACCEPTED, outcome.getOrNull())
+                assertTrue(openedAt.get() > 0L)
+                assertTrue(resultAt.get() - openedAt.get() >= 200_000_000L)
+            }
+            val body = server.recorded()["last_agent_stream_body"]!!.jsonObject
+            assertEquals("msg-77", body["message_id"]!!.jsonPrimitive.content)
+
+            server.setAgentStream("409")
+            var openedOnConflict = false
+            val conflictResult = CompletableDeferred<Result<ApprovalResumeOutcome>>()
+            session.chatController.resolveApproval(
+                chatId = "chat-approval",
+                resumeValueJson = """{"decisions":[]}""",
+                messageId = "msg-78",
+                onOpened = { openedOnConflict = true },
+                onResult = { conflictResult.complete(it) },
+            )
+            runBlocking {
+                val outcome = withTimeout(5_000) { conflictResult.await() }
+                assertTrue(outcome.isSuccess)
+                assertEquals(ApprovalResumeOutcome.ALREADY_RESOLVED, outcome.getOrNull())
+            }
+            assertFalse(openedOnConflict)
+            assertEquals("Approval already resolved", session.chatState.value.statusDetail)
+
+            val block =
+                """data: {"type":"tool_approval_request","messageId":"msg-99","data":{"actionRequests":[{"action":"bash","args":{"command":"ls"}}],"reviewConfigs":[{"allowedDecisions":["approve","reject"]}],"extensions":{"approval":{"requestId":"req-99","sessionKey":"s","batchSize":1}}}}"""
+            val parsed = SseEventParser.parse(block)
+            assertTrue(parsed is ParsedSseEvent.Approval)
+            parsed as ParsedSseEvent.Approval
+            assertEquals("msg-99", parsed.messageId)
+            assertEquals("req-99", parsed.batch.requestId)
         } finally {
             manager.close()
             server.close()

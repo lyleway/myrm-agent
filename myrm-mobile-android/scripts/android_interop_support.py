@@ -85,4 +85,8 @@ def initial_state() -> dict[str, object]:
         "steered": [],
         "cron_status": None,
         "spawn_counter": 0,
+        "agent_stream_mode": "fast",
+        "last_agent_stream_body": None,
+        "active_long_streams": 0,
+        "closed_long_streams": 0,
     }

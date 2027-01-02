@@ -9,7 +9,7 @@ import uniffi.myrm_mobile_core.parseToolApprovalEvent
 sealed interface ParsedSseEvent {
     data class Summary(val type: String, val text: String) : ParsedSseEvent
 
-    data class Approval(val batch: ToolApprovalBatchDto) : ParsedSseEvent
+    data class Approval(val batch: ToolApprovalBatchDto, val messageId: String?) : ParsedSseEvent
 
     data object Ignore : ParsedSseEvent
 }
@@ -23,7 +23,12 @@ object SseEventParser {
         val type = root?.let { stringField(it, "type") } ?: "message"
         if (type == "tool_approval_request") {
             val batch = runCatching { parseToolApprovalEvent(block) }.getOrNull()
-            if (batch != null) return ParsedSseEvent.Approval(batch)
+            if (batch != null) {
+                val messageId =
+                    root?.let { stringField(it, "messageId") ?: stringField(it, "message_id") }
+                        ?.takeIf { it.isNotBlank() }
+                return ParsedSseEvent.Approval(batch, messageId)
+            }
         }
         val summary = summarize(root, payload)
         return ParsedSseEvent.Summary(type, summary.take(MAX_EVENT_PREVIEW))

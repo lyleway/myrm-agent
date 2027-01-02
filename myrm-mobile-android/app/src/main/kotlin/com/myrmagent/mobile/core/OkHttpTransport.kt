@@ -11,6 +11,7 @@ import uniffi.myrm_mobile_core.HttpResponse
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * OkHttp bridge for core-built requests. Redirects and transport-level retries are disabled so a sealed write is
@@ -96,6 +97,7 @@ class OkHttpTransport(
     }
 
     private class OkHttpStream(private val call: Call, private val response: Response) : HttpStream {
+        private val closed = AtomicBoolean(false)
         override val status: UShort = response.code.toUShort()
         override val headers: List<HttpHeader> = buildList {
             val raw = response.headers
@@ -106,10 +108,11 @@ class OkHttpTransport(
         override val body: InputStream = response.body?.byteStream() ?: ByteArray(0).inputStream()
 
         override fun close() {
+            if (!closed.compareAndSet(false, true)) return
             try {
-                response.close()
-            } finally {
                 call.cancel()
+            } finally {
+                runCatching { response.close() }
             }
         }
     }

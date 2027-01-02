@@ -18,19 +18,24 @@ class HostTokenVault(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    @Synchronized
     fun seedFromCoreStore() {
         val token = store.load(corePairKey())?.takeIf { it.isNotBlank() } ?: return
         remember(token)
     }
 
+    @Synchronized
     fun savedHubToken(): String? = store.load(hubKey())?.takeIf { it.isNotBlank() }
 
+    @Synchronized
     fun savedChatToken(chatId: String): String? = chatTokenMap()[chatId]?.takeIf { it.isNotBlank() }
 
+    @Synchronized
     fun rememberHubToken(token: String) {
         remember(token)
     }
 
+    @Synchronized
     fun rememberChatToken(token: String, chatId: String) {
         if (token.isBlank() || chatId.isBlank()) return
         val map = chatTokenMap().toMutableMap()
@@ -38,15 +43,18 @@ class HostTokenVault(
         saveChatTokenMap(map)
     }
 
+    @Synchronized
     fun rememberRefreshedToken(token: String) {
         remember(token)
     }
 
+    @Synchronized
     fun removeAll() {
         store.delete(hubKey())
         store.delete(chatTokensKey())
     }
 
+    @Synchronized
     fun isUnexpired(token: String?): Boolean {
         if (token.isNullOrBlank()) return false
         val claims = parsePairTokenClaims(token) ?: return false
@@ -54,6 +62,7 @@ class HostTokenVault(
         return nowSeconds() < exp
     }
 
+    @Synchronized
     fun claims(token: String?): PairTokenClaimsDto? = token?.let { parsePairTokenClaims(it) }
 
     private fun remember(token: String) {
