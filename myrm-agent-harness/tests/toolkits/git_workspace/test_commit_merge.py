@@ -24,6 +24,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     DeliveryError,
     DeliveryFailure,
     GitIdentity,
+    add_worktree,
     commit_all,
     commit_if_dirty,
     conflict_files,
@@ -31,6 +32,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     merge_branch,
 )
 from myrm_agent_harness.toolkits.git_workspace import commit as commit_module
+from myrm_agent_harness.toolkits.git_workspace.operations import head_branch, unfinished_operation
 from tests.support.git_probe import clear, fired, git
 
 
@@ -209,3 +211,89 @@ async def test_a_branch_name_git_could_read_as_an_option_is_never_merged(repo: P
 
     assert outcome.merged is False
     assert outcome.stderr == "Invalid branch name"
+
+
+def _create_merge_conflict(repo: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "topic")
+    (repo / "f.txt").write_text("topic\n")
+    git(repo, "commit", "-q", "-am", "topic")
+    git(repo, "checkout", "-q", "main")
+    (repo / "f.txt").write_text("main\n")
+    git(repo, "commit", "-q", "-am", "main")
+    subprocess.run(["git", "-C", str(repo), "merge", "topic"], capture_output=True, check=False)
+
+
+async def test_commit_all_refuses_unresolved_merge_and_preserves_state(repo: Path) -> None:
+    _create_merge_conflict(repo)
+    merge_head = (repo / ".git" / "MERGE_HEAD").read_text()
+    conflicted = (repo / "f.txt").read_text()
+
+    with pytest.raises(DeliveryError) as raised:
+        await commit_all(str(repo), "should refuse")
+
+    assert raised.value.reason is DeliveryFailure.UNFINISHED_OPERATION
+    assert (repo / ".git" / "MERGE_HEAD").read_text() == merge_head
+    assert (repo / "f.txt").read_text() == conflicted
+
+
+async def test_commit_all_commits_resolved_merge(repo: Path) -> None:
+    _create_merge_conflict(repo)
+    (repo / "f.txt").write_text("resolved\n")
+    git(repo, "add", "f.txt")
+
+    result = await commit_all(str(repo), "resolved merge")
+
+    assert result is not None
+    assert _out(repo, "rev-list", "--parents", "-1", "HEAD").count(" ") == 2
+    assert (repo / "f.txt").read_text() == "resolved\n"
+    assert not (repo / ".git" / "MERGE_HEAD").exists()
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+async def test_commit_all_refuses_detached_head(repo: Path, dirty: bool) -> None:
+    git(repo, "checkout", "-q", "--detach", "HEAD")
+    if dirty:
+        (repo / "extra.txt").write_text("x\n")
+
+    with pytest.raises(DeliveryError) as raised:
+        await commit_all(str(repo), "detached")
+
+    assert raised.value.reason is DeliveryFailure.DETACHED_HEAD
+
+
+async def test_commit_if_dirty_on_detached_head(repo: Path) -> None:
+    git(repo, "checkout", "-q", "--detach", "HEAD")
+    assert await commit_if_dirty(str(repo), message="m") is True
+
+    (repo / "orphan.txt").write_text("x\n")
+    assert await commit_if_dirty(str(repo), message="m") is False
+    git(repo, "add", "orphan.txt")
+    git(repo, "commit", "-q", "-m", "orphan")
+    assert await commit_if_dirty(str(repo), message="m") is False
+
+
+@pytest.mark.parametrize(
+    "marker",
+    ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "BISECT_LOG"],
+)
+async def test_operations_detects_head_branch_and_unfinished_markers(
+    repo: Path, tmp_path: Path, marker: str
+) -> None:
+    assert await head_branch(str(repo)) == "main"
+    assert await unfinished_operation(str(repo)) is None
+
+    wt = await add_worktree(str(repo), "lane", str(tmp_path / "wt"), context="test")
+    assert isinstance(wt, str)
+    git_dir = Path(_out(Path(wt), "rev-parse", "--path-format=absolute", "--git-dir"))
+    target = git_dir / marker
+    if marker.startswith("rebase-"):
+        target.mkdir()
+    else:
+        target.write_text("marker\n")
+    assert await unfinished_operation(wt) == marker
+    assert await head_branch(wt) == "lane"
+
+    git(Path(wt), "checkout", "-q", "--detach", "HEAD")
+    assert await head_branch(wt) is None
+    assert await head_branch(str(tmp_path / "missing")) is None
+    assert await unfinished_operation(str(tmp_path / "missing")) is None

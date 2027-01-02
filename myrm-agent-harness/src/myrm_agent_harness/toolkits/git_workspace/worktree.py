@@ -11,6 +11,7 @@
 - worktree_is_dirty: fail-closed check for uncommitted edits
 - delete_branch: ``branch -D``, or ``branch -d`` which refuses a branch whose commits never reached the current one
 - branch_only_commits: how many commits only one branch holds, which is what deleting it would lose
+- head_only_commits: how many commits HEAD alone holds, reachable from no branch, remote or tag
 - prune_worktrees: forget the worktrees whose directory is gone
 - unused_branch_name: a name no local branch has, so a new worktree never resets somebody's commits
 - add_exclude_pattern / exclude_directory: keep a path, or a directory inside the repository, out of its ``git status``
@@ -42,6 +43,7 @@ __all__ = [
     "classify_git_error",
     "delete_branch",
     "exclude_directory",
+    "head_only_commits",
     "is_valid_branch_name",
     "prune_worktrees",
     "remove_worktree",
@@ -228,6 +230,27 @@ async def branch_only_commits(base_dir: str, branch: str) -> int | None:
             timeout=10,
         )
     except OSError:  # git cannot be run safely here, ran out of time, or the directory is gone
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        return int(result.stdout.strip())
+    except ValueError:
+        return None
+
+
+async def head_only_commits(worktree_path: str) -> int | None:
+    """How many commits are reachable from ``HEAD`` and from no branch, remote-tracking branch or tag.
+
+    Returns ``None`` when git cannot answer, so callers fail closed and preserve the worktree.
+    """
+    try:
+        result = await run_git(
+            ("rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--tags"),
+            cwd=worktree_path,
+            timeout=10,
+        )
+    except OSError:
         return None
     if result.returncode != 0:
         return None

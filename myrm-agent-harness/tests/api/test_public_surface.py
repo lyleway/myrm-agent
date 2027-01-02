@@ -178,6 +178,7 @@ _GIT_WORKSPACE_SURFACE = frozenset(
         "create_pull_request",
         "delete_branch",
         "git_environment",
+        "head_only_commits",
         "initialize_worktree",
         "is_valid_branch_name",
         "merge_branch",

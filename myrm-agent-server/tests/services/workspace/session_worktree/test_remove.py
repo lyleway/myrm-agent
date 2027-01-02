@@ -30,7 +30,7 @@ from app.database.models import ChatWorktree
 from app.services.agent.turn_lease import hold_chat
 from app.services.workspace.session_worktree import remove, store
 from app.services.workspace.session_worktree.isolate import isolate_chat
-from app.services.workspace.session_worktree.remove import remove_copy
+from app.services.workspace.session_worktree.remove import dispose_chat_worktrees, remove_copy
 from app.services.workspace.session_worktree.types import SessionWorktreeError, SessionWorktreeFailure
 from tests.support.session_worktree_kit import ChatFactory, GitRunner, RepoFactory, copy_record, read_chat
 
@@ -370,6 +370,20 @@ class TestARefusedRemoval:
         assert refused.value.reason is SessionWorktreeFailure.REMOVE_FAILED
         assert [item.id for item in await store.list_records(chat_id)] == [record.id]
         assert (await read_chat(chat_id)).workspace_dir == record.path
+
+
+async def test_a_detached_head_with_own_commit_is_kept_when_saving_for_deletion(
+    make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner
+) -> None:
+    chat_id, _, record = await _isolated(make_repo, make_chat)
+    git(record.path, "checkout", "-q", "--detach", "HEAD")
+    _commit(git, record.path, "detached.txt")
+
+    await dispose_chat_worktrees([chat_id])
+
+    assert os.path.isdir(record.path)
+    assert (Path(record.path) / "detached.txt").exists()
+    assert [item.id for item in await store.list_records(chat_id)] == [record.id]
 
 
 async def _no_removal(base_dir: str, path: str, *, context: str) -> bool:

@@ -84,6 +84,23 @@ class TestDelivering:
         assert response.status_code == 409
         assert reason_of(response.json()) == "no-remote"
 
+    async def test_pushing_an_lfs_repository_is_refused_with_409_and_pushes_nothing(
+        self, client: httpx.AsyncClient, make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner, bare_remote: Path
+    ) -> None:
+        chat_id, repo, worktree = await _isolated(client, make_repo, make_chat)
+        git(repo, "remote", "add", "origin", str(bare_remote))
+        (Path(worktree["path"]) / ".gitattributes").write_text("*.bin filter=lfs diff=lfs merge=lfs -text\n", encoding="utf-8")
+        commit = await client.post(f"{PREFIX}/chats/{chat_id}/{worktree['id']}/commit", json={"message": "Add LFS"})
+        assert commit.status_code == 200
+        base = f"{PREFIX}/chats/{chat_id}/{worktree['id']}"
+        shown = await client.get(f"{base}/push-target")
+
+        response = await client.post(f"{base}/push", json={"expected_url": shown.json()["url"]})
+
+        assert response.status_code == 409
+        assert reason_of(response.json()) == "lfs-unsupported"
+        assert git(bare_remote, "branch", "--list") == ""
+
     async def test_a_pull_request_that_cannot_be_opened_answers_with_the_reason_and_no_url(
         self, client: httpx.AsyncClient, make_repo: RepoFactory, make_chat: ChatFactory, git: GitRunner, bare_remote: Path
     ) -> None:

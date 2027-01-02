@@ -1,6 +1,7 @@
 """Deliver a branch: show where it would go, push it, open a pull request when the machine can.
 
 [INPUT]
+- lfs::tracks_lfs (POS: refuse pushing Git LFS repositories before opening the network)
 - runner::run_git / run_git_network / run_process / git_environment (POS: every process, under the hardened profile)
 - remote (POS: which transport a remote URL needs, what a person may be shown, where to open a pull request by hand)
 - core.security.safe_git (POS: the hardened argv, whose configuration the ``gh`` child process inherits)
@@ -26,6 +27,7 @@ import shutil
 
 from myrm_agent_harness.core.security.safe_git import NETWORK_GIT_ENV, hardened_git_argv_async
 
+from .lfs import tracks_lfs
 from .remote import RemoteLocation, compare_url, display_url, parse_remote_url, web_url
 from .runner import delivery_errors, git_environment, run_git, run_git_network, run_process
 from .types import MESSAGE_CHARS, DeliveryError, DeliveryFailure, PullRequestResult, PushTarget
@@ -128,6 +130,8 @@ async def push_branch(
         raise DeliveryError(DeliveryFailure.REMOTE_CHANGED, target.url[:MESSAGE_CHARS])
     refspec = f"refs/heads/{branch}:refs/heads/{branch}"
     with delivery_errors():
+        if await tracks_lfs(worktree_path):
+            raise DeliveryError(DeliveryFailure.LFS_UNSUPPORTED)
         result = await run_git_network(
             ("push", "--set-upstream", remote, refspec),
             cwd=worktree_path,

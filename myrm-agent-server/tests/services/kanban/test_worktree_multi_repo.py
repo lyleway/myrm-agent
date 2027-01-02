@@ -367,3 +367,24 @@ async def test_cleaning_up_keeps_a_worktree_with_unsaved_edits_and_still_removes
     assert (in_web / "unsaved.txt").exists()
     assert await cleanup_worktree(store, task, force=True) is True
     assert not _worktree(web).exists()
+
+
+async def test_multi_repo_worktrees_cut_from_target_branch_when_present_else_head(
+    store: InMemoryKanbanStore, repos: tuple[Path, Path]
+) -> None:
+    api, web = repos
+    _git(api, "checkout", "-q", "-b", "feature-x")
+    (api / "api-feat.txt").write_text("feat\n", encoding="utf-8")
+    _git(api, "add", "api-feat.txt")
+    _git(api, "commit", "-q", "-m", "api feat")
+    _git(api, "checkout", "-q", "main")
+    for repo in repos:
+        (repo / "main-only.txt").write_text("main\n", encoding="utf-8")
+        _git(repo, "add", "main-only.txt")
+        _git(repo, "commit", "-q", "-m", "main only")
+    task = await _task(store, api, web, branch="feature-x")
+
+    in_api, in_web = await _open_worktrees(store, task)
+
+    assert (in_api / "api-feat.txt").exists() and not (in_api / "main-only.txt").exists()
+    assert (in_web / "main-only.txt").exists()

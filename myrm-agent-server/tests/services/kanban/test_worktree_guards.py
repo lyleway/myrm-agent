@@ -144,3 +144,42 @@ async def test_a_target_branch_git_could_read_as_an_option_is_refused_before_git
 
     assert await _ensure_target_branch_checked_out(str(repo), name) is False
     assert started == []
+
+
+async def test_an_unresolved_merge_in_a_task_worktree_is_not_committed_or_landed(repo: Path) -> None:
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "main", task_id="taskCONF")
+    created = await create_worktree(str(repo), "main", task.task_id)
+    assert isinstance(created, str)
+    wt = Path(created)
+    (wt / "a.txt").write_text("task\n", encoding="utf-8")
+    assert _git(wt, "commit", "-q", "-am", "task edit").returncode == 0
+    (repo / "a.txt").write_text("main\n", encoding="utf-8")
+    assert _git(repo, "commit", "-q", "-am", "main edit").returncode == 0
+    assert _git(wt, "merge", "main").returncode != 0
+
+    outcome = await merge_task_worktree(store, task)
+
+    assert outcome == (False, [])
+    assert wt.exists()
+    assert (wt / ".git").exists()
+    assert _git(wt, "rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0
+    assert "<<<<<<<" not in (repo / "a.txt").read_text(encoding="utf-8")
+
+
+async def test_a_detached_head_with_own_commit_in_a_task_worktree_is_preserved(repo: Path) -> None:
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "main", task_id="taskDETA")
+    created = await create_worktree(str(repo), "main", task.task_id)
+    assert isinstance(created, str)
+    wt = Path(created)
+    assert _git(wt, "checkout", "-q", "--detach", "HEAD").returncode == 0
+    (wt / "detached.txt").write_text("keep\n", encoding="utf-8")
+    assert _git(wt, "add", "detached.txt").returncode == 0
+    assert _git(wt, "commit", "-q", "-m", "detached work").returncode == 0
+
+    outcome = await merge_task_worktree(store, task)
+
+    assert outcome == (False, [])
+    assert wt.exists()
+    assert (wt / "detached.txt").read_text(encoding="utf-8") == "keep\n"

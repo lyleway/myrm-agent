@@ -43,10 +43,14 @@ export function useWorktreeFailureText(): (failure: WorktreeFailure) => string {
       case 'detached-head':
       case 'invalid-branch':
         return t('failures.noBranch');
+      case 'unfinished-operation':
+        return t('failures.unfinishedOperation');
       case 'no-remote':
         return t('failures.noRemote');
       case 'unsupported-remote':
         return t('failures.unsupportedRemote');
+      case 'lfs-unsupported':
+        return t('failures.lfsUnsupported');
       case 'remote-changed':
         return t('failures.remoteChanged');
       case 'rejected':

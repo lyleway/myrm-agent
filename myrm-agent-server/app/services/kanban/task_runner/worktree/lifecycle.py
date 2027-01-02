@@ -36,6 +36,7 @@ from myrm_agent_harness.api.git_workspace import (
     is_valid_branch_name,
     merge_branch,
     merge_lock,
+    run_git,
 )
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
 
@@ -105,8 +106,18 @@ def worktree_dir(base_dir: str, branch: str, task_id: str) -> str:
     return os.path.join(base_dir, WORKTREE_DIR_NAME, f"{safe_name}-{task_id[:8]}")
 
 
+async def _local_branch_exists(base_dir: str, branch: str) -> bool:
+    if not is_valid_branch_name(branch):
+        return False
+    try:
+        result = await run_git(("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"), cwd=base_dir, timeout=10)
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 async def create_worktree(base_dir: str, branch: str, task_id: str) -> str | WorktreeCreateError:
-    """Create a per-task worktree. Returns path on success or structured error."""
+    """Create a per-task worktree cut from the target branch tip when present, else HEAD."""
     worktree_path = worktree_dir(base_dir, branch, task_id)
     unique_branch = _worktree_branch_name(branch, task_id)
 
@@ -114,11 +125,13 @@ async def create_worktree(base_dir: str, branch: str, task_id: str) -> str | Wor
         logger.info("Worktree already exists at %s for task %s", worktree_path, task_id[:8])
         return worktree_path
 
+    start_point = f"refs/heads/{branch}" if await _local_branch_exists(base_dir, branch) else "HEAD"
     return await add_worktree(
         base_dir,
         unique_branch,
         worktree_path,
         context="kanban task",
+        start_point=start_point,
         exclude_dir_name=WORKTREE_DIR_NAME,
     )
 

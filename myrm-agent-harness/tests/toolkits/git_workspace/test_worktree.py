@@ -28,6 +28,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     WorktreeErrorReason,
     add_worktree,
     delete_branch,
+    head_only_commits,
     is_valid_branch_name,
     remove_worktree,
     unused_branch_name,
@@ -328,3 +329,15 @@ async def test_a_branch_listing_cut_by_the_output_cap_raises_because_the_name_ma
 
     with pytest.raises(OSError, match="too many branches"):
         await unused_branch_name(str(repo), "lane")
+
+
+async def test_head_only_commits_counts_unreachable_detached_commits(repo: Path, tmp_path: Path) -> None:
+    assert await head_only_commits(str(repo)) == 0
+    git(repo, "checkout", "-q", "--detach", "HEAD")
+    assert await head_only_commits(str(repo)) == 0
+
+    (repo / "detached.txt").write_text("x\n")
+    git(repo, "add", "detached.txt")
+    git(repo, "commit", "-q", "-m", "detached commit")
+    assert await head_only_commits(str(repo)) == 1
+    assert await head_only_commits(str(tmp_path / "missing")) is None

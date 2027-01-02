@@ -496,3 +496,16 @@ async def test_gh_runs_git_under_the_hardened_configuration_of_the_repository(
     for line in (*_NO_PROMPT, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_SPINNER_DISABLED=1", "NO_COLOR=1"):
         assert line in environment
     assert any(line.startswith("GIT_CONFIG_PARAMETERS=") and "core.fsmonitor=" in line for line in environment)
+
+
+async def test_push_branch_rejects_lfs_before_network(
+    repo: Path, bare_remote: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".gitattributes").write_text("*.bin filter=lfs diff=lfs merge=lfs -text\n", encoding="utf-8")
+    git(repo, "add", ".gitattributes")
+    git(repo, "commit", "-q", "-m", "enable lfs")
+    _attach(repo, bare_remote)
+    async def never(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("network must not be opened for LFS")
+    monkeypatch.setattr(delivery_module, "run_git_network", never)
+    assert (await _failure(push_branch(str(repo)))).reason is DeliveryFailure.LFS_UNSUPPORTED

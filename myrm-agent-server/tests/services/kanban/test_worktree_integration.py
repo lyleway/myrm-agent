@@ -514,3 +514,30 @@ async def test_merge_auto_commit_without_git_identity(tmp_path: Path, monkeypatc
     assert conflicts == []
     author = _run_git(repo, "log", "-1", "--format=%an <%ae>").stdout.strip()
     assert author == "Myrm Agent <agent@myrm.local>"
+
+
+@pytest.mark.asyncio
+async def test_create_worktree_cuts_from_existing_target_branch_tip(git_repo: Path) -> None:
+    _run_git(git_repo, "checkout", "-q", "-b", "feature-x")
+    (git_repo / "feature-only.txt").write_text("feat\n", encoding="utf-8")
+    _commit_in(git_repo, "feature commit")
+    _run_git(git_repo, "checkout", "-q", "main")
+    (git_repo / "main-only.txt").write_text("main\n", encoding="utf-8")
+    _commit_in(git_repo, "main commit")
+
+    wt = await create_worktree(str(git_repo), "feature-x", "t-exist")
+
+    assert isinstance(wt, str)
+    assert (Path(wt) / "feature-only.txt").exists()
+    assert not (Path(wt) / "main-only.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_create_worktree_cuts_from_head_when_target_branch_missing(git_repo: Path) -> None:
+    (git_repo / "main-only.txt").write_text("main\n", encoding="utf-8")
+    _commit_in(git_repo, "main commit")
+
+    wt = await create_worktree(str(git_repo), "new-target", "t-miss")
+
+    assert isinstance(wt, str)
+    assert (Path(wt) / "main-only.txt").exists()

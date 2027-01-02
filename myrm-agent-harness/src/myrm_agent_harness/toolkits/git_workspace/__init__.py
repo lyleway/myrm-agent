@@ -12,7 +12,7 @@
 - git_environment / run_git / merge_lock / ProcessResult: run one hardened command with bounded output; serialise merges
   into one repository
 - is_valid_branch_name / add_worktree / remove_worktree / worktree_is_dirty / delete_branch / unused_branch_name /
-  branch_only_commits / prune_worktrees: linked worktrees and the branches they carry
+  branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and the branches they carry
 - commit_all / commit_if_dirty / identity_settings: stage everything and commit
 - merge_branch / conflict_files / abort_merge: merge one branch into the checked-out one
 - repository_status / change_diffs / commits_ahead: what a working tree holds against its branch
@@ -55,6 +55,7 @@ from .worktree import (
     add_worktree,
     branch_only_commits,
     delete_branch,
+    head_only_commits,
     is_valid_branch_name,
     prune_worktrees,
     remove_worktree,
@@ -91,6 +92,7 @@ __all__ = [
     "create_pull_request",
     "delete_branch",
     "git_environment",
+    "head_only_commits",
     "identity_settings",
     "initialize_worktree",
     "is_valid_branch_name",

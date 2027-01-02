@@ -59,6 +59,9 @@ describe('useWorktreeFailureText', () => {
     expect(texts.get('unsupported-remote')).toBe(
       'Pushing over plain http is not supported. Use an https or ssh remote.',
     );
+    expect(texts.get('lfs-unsupported')).toMatch(/terminal/i);
+    expect(texts.get('unfinished-operation')).not.toBe(texts.get('detached-head'));
+    expect(texts.get('unfinished-operation')).not.toBe(texts.get('failed'));
   });
 
   it('is written in both languages, not one language twice', () => {
@@ -69,5 +72,6 @@ describe('useWorktreeFailureText', () => {
       expect(chinese.get(failure), failure).not.toBe(english.get(failure));
     }
     expect(chinese.get('chat-busy')).toBe('Agent 还在工作。请等回复结束后重试。');
+    expect(chinese.get('lfs-unsupported')).toContain('终端');
   });
 });
