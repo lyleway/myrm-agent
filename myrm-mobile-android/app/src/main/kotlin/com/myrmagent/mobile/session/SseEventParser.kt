@@ -105,12 +105,15 @@ object SseEventParser {
             }
         val detail =
             when (type) {
-                "tool_failure" -> field(root, data, "error") ?: items?.firstOrNull()?.second
+                "tool_failure" -> field(root, data, "error") ?: itemSummary(items)
                 "tool_cancelled" -> field(root, data, "cancel_reason")
-                else -> items?.firstOrNull()?.second
+                else -> itemSummary(items)
             }
         return ParsedSseEvent.ToolProgress(id, label, status, detail)
     }
+
+    private fun itemSummary(items: List<Pair<String, String?>>?): String? =
+        items?.firstOrNull()?.let { it.second ?: it.first }
 
     private fun parseProgressSteps(value: JsonElement?): List<ChatToolProgress> {
         val array = value as? JsonArray ?: return emptyList()
@@ -131,7 +134,7 @@ object SseEventParser {
                 id = id,
                 label = label,
                 status = stringField(obj, "status") ?: "running",
-                detail = parsedItems?.firstOrNull()?.second,
+                detail = itemSummary(parsedItems),
             )
         }
     }

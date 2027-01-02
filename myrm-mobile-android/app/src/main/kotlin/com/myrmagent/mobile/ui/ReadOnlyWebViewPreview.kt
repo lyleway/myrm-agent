@@ -30,7 +30,6 @@ fun ReadOnlyWebViewPreview(html: String, modifier: Modifier = Modifier) {
                     settings.allowContentAccess = false
                     settings.javaScriptEnabled = false
                     settings.domStorageEnabled = false
-                    settings.databaseEnabled = false
                     settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.setSupportMultipleWindows(false)
                     settings.setGeolocationEnabled(false)
