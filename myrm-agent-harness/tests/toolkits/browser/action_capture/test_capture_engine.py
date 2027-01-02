@@ -44,13 +44,22 @@ def engine() -> ActionCaptureEngine:
 
 
 class _DummyPage:
-    """Page stub recording screenshot calls for hover/screenshot assertions."""
+    """Page stub recording screenshot calls and the masks each was taken with."""
 
     def __init__(self) -> None:
         self.screenshot_calls: int = 0
+        self.mask_sets: list[object] = []
+
+    @property
+    def frames(self) -> list[object]:
+        return []
+
+    def locator(self, selector: str) -> str:
+        return selector
 
     async def screenshot(self, **kwargs: object) -> bytes:
         self.screenshot_calls += 1
+        self.mask_sets.append(kwargs["mask"])
         return b"png-bytes"
 
 
@@ -210,6 +219,7 @@ async def test_non_hover_action_takes_screenshot() -> None:
     assert steps[0].action == ActionType.CLICK
     assert steps[0].screenshot_b64 == "cG5nLWJ5dGVz"  # base64("png-bytes")
     assert page.screenshot_calls == 1
+    assert page.mask_sets[0] is not None  # the step keeps the image, so it is taken with its password masks
 
 
 async def test_press_step_carries_modifiers() -> None:

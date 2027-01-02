@@ -28,8 +28,8 @@ The driver resolves a box when it takes the image, so a frame attached after the
 that goes away between listing the frames and the driver resolving their masks (it detaches, or the process of a
 cross-site frame closes) fails the whole call. A repeat therefore names no frame: its masks are the page's own password
 fields, its head and the boxes, which no frame going away can fail. A fresh listing would be failed by the next frame to
-go away, so a churn that outlasts an attempt would never let one through. The repeats go on until the call gets through
-or the budget is spent.
+go away, so a churn that outlasts an attempt would never let one through. The repeat is the last attempt: a repeat that
+meets a frame going away again gives up, so no image leaves a page without its masks.
 """
 
 from __future__ import annotations
@@ -66,9 +66,6 @@ REQUESTED_BUDGET_S = 10.0
 # The driver reads a timeout of 0 as none, so a call that starts after its budget ran out still asks for one.
 _MIN_TIMEOUT_MS = 1.0
 
-# Between two calls of a repeated capture, so a frame that keeps going away does not turn the repeats into a busy loop.
-_RETRY_PAUSE_S = 0.02
-
 _UNANSWERED_HINT = "A frame on the page may be stuck. Read the page as text instead, or open another page."
 
 
@@ -96,7 +93,6 @@ async def capture_page_screenshot(
     budget_s: float,
     image_type: _ImageType = "png",
     quality: int | None = None,
-    mask_passwords: bool = True,
 ) -> bytes:
     """Take the viewport screenshot of a page, waiting at most ``budget_s`` seconds for it.
 
@@ -105,8 +101,6 @@ async def capture_page_screenshot(
         budget_s: Seconds the caller may be kept waiting, a request that waits for an earlier one on the page included.
         image_type: Image format.
         quality: JPEG quality. Only with ``image_type="jpeg"``: the driver rejects it for PNG.
-        mask_passwords: Paint over the password fields of the page's document and of every frame in it, and over every
-            embedded frame of the page. ``False`` only for an image shown solely to the person operating the page.
 
     Raises:
         ScreenshotUnavailableError: No image within the budget, or an earlier request on the page is stalled.
@@ -121,11 +115,7 @@ async def capture_page_screenshot(
     if remaining_s <= 0:
         raise ScreenshotUnavailableError(f"The budget of {budget_s:g} s ran out waiting for an earlier screenshot.")
 
-    request = _Request(
-        asyncio.create_task(
-            _take(page, deadline, image_type=image_type, quality=quality, mask_passwords=mask_passwords)
-        )
-    )
+    request = _Request(asyncio.create_task(_take(page, deadline, image_type=image_type, quality=quality)))
     _IN_FLIGHT[page] = request
     request.task.add_done_callback(partial(_settle, page, request))
 
@@ -150,40 +140,48 @@ def _no_image(budget_s: float) -> ScreenshotUnavailableError:
     return ScreenshotUnavailableError(f"No screenshot within {budget_s:g} s. {_UNANSWERED_HINT}")
 
 
-async def _take(
-    page: Page, deadline: float, *, image_type: _ImageType, quality: int | None, mask_passwords: bool
-) -> bytes:
+async def _take(page: Page, deadline: float, *, image_type: _ImageType, quality: int | None) -> bytes:
     """Ask the driver for the image, masking the password fields of the page and of the frames it has.
 
-    The first attempt masks every frame of a fresh listing. A frame that goes away under those masks fails the whole
-    call, so the repeats name no frame: the page's own document, its head and the boxes, which no frame going away can
-    fail. Frames still going away when the deadline passes count as a timeout, which the caller reports like any other
-    missing image.
+    The first attempt masks every frame of a fresh listing. A frame that goes away under those masks fails the call, so
+    its one repeat names no frame: the page's own document, its head and the boxes, which no frame going away can fail.
+    A repeat that meets a frame going away again gives up with a missing image, so no attempt takes an unmasked one.
     """
     from patchright.async_api import Error as PlaywrightError
 
     loop = asyncio.get_running_loop()
-    repeating = False
-    while True:
-        try:
-            masks = None
-            if mask_passwords:
-                masks = _page_document_masks(page) if repeating else _password_masks(page)
-            return await page.screenshot(
-                type=image_type,
-                quality=quality,
-                full_page=False,
-                mask=masks,
-                # Frees a slow but alive page; a stalled one mostly ignores it, which is what the bounded wait is for.
-                timeout=max(_MIN_TIMEOUT_MS, (deadline - loop.time()) * 1000),
-            )
-        except PlaywrightError as error:
-            if not (mask_passwords and _frame_vanished(error, page)):
-                raise
-            if deadline <= loop.time():
-                raise TimeoutError("Frames kept going away until the budget ran out") from error
-            repeating = True
-        await asyncio.sleep(_RETRY_PAUSE_S)
+    try:
+        return await _screenshot(page, deadline, image_type=image_type, quality=quality, masks=_password_masks(page))
+    except PlaywrightError as error:
+        if not _frame_vanished(error, page):
+            raise
+        if deadline <= loop.time():
+            raise TimeoutError("A frame went away under the masks and the budget ran out") from error
+    # The repeat is the last attempt. It names no frame, so a frame going away cannot fail it; should the driver report
+    # one anyway, the call gives up with a missing image rather than loop.
+    try:
+        return await _screenshot(
+            page, deadline, image_type=image_type, quality=quality, masks=_page_document_masks(page)
+        )
+    except PlaywrightError as error:
+        if _frame_vanished(error, page):
+            raise TimeoutError("Frames kept going away under the repeat's masks") from error
+        raise
+
+
+async def _screenshot(
+    page: Page, deadline: float, *, image_type: _ImageType, quality: int | None, masks: list[Locator]
+) -> bytes:
+    """One call to the driver, bounded by what is left of the budget."""
+    loop = asyncio.get_running_loop()
+    return await page.screenshot(
+        type=image_type,
+        quality=quality,
+        full_page=False,
+        mask=masks,
+        # Frees a slow but alive page; a stalled one mostly ignores it, which is what the bounded wait is for.
+        timeout=max(_MIN_TIMEOUT_MS, (deadline - loop.time()) * 1000),
+    )
 
 
 def _password_masks(page: Page) -> list[Locator]:

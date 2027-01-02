@@ -24,7 +24,7 @@
 | `artifact_share.py` | 域模块 | ArtifactShareRecord（分享链接生命周期登记：fingerprint/过期/撤销时间戳） | ✅ |
 | `artifact_app.py` | 域模块 | ArtifactApp（已安装为应用的工件）· ArtifactAppGrant（每个能力的最近一次决定：decision / 声明范围 / 决定时的版本哈希，`(artifact_id, capability)` 唯一）· ArtifactAppActivity（桥调用的元数据记录：能力 / 结果 / 简短标签，不含请求体、响应体、通知正文与提示词）· ArtifactAppAiUsage（`ai` 能力每次模型调用的花费，调用前先按上界记一笔、完成后改记实际值；卸载应用时保留，超过 8 天的行在写入时清理） | ✅ |
 | `fission.py` | 域模块 | FissionTaskRecord（高并发子代理执行图持久化，防刷新丢失） | ✅ |
-| `vault_credential.py` | 域模块 | VaultCredential | ✅ |
+| `vault_credential.py` | 域模块 | VaultCredential（填写绑定 `origin`、`desktop_app_id`，两者皆 NULL 即未绑定） | ✅ |
 | `web_push_subscription.py` | 域模块 | WebPushSubscription（Web Push VAPID 订阅） | ✅ |
 | `memory.py` | 域模块 | ProfileAttribute, PendingMemory, SharedContextModel, SharedContextBindingModel, SharedContextWriteProposalModel, MemoryOperationEventModel, MemoryHealthSnapshotModel, MemoryMigrationProvenanceModel, MemoryImportDryRunModel, MemoryImportBatchModel, MemoryImportItemModel, MemoryArchiveRestoreBatchModel, MemoryArchiveRestoreItemModel；导入审查和归档恢复模型持久化 dry-run、确认批次、回滚状态和清理所需时间字段 | ✅ |
 | `config.py` | 域模块 | UserConfig | ✅ |
@@ -48,7 +48,7 @@
 | `wiki_evidence_metric.py` | 域模块 | WikiEvidenceMetricEvent（证据链观测事件：surface/open/close/query/dropped/quality_outcome_negative，含 `context_key` 口径隔离与 retention 查询索引） | ✅ |
 | `wiki_source_ledger.py` | 域模块 | WikiSourceLedgerEntry（外部知识源逐条导入台账：`agent_scope+source+item_key` 主键，记录远端版本、导入状态、保真度与 raw 路径，支撑可续传回填、远端删除检测与导入报告） | ✅ |
 | `faq.py` | 域模块 | FaqCorpus（per-agent FAQ 语料库配置）, FaqEntry（Q&A 条目）, FaqHitLog（命中/未命中追踪记录） | ✅ |
-| `outbound_action_ledger.py` | 域模块 | OutboundActionLedgerModel（外发动作只追加台账：目标、脱敏摘要+哈希、渠道、会话/trace/agent 链接、结局 delivered/unconfirmed/failed/blocked）；提供 `record_outbound_action`、`schedule_outbound_ledger_write` 与 `record_dispatch_outcome`（已接 `_deliver` 三态退出、出站风控门 `blocked` 及 R15 回访入队），写前经 G3 脱敏，全文留在 channel_messages | ✅ |
+| `outbound_action_ledger.py` | 域模块 | OutboundActionLedgerModel（外发动作只追加台账：目标、渠道、会话/trace/agent 链接、结局 delivered/unconfirmed/failed/blocked、错误详情（失败记异常类名，拦截记规则名）；任何结局都不存正文：摘要与哈希等于留存正文，异常文字可能把正文回显在报错里）；提供 `record_outbound_action` 与 `schedule_outbound_ledger_write`（已接 `_deliver` 三态退出与出站风控门 `blocked`），目标与错误详情写前经 G3 脱敏，全文留在 channel_messages；账本目前没有读取方，用户可见的回看面待有调用方时再建 | ✅ |
 
 ## 模块依赖
 

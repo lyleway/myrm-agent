@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.dref.types import BBox, ElementRef, SnapshotMeta
 from myrm_agent_harness.toolkits.computer_use.perception.ax_result import AxFailure, AxInvokeResult
@@ -25,6 +26,15 @@ from myrm_agent_harness.toolkits.computer_use.types import ActionResult
 
 # The native route refused the fill, which proves nothing was typed; only then may the coordinate path type it.
 _UNSUPPORTED = AxInvokeResult.failed(AxFailure.UNSUPPORTED, "AX failed")
+# The application the snapshot shows; every credential in these tests is bound to it.
+_APP_ID = "com.example.login"
+
+
+def _vault() -> MagicMock:
+    """A vault whose every label is bound to the application in front, as the snapshot reports it."""
+    vault = MagicMock()
+    vault.binding_of.return_value = CredentialBinding.of(origin=None, desktop_app_id=_APP_ID)
+    return vault
 
 
 @pytest.fixture
@@ -48,7 +58,7 @@ def _setup_session_with_ref(
 ) -> tuple[str, ElementRef]:
     """Give the session a fresh snapshot holding one field (a password input by default); returns its @dref id and element."""
     session._last_snapshot_time = time.time()
-    meta = SnapshotMeta(ref_count=1, app_name="Login", window_title="Sign in", scope="foreground")
+    meta = SnapshotMeta(ref_count=1, app_name="Login", window_title="Sign in", scope="foreground", app_id=_APP_ID)
     field = ElementRef(ref_id="c0", role=role, name=name, bbox=bbox or BBox(0, 0, 100, 30), backend_key="key0")
     (ref_id,) = session._refs.adopt({"c0": field}, meta)
     return ref_id, session._refs.resolve(ref_id).element
@@ -64,7 +74,7 @@ async def test_fill_credential_resolves_password(mock_backend, mock_config):
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.return_value = "s3cret_p@ss"
         mock_get_vault.return_value = vault
         mock_invoke.return_value.success = True
@@ -90,7 +100,7 @@ async def test_fill_credential_resolves_totp(mock_backend, mock_config):
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_totp_token.return_value = "123456"
         mock_get_vault.return_value = vault
         mock_invoke.return_value.success = True
@@ -112,7 +122,7 @@ async def test_fill_credential_missing_label_returns_error(mock_backend, mock_co
     ref_id, _ = _setup_session_with_ref(session)
 
     with patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault:
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.side_effect = KeyError("Credential label 'unknown' not found in vault.")
         mock_get_vault.return_value = vault
 
@@ -129,7 +139,7 @@ async def test_fill_credential_no_password_returns_error(mock_backend, mock_conf
     ref_id, _ = _setup_session_with_ref(session)
 
     with patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault:
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.side_effect = ValueError("Credential 'aws' does not have a password configured.")
         mock_get_vault.return_value = vault
 
@@ -152,7 +162,7 @@ async def test_fill_credential_success_message_with_multimodal_blocks(mock_backe
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.return_value = "pass123"
         mock_get_vault.return_value = vault
         mock_invoke.return_value.success = True
@@ -166,7 +176,7 @@ async def test_fill_credential_success_message_with_multimodal_blocks(mock_backe
 
 @pytest.mark.asyncio
 async def test_fill_credential_ax_fail_falls_back_to_bbox(mock_backend, mock_config):
-    """When AX invoke fails, fill_credential should fall back to bbox with resolved credentials."""
+    """When AX invoke fails, fill_credential falls back to bbox with the resolved secret, marked as a secret."""
     session = DesktopSession(backend=mock_backend, config=mock_config)
     ref_id, elem = _setup_session_with_ref(session)
 
@@ -175,7 +185,7 @@ async def test_fill_credential_ax_fail_falls_back_to_bbox(mock_backend, mock_con
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.try_bbox_click") as mock_bbox,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.return_value = "secret"
         mock_get_vault.return_value = vault
         mock_invoke.return_value = _UNSUPPORTED
@@ -184,13 +194,13 @@ async def test_fill_credential_ax_fail_falls_back_to_bbox(mock_backend, mock_con
 
         result = await session.desktop_interact(ref=ref_id, action="fill_credential", text="login")
 
-    mock_bbox.assert_called_once_with(session, elem, "fill", "secret", None)
+    mock_bbox.assert_called_once_with(session, elem, "fill", "secret", None, secret=True)
     assert "CREDENTIAL_FILLED" in result
 
 
 @pytest.mark.asyncio
-async def test_fill_credential_secret_reaches_backend_type_text(mock_backend, mock_config):
-    """End to end through the real bbox fallback: the vault secret is what `backend.type_text` receives."""
+async def test_fill_credential_secret_takes_no_coordinate_click_without_a_pid_pinned_backend(mock_backend, mock_config):
+    """A backend that cannot post keystrokes to the element's own process refuses a secret before any click."""
     mock_backend.click = AsyncMock(return_value=ActionResult(success=True))
     mock_backend.type_text = AsyncMock(return_value=ActionResult(success=True))
     session = DesktopSession(backend=mock_backend, config=mock_config)
@@ -200,7 +210,7 @@ async def test_fill_credential_secret_reaches_backend_type_text(mock_backend, mo
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.return_value = "p\u00e4ss-\u5bc6\u7801"
         mock_get_vault.return_value = vault
         mock_invoke.return_value = _UNSUPPORTED
@@ -208,8 +218,10 @@ async def test_fill_credential_secret_reaches_backend_type_text(mock_backend, mo
 
         result = await session.desktop_interact(ref=ref_id, action="fill_credential", text="login")
 
-    mock_backend.type_text.assert_awaited_once_with("p\u00e4ss-\u5bc6\u7801")
-    assert "CREDENTIAL_FILLED" in result
+    mock_backend.click.assert_not_awaited()
+    mock_backend.type_text.assert_not_awaited()
+    assert result.startswith("Could not fill credential 'login'")
+    assert "takes no coordinate click" in result
     assert "p\u00e4ss" not in result
 
 
@@ -224,7 +236,7 @@ async def test_fill_credential_both_ax_and_bbox_fail(mock_backend, mock_config):
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.try_bbox_click") as mock_bbox,
         patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
     ):
-        vault = MagicMock()
+        vault = _vault()
         vault.get_password.return_value = "secret"
         mock_get_vault.return_value = vault
         mock_invoke.return_value = _UNSUPPORTED
@@ -233,7 +245,7 @@ async def test_fill_credential_both_ax_and_bbox_fail(mock_backend, mock_config):
 
         result = await session.desktop_interact(ref=ref_id, action="fill_credential", text="login")
 
-    assert "desktop_interact failed" in result
+    assert result.startswith("Could not fill credential 'login'")
     assert "AX failed" in result
     assert "no bbox" in result
 

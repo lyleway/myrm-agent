@@ -128,6 +128,14 @@ extension AppModel {
         desktopOnlyApprovals = 0
         turnState = nil
         isStreaming = false
+        historyHasMore = false
+        historyNextCursor = nil
+        isLoadingOlderMessages = false
+        turnProgress.reset()
+        takeoverSnapshot = nil
+        takeoverSnapshotUnavailable = false
+        takeoverSnapshotLoading = false
+        takeoverSnapshotError = nil
         await loadChatContext(chatID: chatID, session: session, fallbackAgentID: fallbackAgentID)
         guard isCurrentSession(session), activeChatID == chatID else { return }
         if turnState?.running == true || turnState?.awaitingApproval == true {
@@ -150,8 +158,34 @@ extension AppModel {
             return
         }
         guard let payload = SSEEventParser.jsonObject(from: block) else { return }
+        turnProgress.consume(eventBlock: block)
         let type = payload["type"]?.stringValue?.lowercased() ?? ""
         if type == "tool_approval_request" {
+            return
+        }
+        if type == "catchup_snapshot" {
+            if let snapshot = payload["data"]?.objectValue,
+               let content = snapshot["content"]?.stringValue,
+               !content.isEmpty {
+                if let last = chatLines.indices.last,
+                   chatLines[last].role == .assistant,
+                   chatLines[last].streaming {
+                    chatLines[last].text = content
+                } else {
+                    chatLines.append(ChatLine(role: .assistant, text: content, streaming: true))
+                }
+            }
+            return
+        }
+        if type == "message_end" {
+            isStreaming = false
+            if let last = chatLines.indices.last, chatLines[last].role == .assistant {
+                chatLines[last].streaming = false
+            }
+            return
+        }
+        if type == "cancelled" || type == "agent_cancelled" {
+            isStreaming = false
             return
         }
         if ["text", "delta", "token", "message", "assistant_message"].contains(type) {

@@ -133,6 +133,15 @@ _SENSITIVE_APPS: frozenset[str] = frozenset(
     }
 )
 
+# Password-manager words that are also ordinary page text: a browser tab titled "Change Password" is not a password
+# manager, so these match the application name alone, never the window title.
+_SENSITIVE_APP_NAMES: frozenset[str] = frozenset(
+    {
+        "passwords",
+        "\u5bc6\u7801",
+    }
+)
+
 
 def is_self_app(
     app_name: str,
@@ -198,8 +207,8 @@ def is_sensitive_app(
 ) -> str | None:
     """Check if the foreground app or window title matches the sensitive blocklist.
 
-    Matches against both *app_name* and *window_title* to catch scenarios where
-    sensitive content is opened inside a generic app (e.g. banking site in Chrome).
+    Matches the application name against every keyword, and the window title against the keywords of
+    ``_SENSITIVE_APPS``, so sensitive content opened inside a generic app (e.g. a banking site in Chrome) is caught.
 
     Returns a human-readable block reason, or ``None`` if safe to proceed. The reason reaches the model and the log,
     so it names the matched application or keyword and never quotes the window title (an account, a mailbox, a
@@ -218,16 +227,22 @@ def is_sensitive_app(
     for keyword in _SENSITIVE_APPS:
         kw = keyword.lower()
         if kw in lower_name:
-            return (
-                f"Blocked: Agent cannot interact with sensitive application '{app_name}'. "
-                "Switch to a non-sensitive application to continue the task."
-            )
+            return _sensitive_application_reason(app_name)
         if lower_title and kw in lower_title:
             return (
                 f"Blocked: Window title indicates sensitive content (matched '{keyword}'). "
                 "Switch away to continue the task."
             )
+    if any(keyword in lower_name for keyword in _SENSITIVE_APP_NAMES):
+        return _sensitive_application_reason(app_name)
     return None
+
+
+def _sensitive_application_reason(app_name: str) -> str:
+    return (
+        f"Blocked: Agent cannot interact with sensitive application '{app_name}'. "
+        "Switch to a non-sensitive application to continue the task."
+    )
 
 
 def normalize_modifiers(

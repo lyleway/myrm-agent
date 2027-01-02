@@ -1,4 +1,3 @@
-
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
@@ -13,6 +12,7 @@ import {
   type VaultCredential,
 } from '@/services/credentials';
 import { getCredentialsErrorMessage } from './credentialsError';
+import { vaultBindingFields } from './credentialsVaultBinding';
 
 export function useCredentialsStorage() {
   const t = useTranslations('settings.credentials');
@@ -28,6 +28,8 @@ export function useCredentialsStorage() {
   const [vaultPassword, setVaultPassword] = useState('');
   const [vaultTotp, setVaultTotp] = useState('');
   const [vaultDesc, setVaultDesc] = useState('');
+  const [vaultOrigin, setVaultOrigin] = useState('');
+  const [vaultDesktopApp, setVaultDesktopApp] = useState('');
   const [deleteVaultTarget, setDeleteVaultTarget] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
@@ -65,6 +67,8 @@ export function useCredentialsStorage() {
     setVaultPassword('');
     setVaultTotp('');
     setVaultDesc('');
+    setVaultOrigin('');
+    setVaultDesktopApp('');
     setVaultModalOpen(true);
   }, []);
 
@@ -74,6 +78,8 @@ export function useCredentialsStorage() {
     setVaultPassword('');
     setVaultTotp('');
     setVaultDesc(cred.description || '');
+    setVaultOrigin(cred.origin ?? '');
+    setVaultDesktopApp(cred.desktop_app_id ?? '');
     setVaultModalOpen(true);
   }, []);
 
@@ -87,12 +93,14 @@ export function useCredentialsStorage() {
       return;
     }
 
+    const binding = vaultBindingFields(vaultOrigin, vaultDesktopApp);
     try {
       if (editingVaultCred) {
         await updateVaultCredential(editingVaultCred.label, {
           password: vaultPassword || undefined,
           totp_seed: vaultTotp || undefined,
           description: vaultDesc || undefined,
+          ...binding,
         });
         toast({ title: t('vaultUpdated') });
       } else {
@@ -101,6 +109,7 @@ export function useCredentialsStorage() {
           password: vaultPassword || undefined,
           totp_seed: vaultTotp || undefined,
           description: vaultDesc || undefined,
+          ...binding,
         });
         toast({ title: t('vaultCreated') });
       }
@@ -109,7 +118,17 @@ export function useCredentialsStorage() {
     } catch (error) {
       toast({ title: getCredentialsErrorMessage(error, t('vaultSaveFailed')), variant: 'destructive' });
     }
-  }, [editingVaultCred, loadVaultCredentials, t, vaultDesc, vaultLabel, vaultPassword, vaultTotp]);
+  }, [
+    editingVaultCred,
+    loadVaultCredentials,
+    t,
+    vaultDesc,
+    vaultDesktopApp,
+    vaultLabel,
+    vaultOrigin,
+    vaultPassword,
+    vaultTotp,
+  ]);
 
   const handleDeleteVaultConfirm = useCallback(async () => {
     if (!deleteVaultTarget) {
@@ -166,14 +185,18 @@ export function useCredentialsStorage() {
     setDeleteTarget,
     setDeleteVaultTarget,
     setVaultDesc,
+    setVaultDesktopApp,
     setVaultLabel,
     setVaultModalOpen,
+    setVaultOrigin,
     setVaultPassword,
     setVaultTotp,
     vaultCredentials,
     vaultDesc,
+    vaultDesktopApp,
     vaultLabel,
     vaultModalOpen,
+    vaultOrigin,
     vaultPassword,
     vaultTotp,
   };

@@ -112,7 +112,11 @@ public final class HostRegistry: @unchecked Sendable {
                 body: nil,
                 followRedirects: false
             )
-            let response = try await transportFactory().send(spec)
+            let transport = transportFactory()
+            defer {
+                (transport as? URLSessionTransport)?.invalidate()
+            }
+            let response = try await transport.send(spec)
             _ = try client.validateRelayLanding(response: response)
         }
         return try addHost(pairingLink: pairingLink, displayName: displayName)

@@ -29,9 +29,7 @@ _HEAD = "page:head"  # the mask of the page's own head, which redraws the top do
 _PAGE_PASSWORD = f"page:{PASSWORD_FIELD_SELECTOR}"  # the password fields of the page's own document, all a repeat masks
 # The boxes of the top document's embedded frames: the driver resolves them when it takes the image, whatever they hold.
 _EMBEDDED_BOXES = "page:iframe, frame, object, embed, fencedframe"
-_BUDGET_S = 0.2  # a handful of retries, so a loaded machine cannot turn it into a single call
-_MAX_ATTEMPTS = 25  # retries without a pause between them would be thousands in the budget
-_SETTLE_S = 0.1  # longer than the pause between retries, so a loop that outlived its budget has shown itself
+_SETTLE_S = 0.1  # long enough for a call that is still running to show itself
 
 
 def _password(frame: str) -> str:
@@ -53,6 +51,17 @@ class _GoneFramePage(ScreenshotPage):
         self.calls.append(options)
         self._frames.pop()
         raise PlaywrightError(self._message)
+
+
+class _FrameThenCrashPage(ScreenshotPage):
+    """The first call loses a frame, and the repeat then meets a crashed renderer: a failure that is not a frame going away is not retried."""
+
+    async def screenshot(self, **options: object) -> bytes:
+        self.calls.append(options)
+        if len(self.calls) == 1:
+            self._frames.pop()
+            raise PlaywrightError(_DETACHED)
+        raise PlaywrightError("Page.screenshot: Target crashed")
 
 
 class _SlowGoneFramePage(_GoneFramePage):
@@ -90,29 +99,41 @@ class TestFrameMasks:
         # The repeat names no frame. Its boxes cover the embedded frames the driver finds when it takes the image.
         assert second == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]
 
-    async def test_frames_going_away_in_a_row_are_retried_until_the_call_gets_through(self) -> None:
+    @pytest.mark.parametrize("message", _FRAME_GONE)
+    async def test_a_repeat_that_meets_a_frame_going_away_again_gives_up_and_never_takes_an_unmasked_image(
+        self, message: str
+    ) -> None:
         frames = [Frame("main"), Frame("a"), Frame("b"), Frame("c")]
-        page = _GoneFramePage(frames=frames, message=_DETACHED, gone=3)
+        page = _GoneFramePage(frames=frames, message=message, gone=2)
 
-        assert await capture(page, budget_s=2.0) == IMAGE
+        with pytest.raises(ScreenshotUnavailableError):
+            await capture(page, budget_s=2.0)
 
+        await asyncio.sleep(_SETTLE_S)
+        assert len(page.calls) == 2  # the first attempt and its one repeat, and no attempt after them
         assert page.calls[-1]["mask"] == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]
-        assert len(page.calls) == 4
+        assert all(call["mask"] is not None for call in page.calls)
+        assert await capture(page, budget_s=2.0) == IMAGE  # the page is free for the next caller
 
     @pytest.mark.parametrize("message", _FRAME_GONE)
-    async def test_frames_that_keep_going_away_give_up_with_the_budget_and_free_the_page(self, message: str) -> None:
+    async def test_frames_that_keep_going_away_give_up_after_one_repeat_and_free_the_page(self, message: str) -> None:
         page = ScreenshotPage(outcome=PlaywrightError(message))
 
         with pytest.raises(ScreenshotUnavailableError):
-            await capture(page, budget_s=_BUDGET_S)
+            await capture(page, budget_s=2.0)
 
         await asyncio.sleep(_SETTLE_S)
-        attempts = len(page.calls)
-        assert 1 < attempts <= _MAX_ATTEMPTS
-        await asyncio.sleep(_SETTLE_S)
-        assert len(page.calls) == attempts  # the retries stopped with the budget
+        assert len(page.calls) == 2  # the first attempt and its one repeat
         page.release()
         assert await capture(page, budget_s=2.0) == IMAGE
+
+    async def test_a_repeat_that_fails_for_another_reason_reaches_the_caller_unchanged(self) -> None:
+        page = _FrameThenCrashPage(frames=[Frame("main"), Frame("ad")])
+
+        with pytest.raises(PlaywrightError, match="Target crashed"):
+            await capture(page, budget_s=2.0)
+
+        assert len(page.calls) == 2
 
     async def test_a_caller_whose_budget_is_spent_gets_no_retry(self) -> None:
         page = ScreenshotPage(held=True)
@@ -153,24 +174,22 @@ class TestIframeBoxes:
 
 class TestOnlyAFrameThatWentAwayIsRetried:
     @pytest.mark.parametrize(
-        ("message", "page_closed", "masked"),
+        ("message", "page_closed"),
         [
-            (_DETACHED, True, True),
-            (_TARGET_CLOSED, True, True),
-            ("Page.screenshot: Target crashed", False, True),
-            (_DETACHED, False, False),
-            (_TARGET_CLOSED, False, False),
+            (_DETACHED, True),
+            (_TARGET_CLOSED, True),
+            ("Page.screenshot: Target crashed", False),
         ],
-        ids=["frame-of-a-closed-page", "closed-page", "crashed-renderer", "no-masks-detached", "no-masks-closed"],
+        ids=["frame-of-a-closed-page", "closed-page", "crashed-renderer"],
     )
     async def test_any_other_failure_reaches_the_caller_unchanged_after_one_call(
-        self, message: str, page_closed: bool, masked: bool
+        self, message: str, page_closed: bool
     ) -> None:
         failure = PlaywrightError(message)
         page = ScreenshotPage(outcome=failure, closed=page_closed)
 
         with pytest.raises(PlaywrightError) as raised:
-            await capture(page, budget_s=2.0, mask_passwords=masked)
+            await capture(page, budget_s=2.0)
 
         assert raised.value is failure
         assert len(page.calls) == 1

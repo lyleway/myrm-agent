@@ -21,6 +21,7 @@ leaves the page itself usable while page-level protocol commands such as a scree
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -33,8 +34,13 @@ from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from tests.toolkits.browser._fake_dns import process_dns
 
-IFRAME_SITES = {"main.example": "93.184.216.34", "first.example": "93.184.216.35", "second.example": "93.184.216.36"}
-_ROUTED = re.compile(r"^http://(main|first|second)\.example/")
+IFRAME_SITES = {
+    "main.example": "93.184.216.34",
+    "first.example": "93.184.216.35",
+    "second.example": "93.184.216.36",
+    "sub.main.example": "93.184.216.37",
+}
+_ROUTED = re.compile(r"^http://(main|first|second|sub\.main)\.example/")
 # The page logs into the DOM, the one place its scripts and Patchright's isolated evaluation world share.
 _LOG = "document.body.dataset.clicks=(document.body.dataset.clicks||'')+'{name},'"
 _PAGES = {
@@ -73,14 +79,22 @@ _SITE_ISOLATION = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm
 _HOST_URL = "http://main.example/main"
 
 
+def _login_markup(kind: str) -> str:
+    """A login form of the field kind: the field and its sign-in button."""
+    return f"{FIELD_KINDS[kind].markup}<button>Sign in</button>"
+
+
 def _body(url: str) -> str | None:
     """The document served at *url*. A login page offers the field kind its ``field`` query names, a password by default."""
     parts = urlsplit(url)
     kind = parse_qs(parts.query).get("field", ["password"])[0]
     if parts.path == "/login" and kind in FIELD_KINDS:
-        return f"{FIELD_KINDS[kind].markup}<button>Sign in</button>"
+        return _login_markup(kind)
     if parts.path == "/nest" and kind in FIELD_KINDS:
         return f'<iframe src="http://second.example/login?field={kind}"></iframe>'
+    if parts.path == "/sandbox" and kind in FIELD_KINDS:
+        # Without allow-same-origin a sandboxed document has an opaque origin, which reads "null".
+        return f'<iframe sandbox="allow-scripts" srcdoc="{html.escape(_login_markup(kind))}"></iframe>'
     if parts.path == "/shadow" and kind in FIELD_KINDS:
         return f'<div><template shadowrootmode="closed">{FIELD_KINDS[kind].markup}</template></div>'
     if parts.path == "/deep" and kind in FIELD_KINDS:

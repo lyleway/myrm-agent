@@ -11,34 +11,40 @@ import uniffi.myrm_mobile_core.HttpResponse
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * OkHttp bridge for core-built requests. Redirects and transport-level connection retries are disabled so a sealed
- * write is never followed or resent behind the core's back.
+ * OkHttp bridge for core-built requests. Redirects and transport-level retries are disabled so a sealed write is
+ * never followed or resent behind the core's back. REST and SSE use separate clients so a long-lived stream is not
+ * cut by the REST read timeout, and every buffered response body is bounded.
  */
-class OkHttpTransport(readTimeoutSeconds: Long = 30) : CoreTransport {
-    val httpClient: OkHttpClient =
-        OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
-            .writeTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
-            .build()
+class OkHttpTransport(
+    restReadTimeoutSeconds: Long = 30,
+    sseReadTimeoutSeconds: Long = 0,
+) : CoreTransport, AutoCloseable {
+    val httpClient: OkHttpClient = buildClient(restReadTimeoutSeconds)
+    val sseClient: OkHttpClient = buildClient(sseReadTimeoutSeconds)
 
     override fun execute(request: HttpRequestSpec): HttpResponse {
         httpClient.newCall(buildRequest(request)).execute().use { response ->
+            val limit =
+                if (response.isSuccessful) {
+                    ResponseLimits.MAX_BODY_BYTES
+                } else {
+                    ResponseLimits.MAX_ERROR_BODY_BYTES
+                }
+            val body = response.body?.byteStream()?.use { readBounded(it, limit) } ?: ByteArray(0)
             return HttpResponse(
                 status = response.code.toUShort(),
                 headers = headersOf(response),
-                body = response.body?.bytes() ?: ByteArray(0),
+                body = body,
             )
         }
     }
 
-    override fun openStream(request: HttpRequestSpec): HttpStream {
-        val call = httpClient.newCall(buildRequest(request))
+    override fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit): HttpStream {
+        val call = sseClient.newCall(buildRequest(request))
+        bindCancel { call.cancel() }
         val response = call.execute()
         val body = response.body
         if (body == null) {
@@ -48,6 +54,27 @@ class OkHttpTransport(readTimeoutSeconds: Long = 30) : CoreTransport {
             throw IOException("HTTP $status response has no body stream")
         }
         return OkHttpStream(call, response)
+    }
+
+    override fun close() {
+        closeClient(httpClient)
+        closeClient(sseClient)
+    }
+
+    private fun buildClient(readTimeoutSeconds: Long): OkHttpClient =
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+    private fun closeClient(client: OkHttpClient) {
+        client.dispatcher.cancelAll()
+        client.dispatcher.executorService.shutdown()
+        client.connectionPool.evictAll()
     }
 
     private fun buildRequest(spec: HttpRequestSpec): Request {
@@ -71,6 +98,7 @@ class OkHttpTransport(readTimeoutSeconds: Long = 30) : CoreTransport {
     }
 
     private class OkHttpStream(private val call: Call, private val response: Response) : HttpStream {
+        private val closed = AtomicBoolean(false)
         override val status: UShort = response.code.toUShort()
         override val headers: List<HttpHeader> = buildList {
             val raw = response.headers
@@ -81,10 +109,11 @@ class OkHttpTransport(readTimeoutSeconds: Long = 30) : CoreTransport {
         override val body: InputStream = response.body?.byteStream() ?: ByteArray(0).inputStream()
 
         override fun close() {
+            if (!closed.compareAndSet(false, true)) return
             try {
-                response.close()
-            } finally {
                 call.cancel()
+            } finally {
+                runCatching { response.close() }
             }
         }
     }

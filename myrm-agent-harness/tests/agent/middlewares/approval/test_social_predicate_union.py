@@ -60,7 +60,9 @@ def test_integration_write_check_joins_the_shell_branch() -> None:
 
 def _script_reading(tools: tuple[str, ...]) -> ScriptReading:
     """A minimal reading: only the tool names matter to the union gate."""
-    pairs = tuple((name.split("__", 2)[1], name.split("__", 2)[2]) if name.startswith("mcp__") else (name, name) for name in tools)
+    pairs = tuple(
+        (name.split("__", 2)[1], name.split("__", 2)[2]) if name.startswith("mcp__") else (name, name) for name in tools
+    )
     return ScriptReading(
         script=PtcScript(tools=pairs, calls=()),
         tools=tools,

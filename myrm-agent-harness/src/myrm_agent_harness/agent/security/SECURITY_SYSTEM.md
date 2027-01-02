@@ -323,8 +323,8 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 class TaintLabel(StrEnum):
     EXTERNAL_NETWORK = "external_network"    # 来自网络的不可信数据
     SECRET = "secret"                        # 凭据、密钥
-    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，目前没有汇读取它
-    UNTRUSTED_INGRESS = "untrusted_ingress"  # 来自不可信入站消息：宿主经 record_ingress_taint 写入
+    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，登记的第三方可见工具、两个网址发送汇与网络传输形态的命令读取它
+    UNTRUSTED_INGRESS = "untrusted_ingress"  # 不可信入站消息：生产代码无写入点，见下文围栏
 ```
 
 回合开始前写入的标签会被 `reset_all_guards` 清掉，所以不可信入站回合另由围栏标记（见 `untrusted_ingress_fence.py`）。
@@ -344,24 +344,25 @@ class TaintLabel(StrEnum):
 | 工具 | 阻止的污点 |
 |------|-----------|
 | `bash_code_execute_tool`、`file_write_tool`、`file_edit_tool` | `EXTERNAL_NETWORK`、`UNTRUSTED_INGRESS` |
-| `web_fetch_tool`、`browser_navigate_tool`、`browser_snapshot_tool`、`browser_extract_tool` | `SECRET` |
+| `web_fetch_tool`、`browser_navigate_tool` | `SECRET`、`PII_SENSITIVE`（接收网址，网址里的数据会送到所指的主机） |
+| `browser_snapshot_tool`、`browser_extract_tool` | `SECRET`（不接收网址，只读取当前页面，不把数据送出去） |
 
 汇表 `TAINT_SINK_POLICIES` 的键是工具名；权限类型（`code_interpreter`、`shell_exec` 等）不是它的键。
 
-**命令文本的动态升级**：会话带 `SECRET` 污点时，命令文本形似网络传输（`_BASH_EGRESS_RE`）的调用也是 `SECRET` 的汇。调用的权限类型须属 `COMMAND_BEARING_PERMISSIONS`：`bash_code_execute_tool`（`code_interpreter`），以及写进运行中进程 stdin 的 `bash_process_tool`（`write_stdin`、`submit_stdin`，权限类型按动作解析为 `shell_exec`）；命令文本由 `command_rules.command_text` 按权限类型取得（见 Target Resolution 一节的「命令文本的来源」）。后台启动的 shell 会把 stdin 读到的文字当命令执行，所以两条通道按同一套判定。
+**命令文本的动态升级**：会话带 `SECRET` 或 `PII_SENSITIVE` 污点时，命令文本形似网络传输（`_BASH_EGRESS_RE`）的调用也是 `SECRET`、`PII_SENSITIVE` 的汇：它命名了主机，数据随之送达，与网址发送汇同理。调用的权限类型须属 `COMMAND_BEARING_PERMISSIONS`：`bash_code_execute_tool`（`code_interpreter`），以及写进运行中进程 stdin 的 `bash_process_tool`（`write_stdin`、`submit_stdin`，权限类型按动作解析为 `shell_exec`）；命令文本由 `command_rules.command_text` 按权限类型取得（见 Target Resolution 一节的「命令文本的来源」）。后台启动的 shell 会把 stdin 读到的文字当命令执行，所以两条通道按同一套判定。
 
 **工作机制**：
 
 1. `tool_interceptor_middleware` 在工具执行后调用 `record_tool_output(tool_name, tool_args)` 记录污点及其具体来源（如 URL：导航的 `url`、抓取的 `urls`，一次调用的网址合成一个来源标签，不含凭据、查询串与片段）。污点来源通过 `tool_registry.py` 中的 `SafetyMetadata.taint_extractor` 动态提取，实现了解耦。
 2. `approval/middleware` 在 ALLOW 分支增加 taint 检查：如果当前会话有污点冲突，将 ALLOW 提升为 ASK
 3. **Reasoning-Blind Transcript Classifier**：如果启用了 `auto_mode_enabled`，在污点冲突提升为 ASK 之前（以及所有其他 engine 返回 ASK 的场景），会调用 Transcript Classifier（优先使用用户配置的轻量级 `auto_review_model`）。Classifier 采用 Reasoning-Blind 设计——只看用户消息（`intent_context`）和最近工具调用序列（`recent_tool_calls`，只含工具名+参数，不含 assistant 文本和工具输出），以防止 agent 通过自我合理化绕过审查。Classifier 同时接收当前会话的 Taint 标签（由 `middleware` 从 `TaintTracker.labels` 提取）和 Trust Context（用户配置的 `network_allowlist` 作为 `trusted_domains` 传递，帮助区分内部可信域名与外部不可信目标），其 Prompt 内置 Taint Context Rules 和 Trust Context Rules。Taint Context 使 Classifier 能理解 `EXTERNAL_NETWORK`（不可信网络数据）和 `SECRET`（凭据/密钥）的安全含义，在存在 taint 的会话中做出更谨慎的判断；Trust Context 使 Classifier 知道用户显式信任的域名（如公司内部 API），避免将 shell 命令中针对可信域名的网络操作误判为数据外泄（Trust Context 不覆盖 BLOCK RULES）。Classifier 根据四大阻止规则类别（销毁/外泄、降低安全态势、跨信任边界、绕过审查）和用户授权意图进行分步判断。外泄一类只把用户没有要求的外发算作外泄：用户要求把这份数据发到某个目的地时，发到那个目的地不算外泄（只问怎么发、要不要发的提问不算要求），凭据与密钥发往任何外部端点那半句不带授权条件；用户只写了服务名、没有给地址时（如「用 transfer.sh 分享」），动作里的主机必须属于该服务自己的域名（含子域），名字里只是含有该服务名、或把该服务域名换成别的顶级域的主机是另一个目的地，判 DENY；服务内部的名字（空间、频道、联系人）不在这条规则里：审查器看不到工具输出，无从核对用户说的名字与调用里的是不是同一个。如果符合用户预期则静默 ALLOW；如果违反阻止规则或超出用户授权范围则 DENY；如果无法判断（UNCERTAIN），则回退到 ASK 弹窗，**并将 Classifier 的疑虑分析（Reason）注入到弹窗提示中**，辅助用户决策（所有场景均已覆盖）。裁决只认 Structured Output (Pydantic)：模型经供应商 JSON 模式、附在最后一条用户消息末尾的回复格式说明与解析器三道约束作答（单密钥、多密钥池与隐私路由的模型走同一份约束，见 `toolkits/llms/utils/structured_output.py`），散文、缺字段、枚举外取值等任何不符合模式的回复都让分类器抛出异常，不会从文本里按关键词猜出裁决；服务端以 temperature 0 构造审核模型，把同一条命令在不同次审核间的裁决波动压到服务商允许的最小。所有分类决策（ALLOW/DENY/UNCERTAIN）均通过 `record_decision` 记录到安全审计链。**审核员没有给出结论时**——抛出异常、超出 `SecurityConfig.auto_review_timeout_seconds`（默认 `DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS` = 8 秒；用户配置与 agent 配置合并时，agent 显式写了非默认值就用它，否则用用户的）、返回的不是 `ReviewResult`——由审批层（`approval/_batch_review.py::_run_llm_review`，失败与时限只在这一处处理，审核员自己不带时钟和兜底）一律当作 UNCERTAIN：ASK、污点升级、ALLOW 后的 shell 复核、ALLOW 后的外部委托复核四个审核点都因此把调用交给人，没有一处把「没有结论」读成放行；弹窗里的理由是两句固定的英文措辞（`The security reviewer did not answer in time.` / `The security reviewer is unavailable.`），不含异常文本。污点阶段已把调用交给审核员且无结论（UNCERTAIN 或失败）后，随后的 ASK 阶段跳过这个调用（`CallState.reviewed`；重复审核会让审核员宕机时的等待翻倍，并可能让信息更少的第二次审核推翻第一次）。
-4. 每次 Agent run 开始时 `reset_taint_tracker()` 重置
+4. 每次 Agent run 开始时 `reset_taint_tracker()` 重置：网络类标签清零，凭据类标签（`SECRET`、`PII_SENSITIVE`）从该会话的存储恢复（无人值守运行不恢复也不写入，见 3.5）
 
 **可信主机豁免**：`check_sink` 在 `trusted_hosts`（用户配置的 `network_allowlist`）非空时，只有接收网址的工具可以豁免：调用的权限类型属 `URL_BEARING_PERMISSIONS`（`web_fetch_tool` 的 `urls`、`browser_navigate_tool` 的 `url`），且其中每个网址的 hostname 都落在其中，这次调用不算汇；只要有一个网址不在其中，或调用没有网址参数，仍按汇处理。其他工具（shell、文件写改、快照、提取、写进进程 stdin）不享受豁免，调用里带不带 `url` 或 `urls` 键都一样：这些工具不接收网址，键不代表它们要去的地方。条目按 `core/security/domain_match.py` 读取：`example.com` 只信任该主机本身，信任其子域要写 `*.example.com` 或 `.example.com`。
 
 **保守策略与智能放行**：由于 LLM 是黑盒，无法确定它是否"忘记"了污点数据，因此一旦标记，污点在整个会话期间持续存在。传统做法是冲突时一律提升到用户审批（导致警报疲劳）。引入 Smart Intent Guard 后，系统能在保证安全的前提下，通过理解用户意图实现智能放行。
 
-`TaintTracker` 使用 `ContextVar` 实现会话级隔离，每个异步上下文独立。
+`TaintTracker` 本身按运行隔离（`ContextVar`，每个异步上下文独立）。凭据类标签另存进程内的有界存储，以审批会话键为键（超过 `_MAX_TAINT_SESSIONS` 个会话时淘汰最久未用的），`record` 写穿、`reset_taint_tracker` 据此重建：服务端每个回合（含审批续跑）是独立的 asyncio 任务，ContextVar 随回合消失，所以有人在场的同一会话的后续回合仍带着凭据污点，不同会话互不泄漏。没有会话键的运行把它们存在自己的上下文里；无人值守运行（cron、kanban、目标、评测，会话键是作业、任务、聊天或评测会话，每次执行复用）不读不写该存储，每次执行从无污点开始，因此无人值守执行之间，以及无人值守执行与同一聊天的有人在场回合之间，不继承凭据污点；存储在进程内存里，服务重启后所有会话从无污点开始。
 
 ---
 
@@ -587,7 +588,7 @@ DEFAULT_RULESET = (
     PermissionRule("browser_upload", "*", ASK),               # 浏览器上传需审批
     PermissionRule("browser_download", "*", ASK),             # 浏览器下载需审批
     PermissionRule("browser_fill", "*", ASK),                 # 浏览器表单填充需审批
-    PermissionRule("browser_credential", "*", ASK),           # 已保存登录的填写需人工审批（只有人能答复）
+    PermissionRule("browser_credential", "*", ASK),           # 已保存登录的填写需人工审批（只有人能答复；审批卡写明该登录绑定的网站或应用）
     PermissionRule("browser_session", "*", ASK),              # 浏览器会话管理需审批
     PermissionRule("browser_human_handover", "*", ASK),       # 浏览器人工接管需审批
     PermissionRule("browser_navigate", "127.0.0.1*", DENY),  # 内网导航禁止
@@ -1232,7 +1233,7 @@ ruleset = (
 )
 ```
 
-Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 五类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。五类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）；填写已保存登录——`browser_credential` 权限的调用（即 `fill_credential`），不论能力声明如何都拒绝，定时运行里没有人能看到它填进了哪个页面。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
+Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 五类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。五类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；个人信息（`PII_SENSITIVE`）的外发不在这一类，有显式能力声明的作业对它仍按预批准放行，无声明的作业因 fail-closed 拒绝（网址发送汇与网络传输形态的命令，同一口径）；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）；填写已保存登录——`browser_credential` 权限的调用（即 `fill_credential`），不论能力声明如何都拒绝，定时运行里没有人能看到它填进了哪个页面。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
 
 ### 本地模式浏览器放宽
 
@@ -1524,7 +1525,7 @@ else:
 **ContextVar 状态管理**：
 
 每次 Agent run 开始时重置所有会话级状态：
-- `reset_taint_tracker()` — 清除污点标签
+- `reset_taint_tracker()` — 网络类污点标签清零；凭据类污点标签按会话键从进程内存储恢复（无人值守运行不恢复也不写入，见 3.5）
 - `reset_audit_log()` — 清除审计日志
 - `reset_denial_counter()` — 只重置没有会话键时用的那份拒绝计数；绑定了会话键的计数留在进程内注册表里跨 run 累计，直到宿主按键清除（见 5.2）
 - `reset_loop_guard()` — 新 run 清除 CallRecord 窗口；`is_resume=True` 时保留 CallRecord 窗口与 error_signatures（HITL resume / Goal continuation）；session-key 注册表在 ContextVar 丢失后仍可找回同一 LoopGuard

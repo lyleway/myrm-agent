@@ -10,7 +10,7 @@
 - 通知服务扩展 `MyrmNotificationService`、构建脚本与独立 CI 门禁
 
 [POS]
-iOS 原生瘦客户端。加密、配对解析、重试策略与审批编辑由共享 Rust 核统一实现；Swift 仅负责平台 I/O、Keychain、单飞协调、界面与通知处理。Bundle ID `com.myrmagent.mobile`，扩展 `com.myrmagent.mobile.notification-service`。
+iOS 原生瘦客户端（含 Phase 2A 可用性增强：相机扫码/URL 确认配对、聊天历史分页与工具进度、浏览器接管快照、只读 Web 预览、About 与控制面声明）。加密、配对解析、重试策略与审批编辑由共享 Rust 核统一实现；Swift 仅负责平台 I/O、Keychain、单飞协调、界面与通知处理。Bundle ID `com.myrmagent.mobile`，扩展 `com.myrmagent.mobile.notification-service`。
 
 父模块：[../_ARCH.md](../_ARCH.md)
 

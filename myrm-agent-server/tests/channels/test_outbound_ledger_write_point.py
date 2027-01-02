@@ -2,18 +2,40 @@
 
 from __future__ import annotations
 
-import hashlib
+import asyncio
+import logging
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.database.models.outbound_action_ledger import (
+    _LEDGER_BACKGROUND_TASKS,
     OutboundActionLedgerModel,
-    _hash_redacted_content,
+    persist_outbound_action_async,
     record_outbound_action,
+    schedule_outbound_ledger_write,
 )
+
+_LEDGER_MODULE = "app.database.models.outbound_action_ledger"
+# The fields every caller passes to the write helpers; the table adds only its id and creation time.
+_LEDGER_FIELDS = frozenset({"channel", "target", "session_id", "trace_id", "agent_id", "outcome", "error_detail"})
+_ACTION = {
+    "channel": "slack",
+    "target": "#general",
+    "session_id": "sess-1",
+    "trace_id": "trace-1",
+    "agent_id": "agent-1",
+    "outcome": "delivered",
+}
 
 
 class TestLedgerModel:
     def test_model_tablename(self) -> None:
         assert OutboundActionLedgerModel.__tablename__ == "outbound_action_ledger"
+
+    def test_model_holds_metadata_columns_only(self) -> None:
+        """No column holds message text: a summary or a hash of a message would still keep what it says."""
+        assert set(OutboundActionLedgerModel.__table__.columns.keys()) == _LEDGER_FIELDS | {"id", "created_at"}
 
     def test_model_is_registered_by_package_import(self) -> None:
         """The package __init__ re-exports the model, so create_all sees the table at startup.
@@ -26,22 +48,6 @@ class TestLedgerModel:
 
         assert models.OutboundActionLedgerModel is OutboundActionLedgerModel
         assert "outbound_action_ledger" in Base.metadata.tables
-
-    def test_outcome_choices_present(self) -> None:
-        """The model stores one of four outcomes — no DB-level enum, just the vocabulary."""
-        for outcome in ("delivered", "unconfirmed", "failed", "blocked"):
-            assert isinstance(outcome, str)
-
-
-class TestHashRedactedContent:
-    def test_hash_is_sha256(self) -> None:
-        result = _hash_redacted_content("hello world")
-        expected = hashlib.sha256(b"hello world").hexdigest()
-        assert result == expected
-
-    def test_hash_empty_string(self) -> None:
-        result = _hash_redacted_content("")
-        assert len(result) == 64
 
 
 class TestRecordOutboundAction:
@@ -56,11 +62,10 @@ class TestRecordOutboundAction:
 
     def test_append_adds_a_row(self) -> None:
         db = self._StubSession()
-        record_outbound_action(
+        row_id = record_outbound_action(
             db,
             channel="slack",
             target="@user",
-            redacted_content="hello there",
             session_id="sess-123",
             trace_id="trace-456",
             agent_id="agent-789",
@@ -68,10 +73,10 @@ class TestRecordOutboundAction:
         )
         assert len(db.added) == 1
         row = db.added[0]
-        assert row.channel == "slack"
-        assert row.outcome == "delivered"
-        assert row.content_hash is not None
-        assert row.content_summary == "hello there"
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert row.id == row_id
+        assert (row.channel, row.target, row.outcome) == ("slack", "@user", "delivered")
+        assert (row.session_id, row.trace_id, row.agent_id) == ("sess-123", "trace-456", "agent-789")
 
     def test_append_blocked_outcome(self) -> None:
         db = self._StubSession()
@@ -79,7 +84,6 @@ class TestRecordOutboundAction:
             db,
             channel="web",
             target="",
-            redacted_content="",
             session_id="",
             trace_id="",
             agent_id="",
@@ -87,9 +91,27 @@ class TestRecordOutboundAction:
             error_detail="risk gate: credential pattern",
         )
         row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
         assert row.outcome == "blocked"
         assert row.error_detail == "risk gate: credential pattern"
-        assert row.content_hash is None
+        assert (row.target, row.session_id) == (None, None)
+
+    def test_target_and_error_detail_are_redacted_before_the_append(self) -> None:
+        db = self._StubSession()
+        record_outbound_action(
+            db,
+            channel="slack",
+            target="#general",
+            session_id="sess-1",
+            trace_id="trace-1",
+            agent_id="agent-1",
+            outcome="failed",
+            error_detail="provider rejected key sk-ant-api03-1234567890abcdef",
+        )
+        row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert row.error_detail is not None
+        assert "sk-ant-api03-1234567890abcdef" not in row.error_detail
 
     def test_append_never_raises_on_bad_db(self) -> None:
         class _BadSession:
@@ -100,7 +122,6 @@ class TestRecordOutboundAction:
             _BadSession(),
             channel="slack",
             target="x",
-            redacted_content="y",
             session_id="z",
             trace_id="t",
             agent_id="a",
@@ -108,12 +129,80 @@ class TestRecordOutboundAction:
         )  # must not raise
 
 
+class _FakeSession:
+    """Async-session stub: ``add`` stages a row (omitted when ``stages_rows`` is False), ``commit`` is counted."""
+
+    def __init__(self, *, stages_rows: bool = True) -> None:
+        self.commit = AsyncMock()
+        if stages_rows:
+            self.add = MagicMock()
+
+    async def __aenter__(self) -> _FakeSession:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        return None
+
+
+class TestPersistOutboundActionAsync:
+    """The write task opens its own session, commits only a staged row and never raises."""
+
+    @staticmethod
+    def _persist(session: _FakeSession) -> None:
+        with patch("app.platform_utils.get_session_factory", return_value=lambda: session):
+            asyncio.run(persist_outbound_action_async(**_ACTION))
+
+    def test_commits_the_staged_row(self) -> None:
+        session = _FakeSession()
+        self._persist(session)
+        session.add.assert_called_once()
+        row = session.add.call_args.args[0]
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert (row.channel, row.outcome, row.target) == ("slack", "delivered", "#general")
+        session.commit.assert_awaited_once()
+
+    def test_does_not_commit_when_no_row_was_staged(self) -> None:
+        session = _FakeSession(stages_rows=False)
+        self._persist(session)
+        session.commit.assert_not_awaited()
+
+    def test_unavailable_database_is_swallowed_and_the_lost_row_reaches_the_production_log(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            caplog.at_level(logging.WARNING, logger=_LEDGER_MODULE),
+            patch("app.platform_utils.get_session_factory", side_effect=RuntimeError("db not ready")),
+        ):
+            assert asyncio.run(persist_outbound_action_async(**_ACTION)) is None
+        lost = [record for record in caplog.records if "Failed to persist outbound ledger row" in record.getMessage()]
+        assert [record.levelno for record in lost] == [logging.WARNING]
+
+
+class TestScheduleOutboundLedgerWrite:
+    """The non-blocking entry both outbound exits call: delivery never waits on or fails because of it."""
+
+    def test_without_running_loop_skips_silently(self) -> None:
+        with patch(f"{_LEDGER_MODULE}.persist_outbound_action_async") as persist:
+            assert schedule_outbound_ledger_write(**_ACTION) is None
+        persist.assert_not_called()
+
+    def test_schedules_one_write_and_releases_the_task_when_done(self) -> None:
+        async def _run() -> None:
+            persist = AsyncMock()
+            before = set(_LEDGER_BACKGROUND_TASKS)
+            with patch(f"{_LEDGER_MODULE}.persist_outbound_action_async", persist):
+                assert schedule_outbound_ledger_write(**_ACTION, error_detail="boom") is None
+            (task,) = _LEDGER_BACKGROUND_TASKS - before
+            await task
+            persist.assert_awaited_once_with(**_ACTION, error_detail="boom")
+            assert task not in _LEDGER_BACKGROUND_TASKS
+
+        asyncio.run(_run())
+
+
 class TestDispatchAndRiskGateLedgerWiring:
     @staticmethod
     def _dummy_harness():
-        import asyncio
-        from unittest.mock import MagicMock
-
         from app.channels.core.base import BaseChannel
         from app.channels.core.outbound_dispatch import OutboundDispatchMixin
         from app.channels.reliability.retry import RetryConfig
@@ -153,21 +242,17 @@ class TestDispatchAndRiskGateLedgerWiring:
         return _Harness, ChannelCapabilities, RetryConfig
 
     def test_deliver_records_delivered_and_failed_outcomes(self) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, MagicMock, patch
-
         from app.channels.core.exceptions import DeliveryUnconfirmedError
         from app.channels.reliability.retry import RetryConfig
         from app.channels.types import ChannelCapabilities, OutboundMessage
 
         _Harness, _, _ = self._dummy_harness()
 
-        async def _run() -> list[tuple[str, str]]:
-            recorded: list[tuple[str, str]] = []
+        async def _run() -> list[tuple[str, frozenset[str], object]]:
+            recorded: list[tuple[str, frozenset[str], object]] = []
 
-            def _capture(**kwargs: object) -> str:
-                recorded.append((str(kwargs["outcome"]), str(kwargs["raw_content"])))
-                return "ledger-1"
+            def _capture(**kwargs: object) -> None:
+                recorded.append((str(kwargs["outcome"]), frozenset(kwargs), kwargs["error_detail"]))
 
             msg = OutboundMessage(
                 channel="slack",
@@ -209,7 +294,7 @@ class TestDispatchAndRiskGateLedgerWiring:
                 channel_fail.retry_config = RetryConfig(max_retries=1)
                 channel_fail.should_retry = lambda _e: False
                 channel_fail.extract_retry_after = lambda _e: None
-                channel_fail.send = AsyncMock(side_effect=RuntimeError("boom"))
+                channel_fail.send = AsyncMock(side_effect=RuntimeError("provider echoed 13812345678"))
                 harness_fail = _Harness(channel_fail)
                 route_fail = harness_fail._resolve_route(msg)
                 try:
@@ -220,17 +305,20 @@ class TestDispatchAndRiskGateLedgerWiring:
             return recorded
 
         outcomes = asyncio.run(_run())
-        assert [o for o, _ in outcomes] == ["delivered", "unconfirmed", "failed"]
+        assert [(outcome, detail) for outcome, _, detail in outcomes] == [
+            ("delivered", None),
+            ("unconfirmed", "DeliveryUnconfirmedError"),
+            ("failed", "RuntimeError"),
+        ]
+        assert all(fields == _LEDGER_FIELDS for _, fields, _ in outcomes)
+        assert "13812345678" not in repr(outcomes)
 
     def test_blocked_risk_gate_schedules_blocked_ledger_write(self) -> None:
-        import asyncio
-        from unittest.mock import MagicMock, patch
-
         from app.channels.core.outbound_prepare import apply_outbound_risk_gate
         from app.channels.types import OutboundMessage
 
-        async def _run() -> list[str]:
-            outcomes: list[str] = []
+        async def _run() -> list[dict[str, object]]:
+            scheduled: list[dict[str, object]] = []
             msg = OutboundMessage(
                 channel="slack",
                 recipient_id="#general",
@@ -251,10 +339,47 @@ class TestDispatchAndRiskGateLedgerWiring:
                 ),
                 patch(
                     "app.database.models.outbound_action_ledger.schedule_outbound_ledger_write",
-                    side_effect=lambda **kw: outcomes.append(str(kw["outcome"])) or "lid",
+                    side_effect=lambda **kw: scheduled.append(kw),
                 ),
             ):
                 apply_outbound_risk_gate(msg)
-            return outcomes
+            return scheduled
 
-        assert asyncio.run(_run()) == ["blocked"]
+        scheduled = asyncio.run(_run())
+        assert [str(kw["outcome"]) for kw in scheduled] == ["blocked"]
+        assert all(set(kw) == _LEDGER_FIELDS for kw in scheduled)
+        assert "sk-ant" not in repr(scheduled)
+
+    def test_a_message_the_gate_blocks_leaves_no_text_in_the_ledger(self) -> None:
+        """The real gate, the real rule engine and the real writer; only the database session is a stub."""
+        from app.channels.core.outbound_prepare import apply_outbound_risk_gate
+        from app.channels.types import OutboundMessage
+        from tests.support.risk_gate import PHONE_RULE, build_service_with_rules
+
+        async def _run() -> OutboundActionLedgerModel:
+            session = _FakeSession()
+            msg = OutboundMessage(channel="slack", recipient_id="#general", content="call me on 13812345678", user_id="system")
+            with (
+                patch(
+                    "app.services.risk.detection.get_detection_service",
+                    return_value=build_service_with_rules([PHONE_RULE]),
+                ),
+                patch(
+                    "app.channels.core.outbound_prepare._record_outbound_risk_hits",
+                    new=MagicMock(return_value=asyncio.sleep(0)),
+                ),
+                patch("app.platform_utils.get_session_factory", return_value=lambda: session),
+            ):
+                blocked = apply_outbound_risk_gate(msg)
+                await asyncio.gather(*set(_LEDGER_BACKGROUND_TASKS))
+            assert blocked.content != msg.content
+            session.add.assert_called_once()
+            row = session.add.call_args.args[0]
+            assert isinstance(row, OutboundActionLedgerModel)
+            return row
+
+        row = asyncio.run(_run())
+
+        assert (row.outcome, row.target, row.error_detail) == ("blocked", "#general", "CN Mobile")
+        stored = (row.target, row.session_id, row.trace_id, row.agent_id, row.error_detail)
+        assert not any("13812345678" in (value or "") for value in stored)

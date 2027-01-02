@@ -6,8 +6,9 @@
 - myrm_agent_harness.agent.middlewares.approval.script_reading::ScriptReading (POS: the tools a PTC script reaches)
 
 [OUTPUT]
-- social_irreversible: the one predicate every decision stage and the YOLO branch call; unions the
-  call's own name with every tool the script reaches on the PTC path
+- social_irreversible: the one predicate the decision stages that hold a social send back (allowlist, allow gates,
+  reviewer, card annotation) and the YOLO branch call; unions the call's own name with every tool the script reaches
+  on the PTC path
 
 [POS]
 On the PTC path the visible tool name is the shell executor, so the predicate alone cannot see

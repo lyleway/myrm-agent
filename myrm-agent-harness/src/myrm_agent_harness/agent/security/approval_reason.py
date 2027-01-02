@@ -1,14 +1,15 @@
 """The reason an engine decision asks the human, tagged with a stable code the approval card words in the user's language.
 
 [INPUT]
-- (none)
+- core.security.credential_binding::CredentialBinding (POS: where a saved login may be filled, named in the fill's ask)
+- core.security.credential_vault::get_global_credential_vault (POS: the binding the vault holds for a credential label)
 
 [OUTPUT]
 - ApprovalReasonCode: the stable code of each engine decision that waits for a human answer
 - CodedReason: the English reason text (for the model and the audit trail) that remembers its code and subject
 - HUMAN_ONLY_CODES / is_human_only: the asks no automatic approver may settle
 - is_protected_instruction_write: whether an ask is the one for a write to a protected instruction file
-- credential_fill_reason: the ask for filling a saved login, subject the credential's label
+- credential_fill_reason: the ask for filling a saved login, subject the credential's label and where the vault binds it
 
 [POS]
 The seam between the engine, which writes a reason once in English, and the cards (web, channel), which word the
@@ -21,6 +22,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from typing import TypeGuard
+
+from myrm_agent_harness.core.security.credential_binding import CredentialBinding
+from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 
 
 class ApprovalReasonCode(StrEnum):
@@ -90,8 +94,23 @@ def is_protected_instruction_write(reason: str) -> TypeGuard[CodedReason]:
 
 
 def credential_fill_reason(label: str) -> CodedReason:
-    """The ask for filling a saved login; its subject is the credential's label, which the card names.
+    """The ask for filling a saved login; its subject names the credential and the site or app the vault binds it to.
 
-    The secret never reaches the reason: it stays in the vault until the fill is approved.
+    The secret never reaches the reason: it stays in the vault until the fill is approved. The destination is the binding
+    the vault holds now; each fill checks the page or app in front against it again, so a binding changed while the ask
+    waits is the one the fill follows.
     """
-    return CodedReason("Filling a saved credential requires approval", ApprovalReasonCode.CREDENTIAL_FILL, label)
+    binding = get_global_credential_vault().binding_of(label)
+    return CodedReason(
+        "Filling a saved credential requires approval",
+        ApprovalReasonCode.CREDENTIAL_FILL,
+        f"{label} ({_binding_destination(binding)})",
+    )
+
+
+def _binding_destination(binding: CredentialBinding | None) -> str:
+    if binding is None:
+        return "not in the vault"
+    apps = f"app {binding.desktop_app_id}" if binding.desktop_app_id else None
+    places = [place for place in (binding.origin, apps) if place]
+    return ", ".join(places) or "not bound to a site or app"

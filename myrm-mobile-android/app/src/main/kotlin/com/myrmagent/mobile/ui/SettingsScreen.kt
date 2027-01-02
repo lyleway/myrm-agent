@@ -105,6 +105,9 @@ fun SettingsScreen(viewModel: MyrmViewModel) {
                 }
             }
         }
+        OutlinedButton(onClick = { viewModel.refreshToken() }, enabled = active?.paired == true) {
+            Text("Refresh pairing token")
+        }
         OutlinedButton(onClick = { viewModel.revokeActiveHost() }, enabled = active != null) {
             Text("Revoke credentials for active host")
         }

@@ -108,6 +108,16 @@ class TestIsSensitiveApp:
     def test_window_title_empty_safe(self) -> None:
         assert is_sensitive_app("Finder", window_title="") is None
 
+    def test_a_password_page_in_a_browser_is_not_a_password_manager(self) -> None:
+        """The word password is ordinary page text, so a tab titled with it is allowed to proceed."""
+        assert is_sensitive_app("Google Chrome", window_title="Change Password - Example") is None
+        assert is_sensitive_app("Google Chrome", window_title="修改密码 - 示例网站") is None
+
+    def test_a_password_manager_named_as_an_application_is_blocked(self) -> None:
+        assert is_sensitive_app("Passwords") is not None
+        assert is_sensitive_app("PASSWORDS") is not None
+        assert is_sensitive_app("密码") is not None
+
     def test_the_reason_for_a_window_title_never_quotes_it(self) -> None:
         """The reply and the log of a refusal must not carry the account, mailbox or contact in the title."""
         result = is_sensitive_app("Google Chrome", window_title="Chase - alice@example.com - Sign in")

@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var hosts: [HostRecord] = []
     @Published var activeHostID: String?
     @Published var pairingLinkInput = ""
+    @Published var pendingPairingPreview: PairingLinkPreview?
     @Published var isBusy = false
     @Published var errorMessage: String?
     @Published var infoMessage: String?
@@ -44,6 +45,14 @@ final class AppModel: ObservableObject {
     @Published var turnState: TurnStateDto?
     @Published var isStreaming = false
     @Published var composerText = ""
+    @Published var historyHasMore = false
+    @Published var historyNextCursor: String?
+    @Published var isLoadingOlderMessages = false
+    @Published var turnProgress = TurnProgressState()
+    @Published var takeoverSnapshot: TakeoverSnapshot?
+    @Published var takeoverSnapshotUnavailable = false
+    @Published var takeoverSnapshotLoading = false
+    @Published var takeoverSnapshotError: String?
 
     // Tasks and Cron
     @Published var tasks: [TaskRecord] = []
@@ -54,6 +63,7 @@ final class AppModel: ObservableObject {
     let registry: HostRegistry
     var streamTask: Task<Void, Never>?
     var loadTask: Task<Void, Never>?
+    var pendingPairingLink: String?
     private var didBootstrap = false
 
     init(registry: HostRegistry? = nil) {
@@ -98,25 +108,6 @@ final class AppModel: ObservableObject {
     func clearMessages() {
         errorMessage = nil
         infoMessage = nil
-    }
-
-    func pairHost() async {
-        let link = pairingLinkInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !link.isEmpty else {
-            errorMessage = "Paste a pairing link from the desktop first."
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let record = try await registry.addHostValidatingRelay(pairingLink: link)
-            pairingLinkInput = ""
-            let session = try registry.selectHost(id: record.profileID)
-            apply(session: session, reload: true)
-            infoMessage = "Paired with \(record.displayName)."
-        } catch {
-            errorMessage = Self.describe(error)
-        }
     }
 
     func switchHost(_ id: String) {
@@ -197,6 +188,14 @@ final class AppModel: ObservableObject {
         turnState = nil
         isStreaming = false
         composerText = ""
+        historyHasMore = false
+        historyNextCursor = nil
+        isLoadingOlderMessages = false
+        turnProgress.reset()
+        takeoverSnapshot = nil
+        takeoverSnapshotUnavailable = false
+        takeoverSnapshotLoading = false
+        takeoverSnapshotError = nil
         tasks = []
         cronJobs = []
         tasksError = nil

@@ -237,8 +237,8 @@ class ActionCaptureEngine:
         screenshot_b64: str | None = None
         if self._capture_screenshots and action_type != ActionType.HOVER:
             try:
-                # Shown only to the person recording, who sees the page as it is, so nothing is masked.
-                raw = await capture_page_screenshot(self._page, budget_s=ATTACHED_BUDGET_S, mask_passwords=False)
+                # The step keeps the image and the session export can carry it, so its password fields stay masked.
+                raw = await capture_page_screenshot(self._page, budget_s=ATTACHED_BUDGET_S)
                 screenshot_b64 = base64.b64encode(raw).decode("ascii")
             except Exception:
                 pass

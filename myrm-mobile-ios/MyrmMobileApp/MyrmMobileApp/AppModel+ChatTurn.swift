@@ -33,17 +33,9 @@ extension AppModel {
         ), response.isSuccess,
            let envelope = try? response.decodeJSON(ChatMessagesEnvelope.self) {
             guard isCurrentSession(session), activeChatID == chatID else { return }
-            let lines: [ChatLine] = envelope.data.messages.compactMap { record in
-                guard let content = record.content, !content.isEmpty else { return nil }
-                if record.role == "user" {
-                    return ChatLine(role: .user, text: content)
-                }
-                if record.role == "assistant" {
-                    return ChatLine(role: .assistant, text: content)
-                }
-                return nil
-            }
-            chatLines = lines
+            chatLines = envelope.data.displayLines.map { ChatLine($0) }
+            historyHasMore = envelope.data.hasMore
+            historyNextCursor = envelope.data.nextCursor
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
         await loadChatApprovals()
@@ -62,6 +54,7 @@ extension AppModel {
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
         closeChatStream()
+        turnProgress.reset()
         if composerText.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed {
             composerText = ""
         }
@@ -189,6 +182,7 @@ extension AppModel {
                 pendingToolDecisions.removeValue(forKey: item.id)
             }
             closeChatStream()
+            turnProgress.reset()
             isStreaming = true
             streamTask = Task { [weak self] in
                 guard let self else { return }

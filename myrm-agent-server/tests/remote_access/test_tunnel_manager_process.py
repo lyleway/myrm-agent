@@ -122,7 +122,9 @@ async def test_the_api_host_in_a_failure_line_is_not_taken_for_the_tunnel(
 async def test_no_url_within_the_deadline_stops_the_process(
     install_cloudflared: InstallCloudflared, manager: TunnelManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(tunnel_module, "_START_TIMEOUT_SECONDS", 0.5)
+    # The deadline must outlast the fake process's first log line under load: a 0.5 s deadline raced the log reader,
+    # and a line read after the timeout is missing from the error message.
+    monkeypatch.setattr(tunnel_module, "_START_TIMEOUT_SECONDS", 5.0)
     install_cloudflared('echo "INF Requesting new quick Tunnel on trycloudflare.com..." >&2\n' + _STAY_UP)
 
     status = await manager.start(local_port=1)

@@ -27,6 +27,7 @@ fun ApprovalItemCard(
     draft: ApprovalBatchDraft,
     itemIndex: Int,
     itemDraft: ApprovalItemDraft,
+    enabled: Boolean = true,
 ) {
     val item = draft.batch.items[itemIndex]
     val batchId = draft.batch.requestId
@@ -49,16 +50,26 @@ fun ApprovalItemCard(
                     onValueChange = { text -> viewModel.updateApprovalArg(batchId, itemIndex, field, text) },
                     label = { Text(field) },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.APPROVE) }) {
+                Button(
+                    onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.APPROVE) },
+                    enabled = enabled,
+                ) {
                     Text("Approve")
                 }
-                OutlinedButton(onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.EDIT) }) {
+                OutlinedButton(
+                    onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.EDIT) },
+                    enabled = enabled,
+                ) {
                     Text("Edit & approve")
                 }
-                OutlinedButton(onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.REJECT) }) {
+                OutlinedButton(
+                    onClick = { viewModel.setApprovalDecision(batchId, itemIndex, ApprovalDecisionType.REJECT) },
+                    enabled = enabled,
+                ) {
                     Text("Reject")
                 }
             }

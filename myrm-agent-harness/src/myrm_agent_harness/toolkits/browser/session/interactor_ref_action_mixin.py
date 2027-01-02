@@ -23,8 +23,13 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.browser.session.credential_target import (
     FIELD_ATTRIBUTES_JS,
+    WRITE_SECRET_AT_ORIGIN_JS,
     FieldAttributes,
+    WriteOutcome,
     credential_target_refusal,
+    not_editable_refusal,
+    unbound_refusal,
+    wrong_site_refusal,
 )
 from myrm_agent_harness.toolkits.browser.session.humanize import (
     INTERACTION_TIMEOUT_MS,
@@ -97,28 +102,7 @@ class RefActionMixin:
             return f"Filled {ref} with '{text}'"
 
         elif action == "fill_credential":
-            from myrm_agent_harness.core.security.credential_vault import (
-                get_global_credential_vault,
-            )
-
-            # A label ending in -totp names a TOTP secret, which only a one-time-code field takes.
-            is_totp = text.endswith("-totp")
-            field: FieldAttributes = await locator.evaluate(FIELD_ATTRIBUTES_JS)
-            refusal = credential_target_refusal(field, text, totp=is_totp)
-            if refusal is not None:
-                raise ValueError(refusal)
-
-            vault = get_global_credential_vault()
-            try:
-                if is_totp:
-                    secret_text = vault.get_totp_token(text)
-                else:
-                    secret_text = vault.get_password(text)
-            except Exception as e:
-                raise ValueError(f"Failed to retrieve credential for label '{text}': {e}") from e
-
-            await locator.fill(secret_text, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Filled credential '{text}' into {ref} [CREDENTIAL_FILLED]"
+            return await self._fill_credential(locator, ref, text)
 
         elif action == "press":
             await locator.press(text, timeout=INTERACTION_TIMEOUT_MS)
@@ -183,3 +167,48 @@ class RefActionMixin:
             return f"Unchecked {ref}"
 
         return f"Unknown action: {action}"
+
+    async def _fill_credential(self, locator: Locator, ref: str, label: str) -> str:
+        """Type a saved credential into the field ``locator`` names, where the credential's binding allows it.
+
+        The type check, the origin check and the write all act on one element handle, so a page that re-renders between
+        them cannot move the secret to another field. The vault is read only after the field and its binding pass.
+        """
+        from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
+
+        # A label ending in -totp names a TOTP secret, which only a one-time-code field takes.
+        is_totp = label.endswith("-totp")
+        element = await locator.element_handle(timeout=INTERACTION_TIMEOUT_MS)
+        try:
+            field: FieldAttributes = await element.evaluate(FIELD_ATTRIBUTES_JS)
+            refusal = credential_target_refusal(field, label, totp=is_totp)
+            if refusal is not None:
+                raise ValueError(refusal)
+
+            vault = get_global_credential_vault()
+            binding = vault.binding_of(label)
+            if binding is None:
+                raise ValueError(f"Failed to retrieve credential for label '{label}': not found in vault")
+            if binding.origin is None:
+                raise ValueError(unbound_refusal(label))
+            if field["origin"] != binding.origin:
+                raise ValueError(wrong_site_refusal(label))
+
+            # A fill waits for a field to show, so a hidden one is reported rather than written out of sight.
+            await element.wait_for_element_state("visible", timeout=INTERACTION_TIMEOUT_MS)
+            try:
+                secret = vault.get_totp_token(label) if is_totp else vault.get_password(label)
+            except Exception as e:
+                raise ValueError(f"Failed to retrieve credential for label '{label}': {e}") from e
+
+            # The origin is checked again in the page that holds the field, in the same call that writes the secret.
+            outcome: WriteOutcome = await element.evaluate(
+                WRITE_SECRET_AT_ORIGIN_JS, {"origin": binding.origin, "secret": secret}
+            )
+            if outcome == "wrong_origin":
+                raise ValueError(wrong_site_refusal(label))
+            if outcome == "not_editable":
+                raise ValueError(not_editable_refusal(label))
+        finally:
+            await element.dispose()
+        return f"Filled credential '{label}' into {ref} [CREDENTIAL_FILLED]"

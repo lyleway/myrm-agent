@@ -65,14 +65,6 @@ class TestCaptureOptions:
         timeout_ms = cast("float", options["timeout"])
         assert 0 < timeout_ms <= 2000  # the driver's own timeout frees a slow but alive page
 
-    async def test_unmasked_capture_paints_over_nothing(self) -> None:
-        page = ScreenshotPage()
-
-        await capture(page, mask_passwords=False)
-
-        assert page.calls[0]["mask"] is None
-        assert page.frame_reads == 0
-
     async def test_a_call_that_starts_after_its_budget_ran_out_still_asks_for_a_timeout(self) -> None:
         page = SlowListingPage(held=True)
         with pytest.raises(ScreenshotUnavailableError):

@@ -33,7 +33,16 @@ export async function deleteCredential(filename: string): Promise<void> {
   });
 }
 
-export interface VaultCredential {
+/**
+ * Where a login may be filled: a website origin and/or a desktop app id. null means that place is not bound.
+ * The server canonicalizes both and refuses a value that could never match exactly.
+ */
+export interface VaultCredentialBinding {
+  origin: string | null;
+  desktop_app_id: string | null;
+}
+
+export interface VaultCredential extends VaultCredentialBinding {
   id: string;
   label: string;
   description?: string;
@@ -41,14 +50,15 @@ export interface VaultCredential {
   has_totp_seed: boolean;
 }
 
-export interface VaultCredentialCreate {
+export interface VaultCredentialCreate extends Partial<VaultCredentialBinding> {
   label: string;
   password?: string;
   totp_seed?: string;
   description?: string;
 }
 
-export interface VaultCredentialUpdate {
+/** A binding place left out of the update keeps its stored value; null clears it. */
+export interface VaultCredentialUpdate extends Partial<VaultCredentialBinding> {
   password?: string;
   totp_seed?: string;
   description?: string;
