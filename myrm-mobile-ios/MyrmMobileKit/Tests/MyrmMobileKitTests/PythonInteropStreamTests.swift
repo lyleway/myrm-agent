@@ -56,6 +56,35 @@ final class PythonInteropStreamTests: XCTestCase {
         XCTAssertTrue(streamRecord.responseHeaders.value(for: "content-type")?.hasPrefix("text/event-stream") == true)
     }
 
+    func testSseSessionUnknownRecoversReadOnce() async throws {
+        let server = try await PythonInteropServer.start()
+        defer { server.stop() }
+        let transport = RecordingTransport()
+        let (registry, _) = makeRecordingRegistry(transport: transport)
+        let session = try attachHost(server: server, registry: registry)
+        let initial = try await session.http.send(
+            method: "GET",
+            target: "/api/v1/remote-access/mobile/sessions"
+        )
+        XCTAssertEqual(initial.status, 200)
+        transport.reset()
+
+        let forgot = try await server.postRaw("/__test/forget_sessions")
+        XCTAssertEqual(forgot, 200)
+        let stream = try await session.openEventStream(target: "/api/v1/agents/chat/c1/attach")
+        var plaintexts: [String] = []
+        for try await event in stream {
+            plaintexts.append(String(decoding: event.plaintext, as: UTF8.self))
+        }
+        XCTAssertEqual(plaintexts.count, 3)
+        XCTAssertTrue(plaintexts[0].contains("hello"))
+        XCTAssertTrue(plaintexts[1].contains("你好"))
+        XCTAssertEqual(plaintexts[2], ": ping\n\n")
+        XCTAssertEqual(transport.sendCount(method: "POST", pathSuffix: "/e2ee/handshake"), 1)
+        XCTAssertEqual(transport.streamCount(method: "GET", pathSuffix: "/attach"), 2)
+        XCTAssertEqual(transport.streams.map(\.status), [409, 200])
+    }
+
     func testHostSwitchCancelsStreamsAndClearsApprovals() async throws {
         let serverA = try await PythonInteropServer.start()
         defer { serverA.stop() }

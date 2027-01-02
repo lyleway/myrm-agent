@@ -84,6 +84,7 @@ def register_integration_write_social_check(check: Callable[[str], bool]) -> Non
     global _INTEGRATION_WRITE_CHECK
     _INTEGRATION_WRITE_CHECK = check
 
+
 _SHELL_TOOL_NAMES = frozenset(
     {
         "shell_exec",
@@ -153,7 +154,10 @@ def is_irreversible_social_action(tool_name: str, args: dict[str, object] | None
 
     # Registered third-party-visible dimension (server-owned outbound tools and connector
     # send-class tools): one resolve covers built-in names and per-agent MCP records alike.
-    if resolve_safety_metadata(tool_name).is_third_party_visible or resolve_safety_metadata(lower_name).is_third_party_visible:
+    if (
+        resolve_safety_metadata(tool_name).is_third_party_visible
+        or resolve_safety_metadata(lower_name).is_third_party_visible
+    ):
         return True
 
     if is_shell_execution_tool(lower_name) and isinstance(args, dict):

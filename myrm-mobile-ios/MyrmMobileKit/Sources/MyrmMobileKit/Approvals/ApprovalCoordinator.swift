@@ -1,13 +1,14 @@
-// [INPUT] `SealedHTTPClient`, UniFFI `parseToolApprovalEvent` / `buildApprovalEditPayload`.
-// [OUTPUT] `ApprovalCoordinator` tracking pending batches and resolving chat approvals.
-// [POS] Thread-safe approval store per host session; cleared on host switch and never auto-approves on lock screen.
+// [INPUT] `SealedHTTPClient`, UniFFI `parseToolApprovalEvent` and chat approval list/decsion routes.
+// [OUTPUT] `ApprovalCoordinator` tracking tool batches and external-agent permissions per host session.
+// [POS] Thread-safe approval store per host session; clears on host switch and never auto-approves on lock screen.
 
 import Foundation
 
 public final class ApprovalCoordinator: @unchecked Sendable {
-    private let http: SealedHTTPClient
+    let http: SealedHTTPClient
     private let lock = NSLock()
     private var batches: [String: ApprovalBatchView] = [:]
+    private var externalApprovalsByChat: [String: [ChatApprovalRecord]] = [:]
     private var desktopOnlyByChat: [String: Int] = [:]
 
     public init(http: SealedHTTPClient) {
@@ -20,15 +21,15 @@ public final class ApprovalCoordinator: @unchecked Sendable {
         guard let dto = try parseToolApprovalEvent(plaintextEventBlock: eventBlock) else {
             return nil
         }
-        let view = ApprovalBatchView(dto: dto)
+        let view = ApprovalBatchView(dto: dto, messageID: Self.messageID(from: eventBlock))
         lock.lock()
         batches[view.requestID] = view
         lock.unlock()
         return view
     }
 
-    public func store(_ dto: ToolApprovalBatchDto) -> ApprovalBatchView {
-        let view = ApprovalBatchView(dto: dto)
+    public func store(_ dto: ToolApprovalBatchDto, messageID: String? = nil) -> ApprovalBatchView {
+        let view = ApprovalBatchView(dto: dto, messageID: messageID)
         lock.lock()
         batches[view.requestID] = view
         lock.unlock()
@@ -65,6 +66,7 @@ public final class ApprovalCoordinator: @unchecked Sendable {
     public func clear() {
         lock.lock()
         batches.removeAll()
+        externalApprovalsByChat.removeAll()
         desktopOnlyByChat.removeAll()
         lock.unlock()
     }
@@ -75,7 +77,13 @@ public final class ApprovalCoordinator: @unchecked Sendable {
         return desktopOnlyByChat[chatID] ?? 0
     }
 
-    /// Loads chat-scoped pending approvals through the paired-phone route.
+    public func externalApprovals(chatID: String) -> [ChatApprovalRecord] {
+        lock.lock()
+        defer { lock.unlock() }
+        return externalApprovalsByChat[chatID] ?? []
+    }
+
+    /// Loads chat-scoped pending external-agent approvals through the paired-phone route.
     public func loadChatApprovals(chatID: String) async throws -> ChatApprovalList {
         let target = "/api/v1/chats/\(SealedHTTPClient.encodePathComponent(chatID))/approvals"
         let response = try await http.send(method: "GET", target: target)
@@ -88,86 +96,71 @@ public final class ApprovalCoordinator: @unchecked Sendable {
         } catch {
             throw SealedClientError.handshake("invalid approval list payload")
         }
-        setDesktopOnly(list.desktopOnly, chatID: chatID)
+        storeChatApprovals(list, chatID: chatID)
         return list
     }
 
-    private func setDesktopOnly(_ count: Int, chatID: String) {
-        lock.lock()
-        desktopOnlyByChat[chatID] = count
-        lock.unlock()
-    }
-
-    /// Resolves one approval. `editedPayloadJSON` is the `payloadJson` returned by `buildApprovalEditPayload`.
-    public func resolveApproval(
+    /// Decides one external-agent permission request; the phone route accepts only `decision`.
+    public func resolveExternalApproval(
         chatID: String,
         approvalID: String,
-        decision: ApprovalDecision,
-        editedPayloadJSON: String? = nil
+        decision: ApprovalDecision
     ) async throws -> ApprovalResolveOutcome {
-        var body: [String: JSONValue] = [
-            "decision": .string(decision.rawValue),
-        ]
-        if decision == .approve,
-           let editedPayloadJSON,
-           let edited = try? JSONDecoder().decode(JSONValue.self, from: Data(editedPayloadJSON.utf8)),
-           case .object = edited {
-            body["edited_payload"] = edited
-        }
+        let payload = AgentStreamRequestBuilder.buildExternalDecisionPayload(decision: decision)
         let target = "/api/v1/chats/\(SealedHTTPClient.encodePathComponent(chatID))/approvals/\(SealedHTTPClient.encodePathComponent(approvalID))/resolve"
-        let response = try await http.postJSON(target: target, jsonObject: body)
+        let response = try await http.postJSON(target: target, jsonObject: payload)
         if response.status == 404 {
-            removeItem(approvalID: approvalID)
+            removeExternalApproval(chatID: chatID, approvalID: approvalID)
             return .alreadyResolved
         }
         guard response.isSuccess else {
             throw SealedClientError.requestFailed(status: response.status, body: response.body)
         }
-        removeItem(approvalID: approvalID)
+        removeExternalApproval(chatID: chatID, approvalID: approvalID)
         return .resolved
     }
 
-    /// Edits then approves one item: invalid field types fail closed before any network write.
-    public func approveWithEdits(
-        chatID: String,
-        item: ApprovalItemView,
-        changedTexts: [String: String]
-    ) async throws -> ApprovalResolveOutcome {
-        let outcome = try item.editOutcome(changedTexts: changedTexts)
-        guard outcome.invalidFields.isEmpty else {
-            throw ApprovalEditError.invalidFields(outcome.invalidFields)
-        }
-        return try await resolveApproval(
-            chatID: chatID,
-            approvalID: item.dto.requestId,
-            decision: .approve,
-            editedPayloadJSON: outcome.payloadJson
-        )
+    private func storeChatApprovals(_ list: ChatApprovalList, chatID: String) {
+        lock.lock()
+        externalApprovalsByChat[chatID] = list.approvals
+        desktopOnlyByChat[chatID] = list.desktopOnly
+        lock.unlock()
     }
 
-    /// Removes only the resolved item; a multi-item batch keeps its other pending cards visible.
-    private func removeItem(approvalID: String) {
+    private func removeExternalApproval(chatID: String, approvalID: String) {
         lock.lock()
-        var remainingBatches: [String: ApprovalBatchView] = [:]
-        for (batchID, batch) in batches {
-            if batch.requestID == approvalID && batch.dto.items.count <= 1 {
-                continue
-            }
-            let remainingItems = batch.dto.items.filter { $0.requestId != approvalID }
-            if remainingItems.isEmpty {
-                continue
-            }
-            if remainingItems.count == batch.dto.items.count {
-                remainingBatches[batchID] = batch
-                continue
-            }
-            var updated = batch.dto
-            updated.items = remainingItems
-            updated.batchSize = UInt32(remainingItems.count)
-            remainingBatches[batchID] = ApprovalBatchView(dto: updated)
-        }
-        batches = remainingBatches
+        externalApprovalsByChat[chatID]?.removeAll { $0.id == approvalID }
         lock.unlock()
+    }
+
+    private static func messageID(from eventBlock: String) -> String? {
+        var dataLines: [String] = []
+        for rawLine in eventBlock.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = String(rawLine)
+            if line.hasSuffix("\r") {
+                line.removeLast()
+            }
+            guard line.hasPrefix("data:") else { continue }
+            var rest = String(line.dropFirst("data:".count))
+            if rest.hasPrefix(" ") {
+                rest.removeFirst()
+            }
+            dataLines.append(rest)
+        }
+        guard !dataLines.isEmpty else { return nil }
+        let joined = dataLines.joined(separator: "\n")
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(joined.utf8)),
+              let object = value.objectValue
+        else {
+            return nil
+        }
+        if let messageID = object["messageId"]?.stringValue, !messageID.isEmpty {
+            return messageID
+        }
+        if let messageID = object["message_id"]?.stringValue, !messageID.isEmpty {
+            return messageID
+        }
+        return nil
     }
 }
 

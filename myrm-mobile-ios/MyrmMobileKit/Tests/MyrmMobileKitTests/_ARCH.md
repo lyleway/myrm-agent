@@ -17,10 +17,12 @@
 |------|------|
 | `CredentialStoreTests.swift` | 内存/命名空间隔离与 Keychain 适配器 service/account/accessibility 契约 |
 | `NotificationPayloadProcessorTests.swift` | 24 MB 上限、空/畸形拒绝、密钥/长串脱敏、锁屏 reviewRequired 且永不自动批准 |
-| `ApprovalCoordinatorTests.swift` | 批量全部条目与风险标记、字段编辑经 Rust 生成载荷、无效类型联网前拒绝、清理状态 |
-| `HostRegistryTests.swift` | 配对链接持久化不含秘密、凭据命名空间、多宿主切换/清理、撤销与项目校验 |
-| `PythonInteropTests.swift` | 真实 Python E2EE 服务互通：并发单飞握手、leader/follower 票据、封密报文保密、只读单次重试、会话恢复边界与 426 |
-| `PythonInteropStreamTests.swift` | SSE 增量解密时序、传输记录与切换宿主取消流/清空审批 |
+| `ApprovalCoordinatorTests.swift` | 批量全部条目、风险标记与 messageId；字段编辑经 Rust 生成载荷；外部决议仅含 decision；工具续跑 `resume_value` schema（interruptId、全部 decisions、edit args、allowAlways、action_digest）与缺失项校验 |
+| `TransportTests.swift` | `TransportError` 透传（含 `responseTooLarge`）、URLError/取消分类与 SSE 长连接超时常量契约 |
+| `HostRegistryTests.swift` | 配对链接持久化不含秘密、凭据命名空间、多宿主切换/清理、撤销（含 UI 令牌键）、重配对关闭旧会话、令牌过期更新、项目校验与自托管中继 landing 302/Cookie 校验 |
+| `HostTokenVaultTests.swift` | hub-list 与 chat control 令牌的命名空间持久化、恢复、刷新替换、隔离清理与关闭会话拒绝 POST SSE |
+| `PythonInteropTests.swift` | 真实 Python E2EE 服务互通：并发单飞握手、leader/follower 票据、封密报文保密、只读单次重试、并发 409 共享一次重握、会话恢复边界与 426 |
+| `PythonInteropStreamTests.swift` | SSE 增量解密时序、会话丢失后的流式只读恢复、传输记录与切换宿主取消流/清空审批 |
 | `Support/` | 传输替身、测试夹具与 Python 服务进程工具 |
 
 ## 约束

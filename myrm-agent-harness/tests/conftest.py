@@ -327,20 +327,21 @@ def _reset_mcp_tool_safety() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _reset_taint_tracker() -> Iterator[None]:
-    """Isolate the context-local taint tracker between all tests.
+    """Isolate the taint tracker and the credential taints of every session between all tests.
 
     ``get_taint_tracker()`` creates one tracker lazily and every later test (sync, or async on a copied
     context) shares that object, so a test that records a taint label leaves every later test of the
     worker tainted; code that propagates child taint to a parent then runs with a label nobody set.
-    ``reset_taint_tracker()`` keeps the credential-class labels (SECRET, PII_SENSITIVE) for the rest of
-    the session, so only ``reset_taint_session()`` hands the next test a session with nothing recorded:
-    a leftover SECRET makes every later tool answer in the process start with the security warning.
+    ``reset_taint_tracker()`` carries the credential-class labels (SECRET, PII_SENSITIVE) over from the
+    run's session, and that store is process-level, so only ``clear_all_taint_sessions_for_tests()`` hands
+    the next test a process with nothing recorded: a leftover SECRET makes every later tool answer in the
+    process start with the security warning.
     """
-    from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
+    from myrm_agent_harness.agent.security.guards.taint_tracker import clear_all_taint_sessions_for_tests
 
-    reset_taint_session()
+    clear_all_taint_sessions_for_tests()
     yield
-    reset_taint_session()
+    clear_all_taint_sessions_for_tests()
 
 
 @pytest.fixture(autouse=True)

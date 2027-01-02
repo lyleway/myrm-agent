@@ -10,7 +10,7 @@
 | __init__.py | 辅助 | 模块导出 | ✅ |
 | base.py | 核心 | 定义 `BaseCriterion`、`ReviewSeverity`、`ReviewComment`、`VerificationEvidence`、`VerificationResult`、`AggregatedVerificationResult` 基类与结构化审查意见 SSOT；`VerificationResult.evidence` 记录仓/版本/提交/目录/条件/结果 | ✅ |
 | gatekeeper.py | 核心 | `VerificationGatekeeper` 验证协调器，顺序执行准则，返回逐条结果含计时 | ✅ |
-| shell.py | 核心 | `ShellCriterion` 实现，显式接收候选目录与 repo/version/commit 上下文（无 ambient executor 时可在候选目录创建作用域执行器），在沙箱内运行终端命令并把证据写入 `VerificationResult.evidence` | ✅ |
+| shell.py | 核心 | `ShellCriterion` 实现，显式接收候选目录与 repo/version/commit 上下文（无 ambient executor 时可在候选目录创建作用域执行器），在沙箱内运行终端命令并把证据写入 `VerificationResult.evidence`；缺执行器/创建失败/执行异常标注 `INFRA_ENVIRONMENT_FAILURE` 供核验器映射为 judge-unavailable 不重派 Worker | ✅ |
 | semantic.py | 核心 | `SemanticCriterion` 实现，将判断任务委托给 Server 层的 GoalProvider | ✅ |
 | fault_attribution.py | 核心 | `classify_fault` 环境基础设施故障 vs 代码缺陷分类器与指引生成 | ✅ |
 | `security.py` | Core | Security vulnerability scan and PoC verification acceptance criterion. — SecurityScanCriterion: Verifies code changes for security vulnerabilities and PoC reproducibility. | ✅ |

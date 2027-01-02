@@ -20,7 +20,8 @@ Verification strategy (layered, fail-closed):
 - app.core.utils.chat_utils::extract_answer_text (POS: LangChain 响应文本提取，含 reasoning 回退)
 - app.core.kanban.criteria::parse_criteria (POS: 共享严格条件解析)
 - app.core.kanban.judge_verdict::parse_strict_verdict (POS: 严格单对象判官 JSON 解析)
-- app.core.kanban.verification_target::resolve_verification_target (POS: 候选目录与仓/版本上下文解析)
+- app.core.kanban.verification_target::VerificationTarget, resolve_verification_target (POS: 候选目录与仓/版本上下文解析)
+- app.core.kanban.verifier_support::_trim_result_for_judge, _target_record, _criteria_evidence (POS: 判官预算截断与证据记录 helper)
 
 [OUTPUT]
 - KanbanCompletionVerifier: Server-side CompletionVerifier implementation.
@@ -28,7 +29,8 @@ Verification strategy (layered, fail-closed):
 
 [POS]
 Kanban completion verifier — fail-closed hallucination gate with strict JSON verdicts, evidence coverage and version
-binding, shell-result reuse across judge retries, and explicit unconfigured / quality-failed / judge-unavailable outcomes.
+binding, shell-result reuse scoped to one dispatcher verification cycle, infrastructure-fault mapping to
+judge-unavailable, and explicit unconfigured / quality-failed / judge-unavailable outcomes.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ from __future__ import annotations
 import json
 import logging
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from myrm_agent_harness.agent.goals.verification.base import (
     ReviewComment,
@@ -54,51 +59,20 @@ from myrm_agent_harness.toolkits.kanban.types import (
 from app.core.kanban.criteria import CriteriaValidationError, _parse_criteria, parse_criteria
 from app.core.kanban.judge_verdict import VerdictParseError, parse_strict_verdict
 from app.core.kanban.verification_target import VerificationTarget, resolve_verification_target
+from app.core.kanban.verifier_support import (
+    _JUDGE_RESULT_BUDGET,
+    _criteria_evidence,
+    _target_record,
+    _trim_result_for_judge,
+)
 from app.core.utils.chat_utils import extract_answer_text
 
 logger = logging.getLogger(__name__)
-
 __all__ = ["KanbanCompletionVerifier", "_parse_criteria", "_trim_result_for_judge"]
 
-_JUDGE_RESULT_BUDGET = 3000
-_JUDGE_RESULT_HEAD = 2000
-_JUDGE_RESULT_TAIL = 1000
 _SHELL_CACHE_MAX_ENTRIES = 128
 
-
-def _trim_result_for_judge(result: str) -> str:
-    """Sample *result* for the judge, keeping head + tail context."""
-    if len(result) <= _JUDGE_RESULT_BUDGET:
-        return result
-    head = result[:_JUDGE_RESULT_HEAD]
-    tail = result[-_JUDGE_RESULT_TAIL:]
-    return f"{head}\n...[truncated {len(result) - _JUDGE_RESULT_HEAD - _JUDGE_RESULT_TAIL} chars]...\n{tail}"
-
-
-def _target_record(
-    target: VerificationTarget,
-    *,
-    condition: str,
-    kind: str,
-    passed: bool,
-    detail: str = "",
-) -> dict[str, object]:
-    return {
-        "condition": condition,
-        "passed": passed,
-        "kind": kind,
-        "repo": target.repo,
-        "version": target.version,
-        "commit": target.commit,
-        "directory": target.directory,
-        "detail": detail,
-    }
-
-
-def _criteria_evidence(result: CriterionVerificationResult, fallback: dict[str, object]) -> list[dict[str, object]]:
-    if not result.evidence:
-        return [fallback]
-    return [item.to_dict() for item in result.evidence]
+_ShellCache = OrderedDict[str, tuple[CriterionVerificationResult, list[dict[str, object]]]]
 
 
 class KanbanCompletionVerifier:
@@ -106,13 +80,25 @@ class KanbanCompletionVerifier:
 
     Layered verification: shell criteria first (objective, zero LLM cost),
     then semantic criteria (LLM judge) only when shell criteria all pass.
-    Passed shell results are cached by their immutable inputs so a judge retry never re-runs an unchanged
-    ShellCriterion.
+    Passed shell results are cached only inside one dispatcher ``verification_cycle`` (a single worker run's judge
+    retries), so a retry never re-runs an unchanged ShellCriterion while a new worker run always re-verifies.
     """
 
     def __init__(self, *, default_workdir: str | None = None) -> None:
         self._default_workdir = default_workdir
-        self._shell_cache: OrderedDict[str, tuple[CriterionVerificationResult, list[dict[str, object]]]] = OrderedDict()
+        self._shell_cache: ContextVar[_ShellCache | None] = ContextVar(
+            f"kanban_shell_cache_{id(self)}",
+            default=None,
+        )
+
+    @contextmanager
+    def verification_cycle(self) -> Iterator[None]:
+        """Scope shell-result reuse to one dispatcher verification/retry cycle."""
+        token = self._shell_cache.set(OrderedDict())
+        try:
+            yield
+        finally:
+            self._shell_cache.reset(token)
 
     async def verify(self, task: KanbanTask, result: str) -> VerificationResult:
         """Verify task completion with layered shell + semantic strategy."""
@@ -159,7 +145,9 @@ class KanbanCompletionVerifier:
             )
 
         shell_evidence: list[dict[str, object]] = []
-        shell_failure = await self._run_shell_criteria(task, parsed.shell_configs, target, shell_evidence)
+        cache = self._shell_cache.get()
+        local_cache: _ShellCache = cache if cache is not None else OrderedDict()
+        shell_failure = await self._run_shell_criteria(task, parsed.shell_configs, target, shell_evidence, local_cache)
         if shell_failure is not None:
             return shell_failure
 
@@ -188,16 +176,17 @@ class KanbanCompletionVerifier:
         configs: tuple[dict[str, object], ...],
         target: VerificationTarget,
         shell_evidence: list[dict[str, object]],
+        cache: _ShellCache,
     ) -> VerificationResult | None:
-        """Execute shell criteria in order, reusing cached passed results for unchanged inputs."""
+        """Execute shell criteria in order, reusing cached passed results within the current verification cycle."""
         for cfg in configs:
             command = str(cfg["command"])
             raw_timeout = cfg.get("timeout_seconds", 60)
             timeout = raw_timeout if isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool) else 60
             cache_key = self._shell_cache_key(task, cfg, target)
-            cached = self._shell_cache.get(cache_key)
+            cached = cache.get(cache_key)
             if cached is not None:
-                self._shell_cache.move_to_end(cache_key)
+                cache.move_to_end(cache_key)
                 shell_evidence.extend(dict(item) for item in cached[1])
                 continue
 
@@ -235,6 +224,21 @@ class KanbanCompletionVerifier:
                 detail=vr.reason or "",
             )
             record = _criteria_evidence(vr, fallback_evidence)
+            if not vr.passed and bool(getattr(vr, "is_infra_fault", False)):
+                comment = ReviewComment(
+                    severity=ReviewSeverity.CRITICAL,
+                    message=vr.reason or f"Shell verification unavailable: {command}",
+                    fix_suggestion="Resolve the sandbox execution environment before retrying verification.",
+                )
+                return VerificationResult(
+                    passed=False,
+                    outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
+                    reason=f"Shell verification unavailable: {vr.reason or command}",
+                    error_logs=vr.error_logs,
+                    comments=[comment.to_dict()],
+                    evidence=[*shell_evidence, *record],
+                    retryable=True,
+                )
             if not vr.passed:
                 comment = ReviewComment(
                     severity=ReviewSeverity.CRITICAL,
@@ -250,9 +254,9 @@ class KanbanCompletionVerifier:
                     evidence=[*shell_evidence, *record],
                     retryable=True,
                 )
-            self._shell_cache[cache_key] = (vr, [dict(item) for item in record])
-            if len(self._shell_cache) > _SHELL_CACHE_MAX_ENTRIES:
-                self._shell_cache.popitem(last=False)
+            cache[cache_key] = (vr, [dict(item) for item in record])
+            if len(cache) > _SHELL_CACHE_MAX_ENTRIES:
+                cache.popitem(last=False)
             shell_evidence.extend(record)
         return None
 

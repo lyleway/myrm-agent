@@ -177,7 +177,7 @@ async def handle_google_workspace_oauth_callback(
         )
         from app.services.approvals.connector_binding import invalidate_connector_approvals
 
-        await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER, account_fingerprint=user_id or "")
+        await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER)
 
         try:
             skill_auto_enabled, skill_was_user_disabled = await _maybe_enable_google_workspace_skill()
@@ -287,6 +287,6 @@ async def disconnect_google_workspace_oauth(db: AsyncSession = Depends(get_db)) 
     deleted = await delete_oauth_credential(db, GOOGLE_WORKSPACE_ISSUER)
     if not deleted:
         raise HTTPException(status_code=404, detail="Google Workspace is not connected")
-    await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER, force_all=True)
+    await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER)
     logger.info("Google Workspace OAuth disconnected")
     return success_response(data={"issuer": GOOGLE_WORKSPACE_ISSUER, "connected": False})

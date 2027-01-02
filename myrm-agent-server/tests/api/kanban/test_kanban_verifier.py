@@ -240,8 +240,9 @@ class TestKanbanCompletionVerifier:
                 {"type": "semantic", "criteria": "output is valid"},
             ]
         )
-        first = await verifier.verify(task, "done")
-        second = await verifier.verify(task, "done")
+        with verifier.verification_cycle():
+            first = await verifier.verify(task, "done")
+            second = await verifier.verify(task, "done")
 
         assert first.passed is False
         assert first.outcome == VerificationOutcome.JUDGE_UNAVAILABLE
@@ -250,6 +251,51 @@ class TestKanbanCompletionVerifier:
         assert shell_instance.verify.await_count == 1
         assert llm.ainvoke.await_count == 2
         assert len(second.evidence) == 2
+
+    @pytest.mark.asyncio
+    @patch("app.core.kanban.verifier.ShellCriterion")
+    async def test_shell_cache_does_not_cross_verification_cycles(self, mock_shell_cls: MagicMock) -> None:
+        shell_instance = AsyncMock()
+        shell_instance.verify.side_effect = [
+            CriterionResult(passed=True),
+            CriterionResult(passed=False, reason="changed files broke shell check", fault_kind="CODE_DEFECT_FAILURE"),
+        ]
+        mock_shell_cls.return_value = shell_instance
+        verifier = KanbanCompletionVerifier()
+        task = _make_task([{"type": "shell", "command": "pytest -q"}])
+
+        with verifier.verification_cycle():
+            first = await verifier.verify(task, "done")
+        with verifier.verification_cycle():
+            second = await verifier.verify(task, "done")
+
+        assert first.passed is True
+        assert second.passed is False
+        assert second.outcome == VerificationOutcome.QUALITY_FAILED
+        assert shell_instance.verify.await_count == 2
+
+    @pytest.mark.asyncio
+    @patch("app.core.kanban.verifier.ShellCriterion")
+    async def test_shell_infra_fault_is_judge_unavailable_not_quality_failed(
+        self, mock_shell_cls: MagicMock
+    ) -> None:
+        shell_instance = AsyncMock()
+        shell_instance.verify.return_value = CriterionResult(
+            passed=False,
+            reason="System Error: Sandbox executor not found. Cannot verify.",
+            error_logs="Missing execution environment.",
+            fault_kind="INFRA_ENVIRONMENT_FAILURE",
+        )
+        mock_shell_cls.return_value = shell_instance
+
+        result = await KanbanCompletionVerifier().verify(
+            _make_task([{"type": "shell", "command": "pytest"}]), "done"
+        )
+
+        assert result.passed is False
+        assert result.outcome == VerificationOutcome.JUDGE_UNAVAILABLE
+        assert result.retryable is True
+        assert "Shell verification unavailable" in (result.reason or "")
 
     @pytest.mark.asyncio
     @patch("app.core.kanban.verifier.ShellCriterion")

@@ -44,10 +44,7 @@ class CoreVectorsTest {
         assertEquals(keyB64, info.desktopPublicKeyB64)
         assertFalse(info.sanitizedUrl.contains("pair="))
         assertTrue(info.sanitizedUrl.contains("#e2ee=$keyB64"))
-        assertEquals(
-            "SHA256 63 0D CD 29 66 C4 33 66 91 12 54 48 BB B2 5B 4F F4 12 A4 9C 73 2D B2 C8 AB C1 B8 58 1B D7 10 DD",
-            KeyFingerprint.ofPublicKeyB64(keyB64),
-        )
+        assertEquals("3d94 eea4 9c58 0aef", KeyFingerprint.ofPublicKeyB64(keyB64))
         assertNull(KeyFingerprint.ofPublicKeyB64("not-base64!"))
         assertTrue(runCatching { parsePairingLink("https://example.test/mobile#e2ee=short") }.isFailure)
     }
@@ -124,7 +121,7 @@ class CoreVectorsTest {
             "reviewConfigs":[{"allowedDecisions":["approve","reject","edit"],"isSpend":true,"actionDigest":"digest-9"}],
             "extensions":{"timeout":{"seconds":60,"expiresAt":1800000060,"behavior":"deny"},"approval":{"requestId":"req-9","sessionKey":"s","batchSize":1},"displayMode":"approval"}
             }}
-            """.trimIndent()
+            """.trimIndent().replace("\n", "")
         val batch = parseToolApprovalEvent("data: $payload\n\n")!!
         var draft = ApprovalPlanner.newBatchDraft(batch)
         draft = ApprovalPlanner.updateArgText(draft, 0, "timeout", "soon")
@@ -202,7 +199,7 @@ class CoreVectorsTest {
         ],
         "extensions":{"timeout":{"seconds":300,"expiresAt":1800000300,"behavior":"deny"},"approval":{"requestId":"req-base","sessionKey":"s","batchSize":$batchSize},"displayMode":"approval"}
         }}
-        """.trimIndent()
+        """.trimIndent().replace("\n", "")
 
     private fun truncateReviewConfig(payload: String): String {
         val marker = """{"allowedDecisions":["approve","reject"],"sociallyIrreversible":true,"isSpend":true,"spendAmount":"9.99","spendCurrency":"CNY","actionDigest":"digest-3","requiresDualInsurance":true}"""

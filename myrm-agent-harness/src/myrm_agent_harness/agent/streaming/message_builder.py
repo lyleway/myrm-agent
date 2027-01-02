@@ -57,9 +57,6 @@ def build_messages(
     Returns:
         消息列表，末尾为当前用户消息
     """
-    from myrm_agent_harness.agent.security.guards.url_provenance_gate import note_query_provenance
-
-    note_query_provenance(query)
     messages: list[BaseMessage] = convert_chat_history_simple(chat_history) if chat_history else []
     messages.append(HumanMessage(content=query))  # type: ignore[arg-type]
     return messages

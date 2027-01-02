@@ -64,11 +64,11 @@ public enum HostIdentity {
         )
     }
 
-    /// SHA-256 fingerprint of the pinned desktop key, rendered as uppercase hex groups for visual comparison.
+    /// Desktop-compatible fingerprint: SHA-512 of the pinned key, first 8 bytes as 4-char lowercase hex groups.
     public static func publicKeyFingerprint(publicKeyB64: String) -> String? {
         guard let keyData = decodeBase64URL(publicKeyB64), keyData.count == 32 else { return nil }
-        let digest = SHA256.hash(data: keyData)
-        let hex = digest.map { String(format: "%02X", $0) }.joined()
+        let digest = SHA512.hash(data: keyData)
+        let hex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
         var groups: [String] = []
         var index = hex.startIndex
         while index < hex.endIndex {

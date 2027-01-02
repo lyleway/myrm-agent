@@ -14,6 +14,8 @@ name: Harness CLI contract
 # no Node and no agent of its own, and must then be found and start. On Windows the launch is held too: the bare name
 # of each CLI must start what its npm shim runs, and the characters cmd.exe reads as commands must reach a program as
 # they were given.
+# Pi's turns are also held on macOS, where its own job installs it and runs the checks of a turn: the handshake, the
+# modes, a cancel, a continuation, a refused login and its accounts.
 # The real turns need provider credentials:
 # they run where the repository has CONTRACT_*_API_KEY secrets (dedicated keys with a provider-side spend limit) and
 # say so in the run when it has none, so a green run never passes for one that talked to a model.
@@ -211,6 +213,53 @@ jobs:
       - name: Run the Windows launch contract
         if: runner.os == 'Windows'
         run: uv run --no-sync pytest -m integration -q -ra -rP --tb=short tests/toolkits/acp/test_real_cli_windows_launch.py
+
+  pi-macos:
+    name: Pi contract on macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # A binary that is not installed fails its tests instead of skipping them.
+      MYRM_CONTRACT_REQUIRE_CLIS: pi,pi-acp
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      # The adapter is pinned, as in the contract job: the runtime's contract with it was measured at that version.
+      - name: Install Pi and its adapter
+        working-directory: ${{ runner.temp }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli @earendil-works/pi-coding-agent pi-acp@0.0.36
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the Pi version
+        run: |
+          {
+            echo '### Pi version under test on macOS'
+            echo "- pi: $(pi --version 2>&1 | head -n 1)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the Pi contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q -ra --tb=short
+          tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_pi_modes.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/test_real_cli_account_home.py
 
   toolchain-install:
     name: First install on ${{ matrix.os }}

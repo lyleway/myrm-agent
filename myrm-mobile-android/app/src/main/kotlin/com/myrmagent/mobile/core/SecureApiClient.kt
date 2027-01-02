@@ -1,15 +1,22 @@
 package com.myrmagent.mobile.core
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import uniffi.myrm_mobile_core.HttpHeader
 import uniffi.myrm_mobile_core.HttpResponse
 import uniffi.myrm_mobile_core.MobileClient
 import uniffi.myrm_mobile_core.OpenedResponse
 import uniffi.myrm_mobile_core.PreparedRequest
 import uniffi.myrm_mobile_core.ResponseKind
+import uniffi.myrm_mobile_core.RetryFailureKind
 import uniffi.myrm_mobile_core.SessionStateDto
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.IOException
+import uniffi.myrm_mobile_core.retryDecision
 
 class ApiException(val status: Int, message: String, val kind: ResponseKind? = null) : Exception(message)
 
@@ -18,14 +25,20 @@ class WriteSessionUnknownException(message: String) : Exception(message)
 /**
  * Host-side authenticated request/stream runner.
  *
- * Safe reads that receive the exact plaintext `409 e2ee_session_unknown` renew the session once and replay through
- * `prepareRetry`; writes never replay automatically even after re-handshaking.
+ * Safe reads retry once on timeout/disconnect/5xx according to the core `retryDecision`, and recover once from an
+ * exact plaintext `409 e2ee_session_unknown` through `prepareRetry`. Writes never replay automatically. Token-scoped
+ * requests atomically activate the hub or chat control token while preparing the sealed request.
  */
 class SecureApiClient(
     private val client: MobileClient,
     private val transport: CoreTransport,
     private val coordinator: HandshakeCoordinator,
 ) {
+    var tokenActivator: TokenActivator? = null
+    private val tokenMutex = Mutex()
+
+    suspend fun <T> withTokenLock(block: suspend () -> T): T = tokenMutex.withLock { block() }
+
     suspend fun ensureSession(): SessionStateDto = coordinator.ensureSession()
 
     fun sessionState(): SessionStateDto = client.sessionState()
@@ -38,39 +51,102 @@ class SecureApiClient(
         path: String,
         bodyJson: String? = null,
         extraHeaders: List<HttpHeader> = emptyList(),
+        tokenScope: TokenScope = TokenScope.ACTIVE,
+        chatId: String? = null,
     ): OpenedResponse =
-        withContext(Dispatchers.IO) { executeJsonBlocking(method, path, bodyJson, extraHeaders) }
+        withContext(Dispatchers.IO) {
+            executeJsonWithPolicy(method, path, bodyJson, extraHeaders, tokenScope, chatId)
+        }
 
-    private suspend fun executeJsonBlocking(
+    private suspend fun executeJsonWithPolicy(
         method: String,
         path: String,
         bodyJson: String?,
         extraHeaders: List<HttpHeader>,
+        tokenScope: TokenScope,
+        chatId: String?,
     ): OpenedResponse {
-        coordinator.ensureSession()
-        val prepared = client.prepareRequest(method, path, bodyJson?.encodeToByteArray(), headersFor(bodyJson, extraHeaders))
-        val generation = client.sessionState().generation
+        val normalized = method.uppercase()
+        var transientUsed = 0
+        var recoveryUsed = false
+        var prepared: PreparedRequest? = null
         try {
-            val opened = transport.execute(prepared.request()).let { client.openResponse(prepared, it) }
-            if (opened.kind != ResponseKind.SESSION_UNKNOWN) {
+            while (true) {
+                val current: PreparedRequest
+                val generation: ULong
+                if (prepared != null) {
+                    current = prepared
+                    prepared = null
+                    generation = coordinator.ensureSession().generation
+                } else {
+                    val handle = prepareWithToken(normalized, path, bodyJson, extraHeaders, tokenScope, chatId)
+                    current = handle.request
+                    generation = handle.generation
+                }
+                val raw =
+                    try {
+                        transport.execute(current.request())
+                    } catch (error: Throwable) {
+                        if (error is CancellationException || error is ResponseTooLargeException) {
+                            current.close()
+                            throw error
+                        }
+                        val decision = classifyTransportFailure(error)?.let { retryDecision(normalized, it) }
+                        if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                            transientUsed += 1
+                            current.close()
+                            continue
+                        }
+                        current.close()
+                        throw error
+                    }
+                val opened =
+                    try {
+                        client.openResponse(current, raw)
+                    } catch (error: Throwable) {
+                        current.close()
+                        throw error
+                    }
+                if (opened.kind == ResponseKind.SESSION_UNKNOWN) {
+                    val decision = retryDecision(normalized, RetryFailureKind.SESSION_UNKNOWN)
+                    if (current.isSafeRead()) {
+                        val recoveryAttempt = current.isSessionRecoveryAttempt()
+                        if (decision.allowed && decision.requiresRehandshake && !recoveryUsed && !recoveryAttempt) {
+                            recoveryUsed = true
+                            val retry =
+                                try {
+                                    coordinator.renewSession(generation)
+                                    prepareRetryWithToken(current, tokenScope, chatId)
+                                } catch (error: Throwable) {
+                                    current.close()
+                                    throw error
+                                }
+                            current.close()
+                            prepared = retry
+                            continue
+                        }
+                        current.close()
+                        throw ApiException(opened.status.toInt(), decision.reason, opened.kind)
+                    }
+                    current.close()
+                    coordinator.renewSession(generation)
+                    throw WriteSessionUnknownException(
+                        "The secure session expired on a write. Reconnected without replaying; verify server state before retrying explicitly.",
+                    )
+                }
+                if (opened.status.toInt() >= 500) {
+                    val decision = retryDecision(normalized, RetryFailureKind.SERVER_ERROR)
+                    if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                        transientUsed += 1
+                        current.close()
+                        continue
+                    }
+                }
+                current.close()
                 return opened
             }
-            if (!prepared.isSafeRead()) {
-                coordinator.renewSession(generation)
-                throw WriteSessionUnknownException(
-                    "The secure session expired on a write. Reconnected without replaying; verify server state before retrying explicitly.",
-                )
-            }
-            coordinator.renewSession(generation)
-            val retry = client.prepareRetry(prepared)
-            try {
-                val response = transport.execute(retry.request())
-                return client.openResponse(retry, response)
-            } finally {
-                retry.close()
-            }
         } finally {
-            prepared.close()
+            prepared?.close()
         }
     }
 
@@ -79,81 +155,214 @@ class SecureApiClient(
         path: String,
         bodyJson: String? = null,
         extraHeaders: List<HttpHeader> = emptyList(),
+        tokenScope: TokenScope = TokenScope.ACTIVE,
+        chatId: String? = null,
+        onOpened: () -> Unit = {},
         onEvent: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
-        streamEventsBlocking(method, path, bodyJson, extraHeaders, onEvent)
+        streamEventsWithPolicy(method, path, bodyJson, extraHeaders, tokenScope, chatId, onOpened, onEvent)
     }
 
-    private suspend fun streamEventsBlocking(
+    private suspend fun streamEventsWithPolicy(
         method: String,
         path: String,
         bodyJson: String?,
         extraHeaders: List<HttpHeader>,
+        tokenScope: TokenScope,
+        chatId: String?,
+        onOpened: () -> Unit,
         onEvent: (String) -> Unit,
     ) {
-        coordinator.ensureSession()
-        var prepared: PreparedRequest =
-            client.prepareRequest(method, path, bodyJson?.encodeToByteArray(), headersFor(bodyJson, extraHeaders))
-        var generation = client.sessionState().generation
-        var recovered = false
+        val normalized = method.uppercase()
+        var transientUsed = 0
+        var recoveryUsed = false
+        var prepared: PreparedRequest? = null
         try {
             while (true) {
-                val stream = transport.openStream(prepared.request())
-                val contentType = stream.headers.firstOrNull { it.name.equals("content-type", ignoreCase = true) }?.value
-                val isEventStream =
-                    stream.status == HTTP_OK && contentType != null && contentType.substringBefore(';').trim().equals("text/event-stream", ignoreCase = true)
-                if (!isEventStream) {
-                    val bytes = stream.body.use { it.readBytes() }
-                    val status = stream.status
-                    val headers = stream.headers
-                    stream.close()
-                    val opened = client.openResponse(prepared, HttpResponse(status, headers, bytes))
-                    if (opened.kind == ResponseKind.SESSION_UNKNOWN) {
-                        if (prepared.isSafeRead() && !recovered) {
-                            coordinator.renewSession(generation)
-                            val retry = client.prepareRetry(prepared)
-                            prepared.close()
-                            prepared = retry
-                            recovered = true
-                            generation = client.sessionState().generation
+                val current: PreparedRequest
+                val generation: ULong
+                if (prepared != null) {
+                    current = prepared
+                    prepared = null
+                    generation = coordinator.ensureSession().generation
+                } else {
+                    val handle = prepareWithToken(normalized, path, bodyJson, extraHeaders, tokenScope, chatId)
+                    current = handle.request
+                    generation = handle.generation
+                }
+                val streamJob = currentCoroutineContext().job
+                val openCancel = StreamCancel(streamJob)
+                val stream =
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        transport.openStream(current.request()) { cancel -> openCancel.bind(cancel) }
+                    } catch (error: Throwable) {
+                        openCancel.dispose()
+                        current.close()
+                        if (error is CancellationException) throw error
+                        currentCoroutineContext().ensureActive()
+                        val decision = classifyTransportFailure(error)?.let { retryDecision(normalized, it) }
+                        if (decision != null && decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                            transientUsed += 1
                             continue
                         }
-                        if (!prepared.isSafeRead()) {
+                        throw error
+                    }
+                openCancel.dispose()
+                val closeOnCancel = StreamCancel(streamJob)
+                closeOnCancel.bind { runCatching { stream.close() } }
+                try {
+                    currentCoroutineContext().ensureActive()
+                    val status = stream.status
+                    val headers = stream.headers
+                    val contentType = headers.firstOrNull { it.name.equals("content-type", ignoreCase = true) }?.value
+                    val isEventStream =
+                        status == HTTP_OK &&
+                            contentType != null &&
+                            contentType.substringBefore(';').trim().equals("text/event-stream", ignoreCase = true)
+                    if (!isEventStream) {
+                        val limit =
+                            if (status.toInt() in 200..299) {
+                                ResponseLimits.MAX_BODY_BYTES
+                            } else {
+                                ResponseLimits.MAX_ERROR_BODY_BYTES
+                            }
+                        val bytes =
+                            try {
+                                readBounded(stream.body, limit)
+                            } catch (error: Throwable) {
+                                current.close()
+                                throw error
+                            }
+                        val opened =
+                            try {
+                                client.openResponse(current, HttpResponse(status, headers, bytes))
+                            } catch (error: Throwable) {
+                                current.close()
+                                throw error
+                            }
+                        if (opened.kind == ResponseKind.SESSION_UNKNOWN) {
+                            val decision = retryDecision(normalized, RetryFailureKind.SESSION_UNKNOWN)
+                            if (current.isSafeRead()) {
+                                val recoveryAttempt = current.isSessionRecoveryAttempt()
+                                if (decision.allowed && decision.requiresRehandshake && !recoveryUsed && !recoveryAttempt) {
+                                    recoveryUsed = true
+                                    val retry =
+                                        try {
+                                            coordinator.renewSession(generation)
+                                            prepareRetryWithToken(current, tokenScope, chatId)
+                                        } catch (error: Throwable) {
+                                            current.close()
+                                            throw error
+                                        }
+                                    current.close()
+                                    prepared = retry
+                                    continue
+                                }
+                                current.close()
+                                throw ApiException(opened.status.toInt(), decision.reason, opened.kind)
+                            }
+                            current.close()
                             coordinator.renewSession(generation)
                             throw WriteSessionUnknownException(
                                 "The secure session expired on a write stream. Reconnected without replaying; verify server state.",
                             )
                         }
+                        if (opened.status.toInt() >= 500) {
+                            val decision = retryDecision(normalized, RetryFailureKind.SERVER_ERROR)
+                            if (decision.allowed && transientUsed < decision.maxAttempts.toInt()) {
+                                transientUsed += 1
+                                current.close()
+                                continue
+                            }
+                        }
+                        current.close()
+                        throw ApiException(
+                            opened.status.toInt(),
+                            "Expected event stream, got ${opened.kind} (${opened.status}): ${bodyText(opened).take(240)}",
+                            opened.kind,
+                        )
                     }
-                    throw ApiException(
-                        opened.status.toInt(),
-                        "Expected event stream, got ${opened.kind} (${opened.status}): ${bodyText(opened).take(240)}",
-                        opened.kind,
-                    )
-                }
-                val decoder = client.openEventStream(prepared, stream.status, stream.headers)
-                try {
-                    stream.use { active ->
-                        val input = active.body
+                    val decoder =
+                        try {
+                            client.openEventStream(current, status, headers)
+                        } catch (error: Throwable) {
+                            current.close()
+                            throw error
+                        }
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        onOpened()
+                        val input = stream.body
                         val buffer = ByteArray(STREAM_BUFFER_BYTES)
                         while (true) {
-                            val read = input.read(buffer)
+                            currentCoroutineContext().ensureActive()
+                            val read =
+                                try {
+                                    input.read(buffer)
+                                } catch (error: Throwable) {
+                                    currentCoroutineContext().ensureActive()
+                                    throw error
+                                }
                             if (read < 0) break
                             if (read == 0) continue
+                            currentCoroutineContext().ensureActive()
                             val events = decoder.pushChunk(buffer.copyOf(read))
                             for (event in events) {
+                                currentCoroutineContext().ensureActive()
                                 onEvent(String(event.plaintext, Charsets.UTF_8))
                             }
                         }
+                        currentCoroutineContext().ensureActive()
+                        decoder.finish()
+                    } finally {
+                        decoder.close()
+                        current.close()
                     }
-                    decoder.finish()
+                    return
                 } finally {
-                    decoder.close()
+                    closeOnCancel.dispose()
+                    runCatching { stream.close() }
                 }
-                return
             }
         } finally {
-            prepared.close()
+            prepared?.close()
+        }
+    }
+
+    private data class PreparedHandle(val request: PreparedRequest, val generation: ULong)
+
+    private suspend fun prepareWithToken(
+        method: String,
+        path: String,
+        bodyJson: String?,
+        extraHeaders: List<HttpHeader>,
+        tokenScope: TokenScope,
+        chatId: String?,
+    ): PreparedHandle {
+        val headers = headersFor(bodyJson, extraHeaders)
+        if (tokenScope == TokenScope.ACTIVE) {
+            val state = coordinator.ensureSession()
+            val request = client.prepareRequest(method, path, bodyJson?.encodeToByteArray(), headers)
+            return PreparedHandle(request, state.generation)
+        }
+        return tokenMutex.withLock {
+            tokenActivator?.activate(tokenScope, chatId)
+            val state = coordinator.ensureSession()
+            val request = client.prepareRequest(method, path, bodyJson?.encodeToByteArray(), headers)
+            PreparedHandle(request, state.generation)
+        }
+    }
+
+    private suspend fun prepareRetryWithToken(
+        prepared: PreparedRequest,
+        tokenScope: TokenScope,
+        chatId: String?,
+    ): PreparedRequest {
+        if (tokenScope == TokenScope.ACTIVE) return client.prepareRetry(prepared)
+        return tokenMutex.withLock {
+            tokenActivator?.activate(tokenScope, chatId)
+            client.prepareRetry(prepared)
         }
     }
 

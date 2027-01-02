@@ -1,4 +1,4 @@
-"""Bounded stop of an ACP agent that has stopped reading its stdin.
+"""Bounded stop of an ACP agent.
 
 A prompt with images is one request of several MiB. An agent that stops reading leaves that write half done, and the
 SDK sends ``session/cancel`` and its own shutdown through the same single sender, queued behind the write; the sender
@@ -15,10 +15,12 @@ everything queued behind it.
 - STALLED_AGENT_TIMEOUT_SECONDS: how long cancel and transport exit wait before the agent and its tools are ended
 - end_agent: end the agent process and every process it started
 - cancel_session: send ``session/cancel`` within the bound, ending the agent when it cannot be delivered
+- CLOSE_SESSION_TIMEOUT_SECONDS: how long the advisory session close waits before the transport teardown takes over
+- close_held_sessions: close the sessions an agent holds within the bound; the close is advisory, so a failure is only logged
 - leave_transport: leave the SDK transport within the bound, ending the agent when it does not let go or the stop is cancelled
 
 [POS]
-Stop path of AcpRuntime for an agent that is not reading. A healthy agent never reaches the bound: the notification
+Stop path of AcpRuntime. A healthy agent never reaches the bound: the notification
 is written at once and the SDK's own graceful shutdown (close stdin, wait 2 s, terminate, wait 2 s, kill) ends inside it.
 The SDK spawns the agent in the host's own process group, which must never be signalled, so the tools it started are
 ended one by one through the process tree. Ending the agent alone would leave them running, and a tool that inherited the
@@ -32,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING
 
@@ -47,6 +50,9 @@ logger = logging.getLogger(__name__)
 STALLED_AGENT_TIMEOUT_SECONDS = 5.0
 # Between the polite signal and the kill. The bound above has already been waited, so a hung agent gets no more.
 _TREE_GRACE_SECONDS = 0.5
+# `session/close` is advisory. Bounded so an agent that advertises it but never answers still reaches the transport
+# teardown (SDK-bounded terminate/kill) that actually stops the process.
+CLOSE_SESSION_TIMEOUT_SECONDS = 4.0
 
 
 async def end_agent(process: Process | None) -> None:
@@ -69,6 +75,18 @@ async def cancel_session(conn: ClientSideConnection, session_id: str, process: P
     except TimeoutError:
         logger.warning("acp_cancel_timeout name=%s timeout_s=%.0f", name, STALLED_AGENT_TIMEOUT_SECONDS)
         await end_agent(process)
+
+
+async def close_held_sessions(conn: ClientSideConnection, agent_session_ids: Iterable[str], name: str) -> None:
+    """Close the sessions the agent holds within the bound; the close is advisory, so a failure is only logged."""
+    try:
+        async with asyncio.timeout(CLOSE_SESSION_TIMEOUT_SECONDS):
+            for agent_session_id in agent_session_ids:
+                await conn.close_session(session_id=agent_session_id)
+    except TimeoutError:
+        logger.warning("acp_close_session_timeout name=%s timeout_s=%.0f", name, CLOSE_SESSION_TIMEOUT_SECONDS)
+    except Exception:
+        logger.debug("acp_close_session_failed name=%s", name, exc_info=True)
 
 
 async def leave_transport(

@@ -78,4 +78,9 @@ public enum JSONValue: Equatable, Sendable, Codable {
         if case .object(let value) = self { return value }
         return nil
     }
+
+    public var arrayValue: [JSONValue]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
 }

@@ -59,6 +59,7 @@ enum TestFixtures {
     static func approvalEventBlock() -> String {
         let payload: JSONValue = .object([
             "type": .string("tool_approval_request"),
+            "messageId": .string("msg-1"),
             "chatId": .string("chat-1"),
             "interruptId": .string("int-1"),
             "data": .object([
@@ -86,6 +87,7 @@ enum TestFixtures {
                 "reviewConfigs": .array([
                     .object([
                         "allowedDecisions": .array([.string("approve"), .string("deny")]),
+                        "actionDigest": .string("digest-0"),
                         "isSpend": .bool(true),
                         "spendAmount": .number(12),
                         "spendCurrency": .string("USD"),

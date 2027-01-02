@@ -29,7 +29,7 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
     private var streamRecords: [StreamRecord] = []
     private var activeHandshakes = 0
     private var peakHandshakes = 0
-    private var handshakeDelay: TimeInterval = 0
+    private let handshakeDelay: TimeInterval
 
     init(inner: HTTPTransport = URLSessionTransport(), handshakeDelay: TimeInterval = 0) {
         self.inner = inner
@@ -80,12 +80,15 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
     func send(_ spec: HttpRequestSpec) async throws -> HttpResponse {
         let isHandshake = spec.url.contains("/api/v1/remote-access/e2ee/handshake")
         if isHandshake {
-            beginHandshake(delay: handshakeDelay)
+            beginHandshake()
         }
         defer {
             if isHandshake {
                 endHandshake()
             }
+        }
+        if isHandshake, handshakeDelay > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(handshakeDelay * 1_000_000_000))
         }
         do {
             let response = try await inner.send(spec)
@@ -129,14 +132,11 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         lock.unlock()
     }
 
-    private func beginHandshake(delay: TimeInterval) {
+    private func beginHandshake() {
         lock.lock()
         activeHandshakes += 1
         peakHandshakes = max(peakHandshakes, activeHandshakes)
         lock.unlock()
-        if delay > 0 {
-            Thread.sleep(forTimeInterval: delay)
-        }
     }
 
     private func endHandshake() {

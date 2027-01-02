@@ -5,6 +5,8 @@ on:
     paths:
       - 'myrm-mobile-ios/**'
       - 'myrm-mobile-core/**'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-ios-ci.yml'
   push:
     branches:
@@ -12,6 +14,8 @@ on:
     paths:
       - 'myrm-mobile-ios/**'
       - 'myrm-mobile-core/**'
+      - 'myrm-agent-server/app/middleware/e2ee.py'
+      - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-ios-ci.yml'
 
 permissions:

@@ -9,7 +9,7 @@ import java.io.InputStream
 interface CoreTransport {
     fun execute(request: HttpRequestSpec): HttpResponse
 
-    fun openStream(request: HttpRequestSpec): HttpStream
+    fun openStream(request: HttpRequestSpec, bindCancel: (() -> Unit) -> Unit = {}): HttpStream
 }
 
 /** One raw HTTP response whose body is still streaming (used for E2EE SSE responses). */

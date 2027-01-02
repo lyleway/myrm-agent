@@ -17,8 +17,8 @@
 | 文件 | 职责 |
 |------|------|
 | `MainActivity.kt` | Compose 入口与 ViewModel 工厂挂载 |
-| `core/` | 传输接口、OkHttp 适配、单飞握手、安全 API、公钥指纹 |
-| `data/` | 加密凭据存储与宿主名册 |
-| `session/` | 宿主会话管理、SSE 流控与端点调用 |
-| `approval/` | 批量审批草稿/决策与编辑后批准契约 |
-| `ui/` | 五面 Compose UI 与 ViewModel |
+| `core/` | 传输接口、REST/SSE OkHttp 适配、单飞握手、安全 API 与重试、token 角色、响应上限、SHA-512 公钥指纹 |
+| `data/` | 加密凭据存储、AndroidKeyStore cipher、宿主名册与双槽令牌保管库 |
+| `session/` | 宿主会话管理、令牌控制器、SSE 流控与移动端点调用 |
+| `approval/` | 批量审批草稿/决策、编辑后批准契约与前台审批门控 |
+| `ui/` | 五面 Compose UI、ViewModel 与域动作扩展 |

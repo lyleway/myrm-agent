@@ -2,7 +2,6 @@
 - myrm_agent_harness.agent.security.audit::record_decision (POS: Security audit log — re-exported from core.security.audit.)
 - myrm_agent_harness.agent.security.guards.taint_tracker::get_taint_tracker / TaintLabel (POS: Layer 2 enhancement. Sits between tool_interceptor (records taint after tool execution) and tool_approval (checks taint before tool execution). Prevents the classic prompt-injection → command-injection attack chain by escalating suspicious tool calls to user approval.)
 - myrm_agent_harness.agent.security.types::PermissionAction / ReviewDecision (POS: Security type definitions — re-exported from core.security.types.)
-- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
 - myrm_agent_harness.agent.middlewares.approval._batch_review::_security_reviewer / _run_llm_review / _truncate_tool_args (POS: Batch review helpers — LLM review and runtime domain tracking.)
 - myrm_agent_harness.agent.middlewares.approval.helpers::ThresholdBreach / is_threshold_breached / record_approval / record_denial (POS: Approval middleware helper functions. Implements dual-threshold denial tracking (consecutive + total) with proactive guidance on every denial and automatic consecutive counter reset on any allowed operation.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.state::BatchContext / CallState / Verdicts (POS: Shared state of the decision stages in ``decide/``: the stages read the batch context, write the call state, and settle a call by writing it into the verdict lists.)
@@ -104,12 +103,12 @@ async def escalate_tainted(
     call.reason = f"Taint policy: session contains {conflict_str} data"
     call.context()["high_risk"] = True
 
-    # Smart Intent Guard: Try LLM review for taint conflict if enabled
+    # Only an ALLOW gets here, and stage four has already turned every socially irreversible ALLOW into an ASK, so this
+    # stage needs no exclusion of such calls from the reviewer; the one that holds them back is in hitl.py.
     if not (
         ctx.auto_mode_enabled
         and _batch_review._security_reviewer is not None
         and is_threshold_breached(ctx.session_key) == ThresholdBreach.NONE
-        and not social_irreversible(call.script, tool_name, tool_input)
     ):
         return False
 
@@ -131,7 +130,9 @@ async def escalate_tainted(
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+        )
         verdicts.approve(call)
         record_approval(ctx.session_key)
         return True

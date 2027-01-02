@@ -97,7 +97,7 @@ def test_taint_tracker_ingress_taint_and_sink_check():
     tracker = get_taint_tracker()
     assert not tracker.is_tainted
 
-    tracker.record_ingress_taint(TaintLabel.UNTRUSTED_INGRESS, source="remote_peer_123")
+    tracker.record(TaintLabel.UNTRUSTED_INGRESS, source="remote_peer_123")
     assert tracker.is_tainted
     assert TaintLabel.UNTRUSTED_INGRESS in tracker.labels
 
@@ -116,7 +116,7 @@ def test_run_start_clears_ingress_taint_but_keeps_the_fence():
     from myrm_agent_harness.agent._internals._agent_helpers import reset_all_guards
 
     set_untrusted_ingress(True)
-    get_taint_tracker().record_ingress_taint(TaintLabel.UNTRUSTED_INGRESS, source="before-run")
+    get_taint_tracker().record(TaintLabel.UNTRUSTED_INGRESS, source="before-run")
 
     reset_all_guards()
 
