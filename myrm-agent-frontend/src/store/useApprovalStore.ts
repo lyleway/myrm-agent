@@ -296,7 +296,7 @@ const useApprovalStore = create<ApprovalState>((set) => ({
     syncBrowserTakeoverFromApproval(approval);
     set((state) => {
       if (state.queue.find((a) => a.approval_id === approval.approval_id)) {
-        return state;
+        return state.isOpen ? state : { ...state, isOpen: true };
       }
       return { isOpen: true, queue: [...state.queue, approval] };
     });

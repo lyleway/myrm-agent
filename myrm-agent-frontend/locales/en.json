@@ -13096,7 +13096,8 @@
     "slotsFull": "All parallel slots are busy. Finish or stop a running task first.",
     "stop": "Stop",
     "stopping": "Stopping…",
-    "curtainActive": "Workstation screen protected"
+    "curtainActive": "Workstation screen protected",
+    "pendingTaskApprovals": "Background task permissions need approval on the computer ({count})"
   },
   "mobileShell": {
     "statusBanner": "Mobile shell status indicator",

@@ -3,7 +3,7 @@
  * - react-router-dom hooks (POS: React Router runtime for the SPA)
  *
  * [OUTPUT]
- * - useRouter, usePathname, useSearchParams, useParams, redirect, notFound
+ * - useRouter, usePathname, useSearchParams, useParams, useMatches, redirect, notFound
  * - toNavigateOptions: shared option mapping used by route helpers
  *
  * [POS]
@@ -71,4 +71,4 @@ export function notFound(): never {
 }
 
 export { toNavigateOptions };
-export { Navigate } from 'react-router-dom';
+export { Navigate, useMatches } from 'react-router-dom';

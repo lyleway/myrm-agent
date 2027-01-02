@@ -284,6 +284,38 @@ class TestTerminationWithdrawal:
         assert await withdraw_task_approvals(TASK_ID, note="again") == 0
         assert await ApprovalRegistry.withdraw_pending_for_task("   ", note="empty") == 0
 
+    @pytest.mark.asyncio
+    async def test_cancel_and_replan_withdraw_task_approvals(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from myrm_agent_harness.toolkits.kanban.protocols import (
+            PlanRevisionOutcome,
+            PlanRevisionSpec,
+            TaskRevisionItem,
+        )
+        from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskStatus
+
+        from app.services.kanban import move_orchestrator, replan_ops
+
+        withdraw = AsyncMock(return_value=1)
+        monkeypatch.setattr(move_orchestrator, "withdraw_task_approvals", withdraw)
+        task = KanbanTask(task_id="t1", board_id="b1", title="Run", status=TaskStatus.RUNNING)
+        store = MagicMock()
+        store.get_task = AsyncMock(return_value=task)
+        dispatcher = MagicMock()
+        dispatcher.cancel_execution = AsyncMock(return_value=True)
+        assert await move_orchestrator.cancel_task_execution(store, {"b1": dispatcher}, "t1") is True
+        withdraw.assert_awaited_once_with("t1", note="Withdrawn: task execution was cancelled")
+
+        withdraw.reset_mock()
+        monkeypatch.setattr(replan_ops, "withdraw_task_approvals", withdraw)
+        store.list_children = AsyncMock(return_value=[])
+        store.revise_plan = AsyncMock(
+            return_value=PlanRevisionOutcome(ok=True, board_id="b1", removed_task_ids=("t1",))
+        )
+        spec = PlanRevisionSpec(board_id="b1", task_changes=(TaskRevisionItem(action="remove", task_id="t1"),))
+        outcome = await replan_ops.revise_plan(store, {}, spec, wake_dispatcher=lambda _board_id: None)
+        assert outcome.ok is True
+        withdraw.assert_awaited_once_with("t1", note="Withdrawn: task was removed or changed by plan revision")
+
 
 class TestMobileReadonlyBoundary:
     @pytest.mark.asyncio

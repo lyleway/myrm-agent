@@ -26,6 +26,14 @@ describe('sanitizePushTargetUrl', () => {
     expect(sanitizePushTargetUrl('/chat/foo/bar', ORIGIN)).toBe('/');
   });
 
+  it('keeps only a non-empty approval query on the root path', () => {
+    expect(sanitizePushTargetUrl('/?approval=ap-2', ORIGIN)).toBe('/?approval=ap-2');
+    expect(sanitizePushTargetUrl('/?approval=ap%202&other=1', ORIGIN)).toBe('/?approval=ap%202');
+    expect(sanitizePushTargetUrl('/?foo=bar', ORIGIN)).toBe('/');
+    expect(sanitizePushTargetUrl('/?approval=', ORIGIN)).toBe('/');
+    expect(sanitizePushTargetUrl('/?approval=%20%20', ORIGIN)).toBe('/');
+  });
+
   it('allows the mobile hub and a chat status path with its query', () => {
     expect(sanitizePushTargetUrl('/mobile', ORIGIN)).toBe('/mobile');
     expect(sanitizePushTargetUrl('/mobile/status/session-abcdef12?approval=ap-1', ORIGIN)).toBe(

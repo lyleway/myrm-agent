@@ -327,14 +327,14 @@ async def cancel_task_execution(
     dispatchers: dict[str, KanbanDispatcher],
     task_id: str,
 ) -> bool:
-    """Cancel asyncio execution without modifying task state."""
+    """Cancel asyncio execution and withdraw pending approvals without modifying task state."""
     task = await store.get_task(task_id)
     if task is None:
         return False
     dispatcher = dispatchers.get(task.board_id)
-    if dispatcher:
-        return await dispatcher.cancel_execution(task_id)
-    return False
+    cancelled = await dispatcher.cancel_execution(task_id) if dispatcher else False
+    await withdraw_task_approvals(task_id, note="Withdrawn: task execution was cancelled")
+    return cancelled
 
 
 async def reclaim_task(

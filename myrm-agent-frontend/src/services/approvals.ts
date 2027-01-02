@@ -6,7 +6,8 @@
  * - @/lib/approval/externalAgentPermission::isRemoteRuleRefusal (POS: recognises a 409 that refuses a standing rule from this connection)
  * - @/lib/approval/approvalDecision::ToolApprovalResolveExtra (POS: the grant and guidance fields of a decision)
  * - @/store/useApprovalStore::normalizeApprovalPayload, ApprovalPayload (POS: the approval record as the drawer holds it)
- * - @/store/chat/streamErrors::ApprovalAlreadyResolvedError (POS: a decision that found the request already settled)
+ * - @/store/chat/streamErrors::ApprovalAlreadyResolvedError (POS: a decision that found the request already settled, or a
+ *   stale task approval returned as TIMEOUT/CANCELLED instead of APPROVED)
  *
  * [OUTPUT]
  * - MOBILE_DECIDABLE_ACTION_TYPES: the approval types a paired phone may decide (the server's MOBILE_RESOLVABLE_ACTION_TYPES)
@@ -17,8 +18,9 @@
  *
  * [POS]
  * Approval traffic of the drawer and its recovery, split by surface. On the desktop it talks to the global approvals
- * routes exactly as before. On a paired phone it only talks to the chat's own routes, and it sends the decision alone:
- * the phone route refuses any note, edit or standing rule, so the desktop body must never reach it.
+ * routes and rejects a 200 response that did not actually approve the request (status APPROVED) as already handled. On
+ * a paired phone it only talks to the chat's own routes, and it sends the decision alone: the phone route refuses any
+ * note, edit or standing rule, so the desktop body must never reach it.
  */
 
 import { API_BASE_URL } from '@/lib/api';
@@ -124,6 +126,13 @@ export async function resolveApproval(
     body: JSON.stringify(body),
   });
   if (response.ok) {
+    if (body.decision === 'approve') {
+      const record = (await response.json().catch(() => null)) as { status?: unknown } | null;
+      if (record?.status !== 'APPROVED') {
+        // The registry refused a stale/expired task approval; surface it as already handled, not as decided.
+        throw new ApprovalAlreadyResolvedError();
+      }
+    }
     return 'decided';
   }
   if (await isRemoteRuleRefusal(response)) {

@@ -6,7 +6,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.types import PermissionRequest, PermissionVerdict
 from myrm_agent_harness.utils import CancellationToken
 
-from app.services.approvals.external_agent_permission import NO_ANSWER_MESSAGE
+from app.services.approvals.external_agent_permission import NO_ANSWER_MESSAGE, TASK_RUN_INACTIVE_MESSAGE
 from app.services.kanban.task_runner.external.permissions import UnansweredWatch
 
 _REQUEST = PermissionRequest(
@@ -35,6 +35,18 @@ async def test_a_request_nobody_answered_is_refused_and_stops_the_turn() -> None
     assert verdict == PermissionVerdict(allowed=False, message=NO_ANSWER_MESSAGE)
     assert watch.unanswered is True
     assert stop.is_cancelled
+
+
+async def test_an_inactive_task_run_refusal_stops_the_turn_without_marking_unanswered() -> None:
+    stop = CancellationToken()
+    watch = UnansweredWatch(_Answers(PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)), stop)
+
+    verdict = await watch.decide(_REQUEST)
+
+    assert verdict == PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)
+    assert watch.unanswered is False
+    assert stop.is_cancelled is True
+    assert stop.cancel_reason == "task_run_inactive"
 
 
 async def test_a_refusal_by_the_person_does_not_stop_the_turn() -> None:

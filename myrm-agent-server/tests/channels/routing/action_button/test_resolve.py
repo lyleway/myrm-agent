@@ -13,7 +13,7 @@ import pytest
 
 from app.database.models.approval import ApprovalRecord
 from app.services.approvals.registry import ApprovalRegistry
-from tests.channels.routing.action_button.testkit import CHAT, Host, ask, click, make_host, seed, status_of
+from tests.channels.routing.action_button.testkit import CHAT, Host, ask, click, make_host, seed, session, status_of
 from tests.support.pending_approvals import asked_in
 
 
@@ -244,6 +244,36 @@ class TestStaleClick:
         sent.assert_not_awaited()
         host._bus.edit_channel_message.assert_awaited_once()
         assert "already been handled" in host._bus.edit_channel_message.call_args[0][3]
+
+
+class TestTaskApprovalOutcome:
+    @pytest.mark.asyncio
+    async def test_a_stale_task_approval_is_marked_handled_not_approved(self):
+        host = make_host()
+        async with session() as db:
+            db.add(
+                ApprovalRecord(
+                    id="appr-task-stale",
+                    agent_id="default",
+                    chat_id=None,
+                    task_id="task-1",
+                    action_type="external_agent_permission",
+                    payload={"command": "ls"},
+                    status="PENDING",
+                    severity="warning",
+                )
+            )
+            await db.commit()
+
+        await host._handle_action_button_approval(
+            click("approval:approve:appr-task-stale", sender_id="owner", origin_message_id="orig-task")
+        )
+
+        host._gate.submit.assert_not_called()
+        assert await status_of("appr-task-stale") == "CANCELLED"
+        host._bus.edit_channel_message.assert_awaited_once_with(
+            "telegram", "chat-1", "orig-task", "This request has already been handled.", user_id=""
+        )
 
 
 class TestActionButtonSSEFallback:

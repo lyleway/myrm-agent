@@ -9,6 +9,7 @@
 - is_group_chat: whether the chat of an answer counts as a group
 - may_decide: whether the sender of an answer may take the chat's open request
 - without_standing_grant: an answer with every standing approval taken as a one-time approval
+- approval_outcome_key: localized outcome line for a record's real terminal status (stale task approvals read as already handled)
 - log_refusal: the log record of an answer that was not taken
 
 [POS]
@@ -65,6 +66,15 @@ def without_standing_grant(
     if isinstance(decision, list):
         return ["allow_once" if d == "allow_always" else d for d in decision]
     return decision
+
+
+def approval_outcome_key(status: str) -> str:
+    """The localized card outcome line for a resolved record's real status, never based on the clicked action."""
+    if status == "APPROVED":
+        return "approval_resolved_approved"
+    if status == "REJECTED":
+        return "approval_resolved_denied"
+    return "approval_already_resolved"
 
 
 def log_refusal(msg: InboundMessage, requester_id: str | None) -> None:

@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.kanban.types import TaskStatus
 from app.core.kanban.adapters import SqlAlchemyKanbanStore
 from app.services.kanban.dependency_ops import promote_dependents
 from app.services.kanban.event_publisher import publish_kanban_event
+from app.services.kanban.task_approvals import withdraw_task_approvals
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ async def revise_plan(
         )
         return outcome
 
-    # 3. Terminate running executions for cancelled/mutated tasks
+    # 3. Terminate running executions for cancelled/mutated tasks and withdraw their pending approvals
     dispatcher = dispatchers.get(spec.board_id)
     for tid in running_to_cancel:
         if dispatcher:
@@ -66,6 +67,7 @@ async def revise_plan(
                 logger.info("Cancelled running task execution %s due to plan revision", tid)
             except Exception as e:
                 logger.warning("Failed to cancel execution for task %s: %s", tid, e)
+        await withdraw_task_approvals(tid, note="Withdrawn: task was removed or changed by plan revision")
 
     # 4. Promote dependents of any completed/archived tasks or newly added root tasks
     for tid in outcome.removed_task_ids:

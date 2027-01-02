@@ -71,8 +71,14 @@ class PendingPermissionAnswers:
         future = self._waiting.pop(record.id, None)
         if future is None:
             return False
+        note = note_of(record)
+        verdict = (
+            PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)
+            if record.task_id and record.status == "CANCELLED" and note is None
+            else verdict_of(record.status, note)
+        )
         # The decision may come from a request served on another loop than the turn's own.
-        future.get_loop().call_soon_threadsafe(_resolve, future, verdict_of(record.status, note_of(record)))
+        future.get_loop().call_soon_threadsafe(_resolve, future, verdict)
         return True
 
 
