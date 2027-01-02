@@ -6,7 +6,7 @@
 - 仓库共享 `shared/config/approval_edit_vectors.json`
 
 [OUTPUT]
-- JUnit4 JVM 单测（`testDebugUnitTest`）：真实 JNA/UniFFI 调用、并发单飞握手、OkHttp 传输/超时/5xx 重试边界、409 读写差异、SSE 流式解封与增量时序、双槽令牌升权/刷新/隔离、spawn/外部审批/Cron 规范路径、attach 终止逻辑、批量审批与全量编辑向量、凭据加密与多宿主切换隔离
+- JUnit4 JVM 单测（`testDebugUnitTest`）：真实 JNA/UniFFI 调用、并发单飞握手、OkHttp 传输/超时/5xx 重试边界、409 读写差异、SSE 流式解封与增量时序、双槽令牌升权/刷新/隔离、spawn/外部审批/Cron 规范路径、attach 终止逻辑、聊天历史分页/catchup/takeover 快照、中继 landing 302/200 校验、批量审批与全量编辑向量、凭据加密与多宿主切换隔离
 
 [POS]
 JVM 单测源码根。`MYRM_MOBILE_PYTHON` 指定可导入 fastapi/uvicorn/pydantic-settings/cryptography/PyNaCl 的解释器；Gradle 将仓库根与宿主库路径作为系统属性注入测试 JVM。互通测试直接 spawn 真实服务端脚本，不 mock E2EE 协议层。

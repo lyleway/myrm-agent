@@ -21,9 +21,10 @@
 | 文件 | 职责 | I/O/P |
 |------|------|-------|
 | `build-mobile-core.sh` | 定位仓库与核心目录；`host` 构建带 `uniffi-cli` 的 core、生成绑定并复制宿主库到 `build/generated/jni/host`；`android` 在核心目录内校验 `cargo-ndk`/NDK 环境后用 `cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release` 产出 `.so` | ✅ |
-| `e2ee_android_interop_server.py` | FastAPI 回环测试服务：真实 `E2EEMiddleware`/会话存储；注册握手/兼容端点、严格令牌用途（`mobile_hub_list`/`mobile_hub`）、spawn、turn-state、长阻塞/慢响应头 attach、agent-stream 慢流/409、cancel 慢速/500、steer、外部审批、Cron 规范路径与外层尾斜杠改写夹具 | ✅ |
+| `e2ee_android_interop_server.py` | FastAPI 回环测试服务：真实 `E2EEMiddleware`/会话存储；注册握手/兼容/Phase 2A 端点、严格令牌用途（`mobile_hub_list`/`mobile_hub`）、spawn、turn-state、长阻塞/慢响应头/snapshot/cancel attach、agent-stream 慢流/409、cancel 慢速/500、steer、外部审批、Cron 规范路径与外层尾斜杠改写夹具 | ✅ |
 | `android_interop_legacy.py` | 握手、echo、conflict、写重定向等协议/兼容路由 | ✅ |
 | `android_interop_control.py` | `/__test/*` 控制端点：会话清理、426、令牌签发、chat 状态/长流/慢响应头、外部审批、Cron 状态、agent-stream 与 cancel 模式、统计/记录 | ✅ |
+| `android_interop_phase2.py` | Phase 2A 路由/夹具：chat detail 与历史消息分页、takeover 快照（含 404）、中继 landing 302/200/Cookie 模式、snapshot/cancel SSE 场景与对应控制端点 | ✅ |
 | `android_interop_support.py` | 测试令牌签发/解码、`READY` 公钥编码、轻量包根、`CronSlashAliasMiddleware` 与初始状态 | ✅ |
 
 ## 约束

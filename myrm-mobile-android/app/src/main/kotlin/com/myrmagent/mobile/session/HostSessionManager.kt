@@ -4,10 +4,13 @@ import com.myrmagent.mobile.core.CoreTransport
 import com.myrmagent.mobile.data.HostRecord
 import com.myrmagent.mobile.data.HostRoster
 import com.myrmagent.mobile.data.HostTokenVault
+import com.myrmagent.mobile.data.InMemoryCredentialStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uniffi.myrm_mobile_core.CredentialStore
+import uniffi.myrm_mobile_core.HttpRequestSpec
+import uniffi.myrm_mobile_core.MobileChannel
 import uniffi.myrm_mobile_core.MobileClient
 import uniffi.myrm_mobile_core.PairingLinkInfo
 import uniffi.myrm_mobile_core.parsePairingLink
@@ -54,6 +57,9 @@ class HostSessionManager(
             channel = info.channel.name,
             relayDeviceId = info.relayDeviceId,
         )
+        if (info.channel == MobileChannel.SELF_HOSTED_RELAY) {
+            validateRelayLanding(info, candidate)
+        }
         val provisional = clientFactory(candidate, credentialStore)
         try {
             provisional.adoptPairingLink(link)
@@ -121,6 +127,33 @@ class HostSessionManager(
 
     fun close() {
         closeActiveSession()
+    }
+
+    /** Validates a self-hosted relay's `/d/<device>` landing redirect and routing cookie without touching stored hosts. */
+    private fun validateRelayLanding(info: PairingLinkInfo, profile: HostRecord) {
+        val landingUrl = info.landingRequestUrl?.takeIf { it.isNotBlank() }
+            ?: error("Relay pairing link has no landing URL")
+        val temporaryClient = clientFactory(profile, InMemoryCredentialStore())
+        try {
+            val transport = transportFactory()
+            try {
+                val response =
+                    transport.execute(
+                        HttpRequestSpec(
+                            method = "GET",
+                            url = landingUrl,
+                            headers = emptyList(),
+                            body = null,
+                            followRedirects = false,
+                        ),
+                    )
+                temporaryClient.validateRelayLanding(response)
+            } finally {
+                (transport as? AutoCloseable)?.let { runCatching { it.close() } }
+            }
+        } finally {
+            temporaryClient.close()
+        }
     }
 
     private fun closeActiveSession() {

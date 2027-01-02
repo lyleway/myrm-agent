@@ -9,7 +9,7 @@
 - `KeyValueStore` / `CredentialCipher` 抽象与 `EncryptedCredentialStore`（仅写 AES-GCM 密文）
 - `AndroidKeystoreCipher`（AndroidKeyStore AES-256-GCM 不可导出 key，`secretKey()` 同步防并发覆盖）
 - `InMemoryCredentialStore`（JVM 单测替身）
-- `HostRoster` / `HostRecord` / `HostKind` / `StoredProject`：云端 cloud 与自托管 server 默认槽位、可扩展槽位、仅 id/name 项目模型、四通道字符串映射
+- `HostRoster` / `HostRecord` / `HostKind` / `StoredProject`：默认自托管 server 槽位、可扩展自托管槽位、仅 id/name 项目模型、四通道字符串映射
 - `HostTokenVault`：按宿主命名空间分离持久化 `mobile_hub_list` 令牌与按 chatId 缓存的控制令牌（`myrm-mobile-ui:<hostId>:*`），刷新按 claims 路由且不互相覆盖
 
 [POS]

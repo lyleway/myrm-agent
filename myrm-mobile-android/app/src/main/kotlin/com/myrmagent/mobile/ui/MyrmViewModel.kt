@@ -66,8 +66,12 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val submitting: StateFlow<Set<String>> = mutableSubmitting.asStateFlow()
     internal val mutableApprovalNotice = MutableStateFlow<String?>(null)
     val approvalNotice: StateFlow<String?> = mutableApprovalNotice.asStateFlow()
+    internal val mutableTakeover = MutableStateFlow(TakeoverUiState())
+    val takeover: StateFlow<TakeoverUiState> = mutableTakeover.asStateFlow()
     private val mutablePairingInfo = MutableStateFlow<PairingLinkInfo?>(null)
     val pairingInfo: StateFlow<PairingLinkInfo?> = mutablePairingInfo.asStateFlow()
+    internal val mutablePairingInput = MutableStateFlow("")
+    val pairingInput: StateFlow<String> = mutablePairingInput.asStateFlow()
     private val mutableNotice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = mutableNotice.asStateFlow()
 
@@ -112,6 +116,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableSubmitting.value = emptySet()
         mutableApprovalNotice.value = null
         mutableSessionState.value = null
+        mutableTakeover.value = TakeoverUiState()
     }
 
     private fun observeSession(session: HostSession) {
@@ -141,6 +146,39 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableNotice.value = "Host slot added; paste its pairing link in Settings"
     }
 
+    fun setPairingInput(text: String) {
+        mutablePairingInput.value = text
+    }
+
+    fun acceptPairingIntent(link: String) {
+        val trimmed = link.trim()
+        if (trimmed.isEmpty()) return
+        mutablePairingInput.value = trimmed
+        inspectPairingLink(trimmed)
+        if (mutablePairingInfo.value != null) {
+            mutableNotice.value = "Pairing link received from an Android intent; review it and pair the active host."
+        }
+    }
+
+    fun pairScannedLink(link: String) {
+        val trimmed = link.trim()
+        if (trimmed.isEmpty()) return
+        mutablePairingInput.value = trimmed
+        try {
+            mutablePairingInfo.value = parsePairingLink(trimmed)
+            mutableNotice.value = null
+        } catch (error: Throwable) {
+            mutablePairingInfo.value = null
+            mutableNotice.value = "Scanned QR code is not a valid pairing link: ${error.message ?: "parse failed"}"
+            return
+        }
+        applyPairingLink(trimmed)
+    }
+
+    fun reportScanFallback(message: String) {
+        mutableNotice.value = message
+    }
+
     fun inspectPairingLink(link: String) {
         try {
             mutablePairingInfo.value = parsePairingLink(link.trim())
@@ -157,6 +195,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
             mutableNotice.value = "Select a host first"
             return
         }
+        mutablePairingInput.value = link.trim()
         viewModelScope.launch {
             try {
                 val info = manager.pairHost(hostId, link.trim())

@@ -16,7 +16,7 @@
 
 | 文件 | 职责 |
 |------|------|
-| `AndroidManifest.xml` | 应用清单与 `MainActivity` 声明 |
+| `AndroidManifest.xml` | 应用清单：`CAMERA` 权限与可选相机 feature、`MainActivity`（`singleTop`）启动与 https/http `/mobile`、`/d/` 配对链接 VIEW 及 text/plain SEND Intent 入口 |
 | `res/values/strings.xml` | 应用名称字符串资源 |
-| `kotlin/com/myrmagent/mobile/MainActivity.kt` | 唯一 Activity 入口，设置 Compose 内容与主题 |
+| `kotlin/com/myrmagent/mobile/MainActivity.kt` | 唯一 Activity 入口，设置 Compose 内容与主题，并从 VIEW/SEND Intent 提取配对链接交给 ViewModel 预填 |
 | `kotlin/com/myrmagent/mobile/` | 核心传输、凭据、会话、审批与 UI 源码包，详见各子目录 `_ARCH.md` |
