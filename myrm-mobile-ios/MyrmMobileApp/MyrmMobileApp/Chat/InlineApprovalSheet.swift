@@ -67,6 +67,13 @@ struct InlineApprovalSheet: View {
                 }
                 .padding(14)
             }
+            .task(id: hasPending ? "pending" : (model.approvalReceipts.first?.id ?? "")) {
+                guard !hasPending, !model.approvalReceipts.isEmpty else { return }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if !Task.isCancelled && !hasPending {
+                    model.dismissReceipts()
+                }
+            }
             .frame(maxHeight: 300)
             .background(palette.card)
             .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.lg, style: .continuous))
@@ -162,7 +169,7 @@ struct InlineApprovalSheet: View {
             key = "approval.state_pending_check"
             tint = palette.warning
         }
-        return HStack {
+        return HStack(spacing: 8) {
             Text(receipt.label)
                 .font(.system(size: 12))
                 .foregroundStyle(palette.mutedForeground)
@@ -170,6 +177,15 @@ struct InlineApprovalSheet: View {
             Text(model.localized(key))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(tint)
+            Button {
+                model.dismissReceipts()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.mutedForeground)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.localized("common.close"))
         }
     }
 

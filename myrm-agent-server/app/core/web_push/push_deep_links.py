@@ -7,7 +7,7 @@ Returns same-origin relative paths only; the service worker validates before ope
 - app.services.event.app_event_bus::AppEvent, AppEventType
 
 [OUTPUT]
-- resolve_push_url: Map AppEvent → relative path for push payload `url`
+- resolve_push_url: Map AppEvent → relative path for push payload `url` (task approvals without chat_id open `/?approval=`)
 - resolve_mobile_push_url: the same event → the same-origin path of the paired-phone surface (`/mobile`), for push payload `mobile_url`
 
 [POS]
@@ -76,6 +76,9 @@ def resolve_push_url(event: AppEvent) -> str:
                 return f"{path}?approval={quote(approval_id, safe='')}"
             if path:
                 return path
+        if approval_id:
+            # Task-owned approvals have no chat; the global ?approval= entry opens the approval drawer anywhere.
+            return f"/?approval={quote(approval_id, safe='')}"
         return _DEFAULT_URL
 
     if event_type in {

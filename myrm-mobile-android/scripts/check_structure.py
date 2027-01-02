@@ -23,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = ROOT.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts/ci"))
 import check_mobile_design_tokens as token_gate  # noqa: E402
+import check_mobile_ui_purity as purity_gate  # noqa: E402
 
 THEME_PATH = ROOT / "app/src/main/kotlin/com/myrmagent/mobile/ui/theme/MyrmTheme.kt"
 STRINGS_PATH = ROOT / "app/src/main/kotlin/com/myrmagent/mobile/ui/i18n/Strings.kt"
@@ -52,7 +53,7 @@ def check_structure(root: pathlib.Path = ROOT) -> tuple[list[str], int]:
     if missing:
         violations.append(f"missing _ARCH.md: {missing}")
 
-    checked_suffixes = {".kt", ".kts", ".sh", ".xml", ".md", ".gradle"}
+    checked_suffixes = {".kt", ".kts", ".sh", ".xml", ".md", ".gradle", ".py"}
     for path in root.rglob("*"):
         if not path.is_file():
             continue
@@ -94,9 +95,10 @@ def check_ui_gates() -> list[str]:
     violations: list[str] = []
     violations.extend(token_gate.validate_design_tokens())
     violations.extend(token_gate.validate_mobile_theme_file(token_gate.TOKENS_PATH, THEME_PATH, "android"))
-    violations.extend(token_gate.validate_bilingual_keys(STRINGS_PATH, "android"))
+    violations.extend(purity_gate.validate_bilingual_keys(STRINGS_PATH, "android"))
+    violations.extend(purity_gate.check_shared_gate_ceiling(REPO_ROOT))
     ui_files = sorted(p for p in UI_ROOT.rglob("*.kt") if p.is_file())
-    violations.extend(token_gate.scan_toc_purity(ui_files, ALLOWLIST_NAMES, ROOT))
+    violations.extend(purity_gate.scan_toc_purity(ui_files, ALLOWLIST_NAMES, ROOT))
     return violations
 
 

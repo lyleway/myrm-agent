@@ -185,5 +185,14 @@ final class ChatFeatureTests: XCTestCase {
         XCTAssertNil(normalized?.projectID)
         XCTAssertEqual(normalized?.message, "Hello")
         XCTAssertNil(ChatPresentationHelpers.normalizeSpawnParams(agentID: "", projectID: "p1", message: "Hi"))
+
+        let key1 = ChatPresentationHelpers.scrollTriggerKey(lastID: "m2", lastLength: 5)
+        let key2 = ChatPresentationHelpers.scrollTriggerKey(lastID: "m2", lastLength: 19)
+        let keyAfterPrepend = ChatPresentationHelpers.scrollTriggerKey(lastID: "m2", lastLength: 19)
+        let keyNewLine = ChatPresentationHelpers.scrollTriggerKey(lastID: "m3", lastLength: 1)
+        XCTAssertNotEqual(key1, key2)
+        XCTAssertEqual(key2, keyAfterPrepend)
+        XCTAssertNotEqual(key2, keyNewLine)
+        XCTAssertEqual(ChatPresentationHelpers.scrollTriggerKey(lastID: nil, lastLength: 0), "")
     }
 }

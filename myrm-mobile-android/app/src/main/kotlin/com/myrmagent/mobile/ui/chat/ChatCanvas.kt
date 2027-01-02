@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myrmagent.mobile.session.StreamStatus
+import com.myrmagent.mobile.ui.ComposerSubmissionGuard
 import com.myrmagent.mobile.ui.HtmlPreviewDocument
 import com.myrmagent.mobile.ui.MyrmViewModel
 import com.myrmagent.mobile.ui.ReadOnlyWebViewPreview
@@ -111,9 +112,19 @@ fun ChatCanvas(
         }
     }
 
-    LaunchedEffect(chat.lines.size, chat.lines.lastOrNull()?.text?.length) {
-        if (chat.lines.isNotEmpty() && isNearBottom) {
-            listState.scrollToItem(chat.lines.lastIndex)
+    val headerCount =
+        (if (chat.hasMoreHistory && effectiveChatId.isNotBlank()) 1 else 0) +
+            (if (chat.toolProgress.isNotEmpty()) 1 else 0)
+    val streamingHintCount = if (chat.streaming && chat.lines.none { it.streaming }) 1 else 0
+    val lastItemIndex = headerCount + chat.lines.size + streamingHintCount - 1
+
+    val lastLine = chat.lines.lastOrNull()
+    val scrollKey = remember(lastLine?.id, lastLine?.text?.length) {
+        ComposerSubmissionGuard.scrollTriggerKey(lastLine?.id?.toString(), lastLine?.text?.length ?: 0)
+    }
+    LaunchedEffect(scrollKey, lastItemIndex) {
+        if (scrollKey.isNotEmpty() && lastItemIndex >= 0 && isNearBottom) {
+            listState.scrollToItem(lastItemIndex)
         }
     }
 
@@ -245,7 +256,7 @@ fun ChatCanvas(
                 label = jumpBottomLabel,
                 onClick = {
                     scope.launch {
-                        if (chat.lines.isNotEmpty()) listState.animateScrollToItem(chat.lines.lastIndex)
+                        if (lastItemIndex >= 0) listState.animateScrollToItem(lastItemIndex)
                     }
                 },
                 modifier = Modifier

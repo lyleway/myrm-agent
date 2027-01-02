@@ -53,6 +53,7 @@ HOST_BOUND_TABLES: frozenset[str] = frozenset(
         "channel_pairings",
         "api_keys",
         "lifecycle_webhooks",
+        "mobile_push_devices",
         "web_push_subscriptions",
     }
 )

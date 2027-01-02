@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Unit tests for check_mobile_design_tokens.py and shared mobile UI gates.
+"""Unit tests for check_mobile_design_tokens.py and check_mobile_ui_purity.py.
 
 [INPUT]
 - Temporary fixture JSON, CSS, Swift, Kotlin and localization files
 
 [OUTPUT]
-- Verifies passing, drift, missing-key, emoji, ToC-term, allowlist and i18n parity paths
+- Verifies passing, drift, missing-key, emoji, ToC-term, allowlist, i18n parity and 400-line ceiling paths
 
 [POS]
-Self-test suite for `scripts/ci/check_mobile_design_tokens.py` (R1 & R6).
+Self-test suite for the shared mobile CI gates.
 """
 
 from __future__ import annotations
@@ -20,29 +20,31 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_mobile_design_tokens as gate  # noqa: E402
+import check_mobile_design_tokens as token_gate  # noqa: E402
+import check_mobile_ui_purity as purity_gate  # noqa: E402
 
 
-class DesignTokensGateTests(unittest.TestCase):
-    def test_real_repo_tokens_match_css(self) -> None:
-        self.assertEqual(gate.validate_design_tokens(), [])
+class MobileCiGateTests(unittest.TestCase):
+    def test_real_repo_tokens_match_css_and_scripts_stay_under_ceiling(self) -> None:
+        self.assertEqual(token_gate.validate_design_tokens(), [])
+        self.assertEqual(purity_gate.check_shared_gate_ceiling(token_gate.REPO_ROOT), [])
 
     def test_single_color_drift_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tokens_copy = Path(tmp) / "design_tokens.json"
-            data = json.loads(gate.TOKENS_PATH.read_text(encoding="utf-8"))
+            data = json.loads(token_gate.TOKENS_PATH.read_text(encoding="utf-8"))
             data["colors"]["light"]["primary"] = "#123456"
             tokens_copy.write_text(json.dumps(data), encoding="utf-8")
-            violations = gate.validate_design_tokens(tokens_path=tokens_copy)
+            violations = token_gate.validate_design_tokens(tokens_path=tokens_copy)
             self.assertTrue(any("colors.light.primary" in v for v in violations), violations)
 
     def test_missing_key_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tokens_copy = Path(tmp) / "design_tokens.json"
-            data = json.loads(gate.TOKENS_PATH.read_text(encoding="utf-8"))
+            data = json.loads(token_gate.TOKENS_PATH.read_text(encoding="utf-8"))
             del data["colors"]["dark"]["warning"]
             tokens_copy.write_text(json.dumps(data), encoding="utf-8")
-            violations = gate.validate_design_tokens(tokens_path=tokens_copy)
+            violations = token_gate.validate_design_tokens(tokens_path=tokens_copy)
             self.assertTrue(any("missing colors.dark.warning" in v for v in violations), violations)
 
     def test_toc_purity_blocks_terms_and_emoji_but_respects_allowlist(self) -> None:
@@ -55,7 +57,7 @@ class DesignTokensGateTests(unittest.TestCase):
             )
             diag = root / "DiagnosticsScreen.kt"
             diag.write_text('val info = "Keystore E2EE HTTP 401"\n', encoding="utf-8")
-            violations = gate.scan_toc_purity([primary, diag], {"DiagnosticsScreen.kt"}, root)
+            violations = purity_gate.scan_toc_purity([primary, diag], {"DiagnosticsScreen.kt"}, root)
             self.assertTrue(any("E2EE" in v for v in violations), violations)
             self.assertTrue(any("emoji" in v for v in violations), violations)
             self.assertFalse(any("DiagnosticsScreen.kt" in v for v in violations), violations)
@@ -68,7 +70,7 @@ class DesignTokensGateTests(unittest.TestCase):
                 'static let en: [String: String] = [\n  "app.title": "Mine",\n]\n',
                 encoding="utf-8",
             )
-            bad_violations = gate.validate_bilingual_keys(ios_bad, "ios")
+            bad_violations = purity_gate.validate_bilingual_keys(ios_bad, "ios")
             self.assertTrue(any("app.only_zh" in v for v in bad_violations), bad_violations)
 
             android_ok = Path(tmp) / "Strings.kt"
@@ -77,16 +79,17 @@ class DesignTokensGateTests(unittest.TestCase):
                 'val en: Map<String, String> = mapOf(\n  "app.title" to "Mine",\n)\n',
                 encoding="utf-8",
             )
-            self.assertEqual(gate.validate_bilingual_keys(android_ok, "android"), [])
+            self.assertEqual(purity_gate.validate_bilingual_keys(android_ok, "android"), [])
 
     def test_native_theme_validation_detects_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            data = json.loads(gate.TOKENS_PATH.read_text(encoding="utf-8"))
+            data = json.loads(token_gate.TOKENS_PATH.read_text(encoding="utf-8"))
+
             def fmt_kotlin(palette: dict[str, str]) -> str:
                 lines = []
-                for k, v in palette.items():
-                    r, g, b, a = gate.normalize_hex(v)
-                    lines.append(f"val {k[0].upper() + k[1:]} = Color(0x{a:02X}{r:02X}{g:02X}{b:02X})")
+                for key, value in palette.items():
+                    r, g, b, a = token_gate.normalize_hex(value)
+                    lines.append(f"val {key[0].upper() + key[1:]} = Color(0x{a:02X}{r:02X}{g:02X}{b:02X})")
                 return "\n".join(lines)
 
             kt = Path(tmp) / "MyrmTheme.kt"
@@ -96,10 +99,9 @@ class DesignTokensGateTests(unittest.TestCase):
                 f"// TOKEN_GRADIENT_BEGIN\n{fmt_kotlin(data['brandGradient'])}\n// TOKEN_GRADIENT_END\n",
                 encoding="utf-8",
             )
-            self.assertEqual(gate.validate_mobile_theme_file(gate.TOKENS_PATH, kt, "android"), [])
-            drifted = kt.read_text(encoding="utf-8").replace("0xFF6799A0", "0xFF112233", 1)
-            kt.write_text(drifted, encoding="utf-8")
-            violations = gate.validate_mobile_theme_file(gate.TOKENS_PATH, kt, "android")
+            self.assertEqual(token_gate.validate_mobile_theme_file(token_gate.TOKENS_PATH, kt, "android"), [])
+            kt.write_text(kt.read_text(encoding="utf-8").replace("0xFF6799A0", "0xFF112233", 1), encoding="utf-8")
+            violations = token_gate.validate_mobile_theme_file(token_gate.TOKENS_PATH, kt, "android")
             self.assertTrue(any("light.primary" in v for v in violations), violations)
 
 

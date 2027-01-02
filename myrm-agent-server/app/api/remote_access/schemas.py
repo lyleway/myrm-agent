@@ -86,7 +86,7 @@ class MobilePushRegisterRequest(BaseModel):
     @field_validator("token")
     @classmethod
     def token_has_no_whitespace(cls, value: str) -> str:
-        if any(char.isspace() or ord(char) < 32 for char in value):
+        if any(char.isspace() or not char.isprintable() for char in value):
             raise ValueError("token must be one printable push token")
         return value
 

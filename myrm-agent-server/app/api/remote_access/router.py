@@ -1,7 +1,7 @@
 """Remote access HTTP routes: tunnel control, pairing tokens, mobile hub, node events.
 
 [POS]
-REST API for `/api/v1/remote-access/*` (tunnel, pairing, mobile sessions, node event ingestion).
+REST API for `/api/v1/remote-access/*` (tunnel, pairing, mobile sessions with read-only pendingTaskApprovals hint, node event ingestion).
 """
 
 from __future__ import annotations
@@ -306,6 +306,7 @@ async def mobile_sessions(request: Request) -> JSONResponse:
     from app.remote_access.mobile_hub_payload import (
         annotate_active_sessions,
         build_recent_sessions,
+        count_pending_task_approvals,
         resolve_agent_display_names,
     )
     from app.services.locked_use.curtain_bridge import curtain_status_payload
@@ -321,6 +322,7 @@ async def mobile_sessions(request: Request) -> JSONResponse:
             "maxConcurrent": gateway.config.max_per_user,
             "availableSlots": gateway.get_available_slots(),
             "curtain": curtain_status_payload(),
+            "pendingTaskApprovals": await count_pending_task_approvals(),
         },
     )
 

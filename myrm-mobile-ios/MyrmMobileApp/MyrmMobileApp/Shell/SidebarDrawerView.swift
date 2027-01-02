@@ -10,6 +10,7 @@ struct SidebarDrawerView: View {
     @Environment(\.myrmPalette) private var palette
     let onSelectChat: (String) -> Void
     let onNewChat: () -> Void
+    let onOpenPending: () -> Void
     let onOpenSchedules: () -> Void
     let onOpenSettings: () -> Void
 
@@ -43,7 +44,7 @@ struct SidebarDrawerView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.background)
+        .background(palette.background.ignoresSafeArea())
     }
 
     private var devicePill: some View {
@@ -79,44 +80,47 @@ struct SidebarDrawerView: View {
     }
 
     private var needsYouCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.shield")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.accentWarm)
-                    Text(model.localized("drawer.needs_you"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.foreground)
+        Button(action: onOpenPending) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.shield")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.accentWarm)
+                        Text(model.localized("drawer.needs_you"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.foreground)
+                    }
+                    Spacer()
+                    Text("\(totalNeedsYou)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.accentWarmForeground)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(palette.accentWarm, in: Capsule())
                 }
-                Spacer()
-                Text("\(totalNeedsYou)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.accentWarmForeground)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(palette.accentWarm, in: Capsule())
-            }
-            // Reserved slot for KANBAN R4 read-only desktop-only approval hints.
-            if model.desktopOnlyApprovals > 0 {
-                HStack(spacing: 6) {
-                    Image(systemName: "laptopcomputer")
-                        .font(.system(size: 11))
-                        .foregroundStyle(palette.mutedForeground)
-                    Text("\(model.localized("drawer.desktop_only_hint")) (\(model.desktopOnlyApprovals))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.mutedForeground)
+                // Reserved slot for KANBAN R4 read-only desktop-only approval hints.
+                if model.desktopOnlyApprovals > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "laptopcomputer")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.mutedForeground)
+                        Text("\(model.localized("drawer.desktop_only_hint")) (\(model.desktopOnlyApprovals))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.mutedForeground)
+                    }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(palette.card)
+            .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: MyrmRadii.md, style: .continuous)
+                    .stroke(palette.accentWarm.opacity(0.45), lineWidth: 1)
+            )
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: MyrmRadii.md, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: MyrmRadii.md, style: .continuous)
-                .stroke(palette.accentWarm.opacity(0.45), lineWidth: 1)
-        )
+        .buttonStyle(.plain)
     }
 
     private var sessionList: some View {

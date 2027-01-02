@@ -190,6 +190,10 @@ async def test_invalid_registration_fields_are_refused(clean_devices: None) -> N
         await service.register_device(
             host_id=_HOST_A, device_id="device-1", transport="apns", token="bad token", credential_class=None
         )
+    with pytest.raises(ValueError, match="token"):
+        await service.register_device(
+            host_id=_HOST_A, device_id="device-1", transport="apns", token="bad\x7ftoken", credential_class=None
+        )
     with pytest.raises(ValueError, match="transport"):
         await service.register_device(
             host_id=_HOST_A, device_id="device-1", transport="web_push", token="token-1", credential_class=None

@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = ROOT.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts/ci"))
 import check_mobile_design_tokens as token_gate  # noqa: E402
+import check_mobile_ui_purity as purity_gate  # noqa: E402
 
 SKIP_DIR_NAMES = {
     ".git",
@@ -99,9 +100,10 @@ def main() -> int:
     # R6 design token, ToC purity and bilingual parity gates.
     violations.extend(token_gate.validate_design_tokens())
     violations.extend(token_gate.validate_mobile_theme_file(token_gate.TOKENS_PATH, THEME_PATH, "ios"))
-    violations.extend(token_gate.validate_bilingual_keys(L10N_PATH, "ios"))
+    violations.extend(purity_gate.validate_bilingual_keys(L10N_PATH, "ios"))
+    violations.extend(purity_gate.check_shared_gate_ceiling(REPO_ROOT))
     app_swift_files = sorted(p for p in APP_ROOT.rglob("*.swift") if p.is_file())
-    violations.extend(token_gate.scan_toc_purity(app_swift_files, TOC_ALLOWLIST_NAMES, ROOT))
+    violations.extend(purity_gate.scan_toc_purity(app_swift_files, TOC_ALLOWLIST_NAMES, ROOT))
 
     if violations:
         print("myrm-mobile-ios gate failed:", file=sys.stderr)

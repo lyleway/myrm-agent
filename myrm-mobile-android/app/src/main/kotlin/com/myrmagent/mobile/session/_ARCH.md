@@ -24,7 +24,7 @@
 | 文件 | 职责 |
 |------|------|
 | `HostSession.kt` | 单宿主对象生命周期、令牌门控装配、spawn/外部审批/cancel/steer 动作、`stopChat` 本地先停再异步远端取消、审批队列与 `messageId` 映射、`close()` 清空并回收 client/transport |
-| `HostSessionManager.kt` | 多宿主切换/配对/撤销/添加槽位、令牌槽清理、spawn-options 项目同步；`SELF_HOSTED_RELAY` 用临时 client/transport 校验 landing 302 + Cookie 后落库；关闭旧会话并同步名册 flows |
+| `HostSessionManager.kt` | 多宿主切换/配对/原子新增配对（`addAndPairHost` 校验失败零副作用且不留空槽）/撤销、令牌槽清理、spawn-options 项目同步；`SELF_HOSTED_RELAY` 用临时 client/transport 校验 landing 302 + Cookie 后落库；关闭旧会话并同步名册 flows |
 | `HostTokenController.kt` | Hub/chat 令牌激活、升权、刷新、过期处理与 `TokenActivator` 实现；`*Locked` 方法由 `SecureApiClient.withTokenLock` 或令牌门控在锁内调用 |
 | `ChatStreamController.kt` | 状态与 attach stream/事件归约/line 追加/工具进度/job/chatId 守卫；`stop` 与 `reportStopFailure` |
 | `ChatHistoryController.kt` | 进入 chat 自动加载 detail 与最新消息页、`before=next_cursor` 向前分页、错误降级 |

@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Cross-platform mobile design-token, ToC-purity and i18n parity gate.
+"""Cross-platform mobile design-token validator against Web CSS source.
 
 [INPUT]
 - `shared/config/design_tokens.json`
 - `myrm-agent-frontend/src/app/theme-variables.css` & `tailwind-theme.css`
-- Optional Swift/Kotlin theme, UI source and localization files
+- Optional Swift/Kotlin `MyrmTheme` source file
 
 [OUTPUT]
-- Exit code 0 when design tokens match Web CSS, native theme constants match tokens,
-  primary UI contains zero native emoji / forbidden engineering terms, and zh/en keys match 1:1.
+- Exit code 0 when design tokens match Web CSS variables, brand gradient,
+  radii and native theme compile-time constants byte-for-byte.
 
 [POS]
-Shared CI gate module invoked directly for R1 token checks and imported by
-`myrm-mobile-ios/scripts/check_docs.py` and `myrm-mobile-android/scripts/check_structure.py`.
+Shared CI gate module invoked directly or imported by iOS/Android structure gates.
 """
 
 from __future__ import annotations
@@ -84,42 +83,6 @@ CSS_MIX_RE = re.compile(
     r"^color-mix\(\s*in\s+srgb\s*,\s*([^,]+?)\s+([0-9.]+)%\s*,\s*([^,]+?)(?:\s+([0-9.]+)%)?\s*\)$",
     re.IGNORECASE,
 )
-
-# Forbidden internal engineering terms in primary ToC UI and user-facing strings.
-FORBIDDEN_TOC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("E2EE", re.compile(r"\bE2EE\b", re.IGNORECASE)),
-    ("Keychain", re.compile(r"\bKeychain\b", re.IGNORECASE)),
-    ("Keystore", re.compile(r"\bKeystore\b", re.IGNORECASE)),
-    ("shared core", re.compile(r"\bshared\s+core\b", re.IGNORECASE)),
-    ("Sanitized URL", re.compile(r"Sanitized\s+URL", re.IGNORECASE)),
-    ("Chat id", re.compile(r"\bChat\s+id\b", re.IGNORECASE)),
-    ("Agent id", re.compile(r"\bAgent\s+id\b", re.IGNORECASE)),
-    ("Project id", re.compile(r"\bProject\s+id\b", re.IGNORECASE)),
-    ("generation", re.compile(r"\bgeneration\b", re.IGNORECASE)),
-    ("HTTP 4xx", re.compile(r"\bHTTP\s*4\d{0,2}")),
-    ("HTTP 5xx", re.compile(r"\bHTTP\s*5\d{0,2}")),
-    ("Attach stream", re.compile(r"Attach\s+stream", re.IGNORECASE)),
-    ("#e2ee=", re.compile(r"#e2ee=", re.IGNORECASE)),
-    ("SHA-512", re.compile(r"\bSHA-512\b", re.IGNORECASE)),
-)
-
-# Common native emoji / pictograph Unicode blocks (excludes geometric arrows / ASCII).
-EMOJI_RE = re.compile(
-    "["
-    "\U0001F300-\U0001F5FF"
-    "\U0001F600-\U0001F64F"
-    "\U0001F680-\U0001F6FF"
-    "\U0001F700-\U0001F77F"
-    "\U0001F780-\U0001F7FF"
-    "\U0001F800-\U0001F8FF"
-    "\U0001F900-\U0001F9FF"
-    "\U0001FA00-\U0001FAFF"
-    "\U00002600-\U000026FF"
-    "\U00002700-\U000027BF"
-    "\U00002B50"
-    "]"
-)
-
 SWIFT_COLOR_RE = re.compile(
     r"static\s+let\s+([a-zA-Z0-9_]+)\s*=\s*Color\(\s*argb:\s*0x([0-9a-fA-F]{8})\s*\)"
 )
@@ -134,8 +97,7 @@ def _strip_css_comments(text: str) -> str:
 
 def _extract_css_block(css: str, selector: str) -> dict[str, str]:
     clean = _strip_css_comments(css)
-    pattern = re.compile(rf"{re.escape(selector)}\s*\{{", re.MULTILINE)
-    match = pattern.search(clean)
+    match = re.search(rf"{re.escape(selector)}\s*\{{", clean, re.MULTILINE)
     if match is None:
         raise ValueError(f"missing CSS block for selector {selector!r}")
     start = match.end()
@@ -149,8 +111,7 @@ def _extract_css_block(css: str, selector: str) -> dict[str, str]:
         idx += 1
     if depth != 0:
         raise ValueError(f"unclosed CSS block for selector {selector!r}")
-    body = clean[start : idx - 1]
-    return {name.lower(): " ".join(value.split()) for name, value in CSS_DECL_RE.findall(body)}
+    return {name.lower(): " ".join(val.split()) for name, val in CSS_DECL_RE.findall(clean[start : idx - 1])}
 
 
 def normalize_hex(value: str) -> tuple[int, int, int, int]:
@@ -158,25 +119,18 @@ def normalize_hex(value: str) -> tuple[int, int, int, int]:
     if match is None:
         raise ValueError(f"invalid hex color: {value!r}")
     digits = match.group(1)
-    r = int(digits[0:2], 16)
-    g = int(digits[2:4], 16)
-    b = int(digits[4:6], 16)
+    r, g, b = int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16)
     a = int(digits[6:8], 16) if len(digits) == 8 else 255
     return (r, g, b, a)
 
 
 def rgba_to_hex(rgba: tuple[int, int, int, int]) -> str:
     r, g, b, a = rgba
-    if a == 255:
-        return f"#{r:02x}{g:02x}{b:02x}"
-    return f"#{r:02x}{g:02x}{b:02x}{a:02x}"
+    return f"#{r:02x}{g:02x}{b:02x}" if a == 255 else f"#{r:02x}{g:02x}{b:02x}{a:02x}"
 
 
 def argb_int_to_hex(argb: str) -> str:
-    a = int(argb[0:2], 16)
-    r = int(argb[2:4], 16)
-    g = int(argb[4:6], 16)
-    b = int(argb[6:8], 16)
+    a, r, g, b = int(argb[0:2], 16), int(argb[2:4], 16), int(argb[4:6], 16), int(argb[6:8], 16)
     return rgba_to_hex((r, g, b, a))
 
 
@@ -204,7 +158,12 @@ def _resolve_css_color(expr: str, vars_map: dict[str, str], depth: int = 0) -> t
             return (c1[0], c1[1], c1[2], round(c1[3] * w1)), True
         if c1[3] == 0:
             return (c2[0], c2[1], c2[2], round(c2[3] * w2)), True
-        return tuple(round(a * w1 + b * w2) for a, b in zip(c1, c2)), True  # type: ignore[return-value]
+        return (
+            round(c1[0] * w1 + c2[0] * w2),
+            round(c1[1] * w1 + c2[1] * w2),
+            round(c1[2] * w1 + c2[2] * w2),
+            round(c1[3] * w1 + c2[3] * w2),
+        ), True
     raise ValueError(f"unsupported CSS color expression: {expr!r}")
 
 
@@ -228,18 +187,14 @@ def validate_design_tokens(
         data = json.loads(tokens_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         return [f"invalid JSON in {tokens_path}: {exc}"]
-
-    if not isinstance(data, dict):
-        return ["design_tokens.json root must be a JSON object"]
+    if not isinstance(data, dict) or not isinstance(data.get("colors"), dict):
+        return ["design_tokens.json must be an object containing 'colors'"]
 
     theme_css = theme_css_path.read_text(encoding="utf-8")
     tailwind_css = _strip_css_comments(tailwind_css_path.read_text(encoding="utf-8"))
     light_css = _extract_css_block(theme_css, ":root")
     dark_css = {**light_css, **_extract_css_block(theme_css, ".dark")}
-
-    colors = data.get("colors")
-    if not isinstance(colors, dict):
-        return ["design_tokens.json missing 'colors' object"]
+    colors: dict[str, object] = data["colors"]
 
     for mode, css_vars in (("light", light_css), ("dark", dark_css)):
         palette = colors.get(mode)
@@ -273,8 +228,7 @@ def validate_design_tokens(
             )
 
     gradient = data.get("brandGradient")
-    logo_expr = light_css.get("--brand-logo-gradient", "")
-    endpoints = _extract_gradient_endpoints(logo_expr)
+    endpoints = _extract_gradient_endpoints(light_css.get("--brand-logo-gradient", ""))
     if not isinstance(gradient, dict) or endpoints is None:
         violations.append("missing brandGradient or --brand-logo-gradient endpoints")
     else:
@@ -285,13 +239,10 @@ def validate_design_tokens(
             elif rgba_to_hex(normalize_hex(val)) != expected:
                 violations.append(f"drift brandGradient.{field}: token={val} css={expected}")
 
-    radii = data.get("radii")
-    if radii != EXPECTED_RADII:
-        violations.append(f"drift radii: token={radii!r} expected={EXPECTED_RADII!r}")
-    radius_css = light_css.get("--radius", "")
-    if radius_css != "0.5rem":
-        violations.append(f"CSS --radius changed from 0.5rem to {radius_css!r}")
-
+    if data.get("radii") != EXPECTED_RADII:
+        violations.append(f"drift radii: token={data.get('radii')!r} expected={EXPECTED_RADII!r}")
+    if light_css.get("--radius", "") != "0.5rem":
+        violations.append(f"CSS --radius changed from 0.5rem to {light_css.get('--radius')!r}")
     for var_name in REQUIRED_TAILWIND_VARS:
         if f"{var_name}:" not in tailwind_css:
             violations.append(f"tailwind-theme.css missing {var_name}")
@@ -311,8 +262,7 @@ def _extract_native_palette_blocks(text: str, platform: str) -> dict[str, dict[s
         if match is None:
             continue
         for name, argb in color_re.findall(match.group(1)):
-            lower_name = name[0].lower() + name[1:]
-            modes[key][lower_name] = argb_int_to_hex(argb)
+            modes[key][name[0].lower() + name[1:]] = argb_int_to_hex(argb)
     return modes
 
 
@@ -352,74 +302,6 @@ def validate_mobile_theme_file(tokens_path: Path, theme_path: Path, platform: st
                 violations.append(
                     f"{theme_path.name} drift gradient.{key}: actual={grad_actual[key]} expected={expected_norm}"
                 )
-    return violations
-
-
-def _strip_comments_for_scan(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)
-    out_lines: list[str] = []
-    for line in text.splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith("//"):
-            out_lines.append("")
-            continue
-        # Preserve URL schemes like https:// while trimming trailing // comments.
-        idx = line.find(" //")
-        out_lines.append(line[:idx] if idx >= 0 else line)
-    return "\n".join(out_lines)
-
-
-def _extract_quoted_literals(line: str) -> list[str]:
-    return [m.group(1) for m in re.finditer(r'"((?:\\.|[^"\\])*)"', line)]
-
-
-def scan_toc_purity(files: list[Path], allowlist_names: set[str], root: Path) -> list[str]:
-    """Scan primary UI and localization string literals for emoji and forbidden tech terms."""
-    violations: list[str] = []
-    for path in files:
-        if path.name in allowlist_names:
-            continue
-        rel = path.relative_to(root)
-        cleaned = _strip_comments_for_scan(path.read_text(encoding="utf-8"))
-        for lineno, line in enumerate(cleaned.splitlines(), start=1):
-            for literal in _extract_quoted_literals(line):
-                emoji_match = EMOJI_RE.search(literal)
-                if emoji_match:
-                    violations.append(f"{rel}:{lineno} native emoji {emoji_match.group(0)!r} in primary UI")
-                for label, pattern in FORBIDDEN_TOC_PATTERNS:
-                    if pattern.search(literal):
-                        violations.append(f"{rel}:{lineno} forbidden ToC term {label!r} in {literal!r}")
-    return violations
-
-
-def extract_i18n_keys(text: str, platform: str) -> tuple[set[str], set[str]]:
-    """Extract (zh_keys, en_keys) from Swift L10n or Kotlin Strings source."""
-    if platform == "ios":
-        zh_block = re.search(r"static\s+let\s+zh\s*:\s*\[String\s*:\s*String\]\s*=\s*\[(.*?)\n\s*\]", text, re.DOTALL)
-        en_block = re.search(r"static\s+let\s+en\s*:\s*\[String\s*:\s*String\]\s*=\s*\[(.*?)\n\s*\]", text, re.DOTALL)
-        key_re = re.compile(r'^\s*"([a-z0-9_.]+)"\s*:', re.MULTILINE)
-    else:
-        zh_block = re.search(r"val\s+zh\s*:\s*Map<String,\s*String>\s*=\s*mapOf\((.*?)\n\s*\)", text, re.DOTALL)
-        en_block = re.search(r"val\s+en\s*:\s*Map<String,\s*String>\s*=\s*mapOf\((.*?)\n\s*\)", text, re.DOTALL)
-        key_re = re.compile(r'^\s*"([a-z0-9_.]+)"\s+to\s+"', re.MULTILINE)
-    zh_keys = set(key_re.findall(zh_block.group(1))) if zh_block else set()
-    en_keys = set(key_re.findall(en_block.group(1))) if en_block else set()
-    return zh_keys, en_keys
-
-
-def validate_bilingual_keys(i18n_path: Path, platform: str) -> list[str]:
-    if not i18n_path.is_file():
-        return [f"missing {platform} localization file: {i18n_path}"]
-    zh_keys, en_keys = extract_i18n_keys(i18n_path.read_text(encoding="utf-8"), platform)
-    violations: list[str] = []
-    if not zh_keys or not en_keys:
-        return [f"{i18n_path.name} missing zh or en key map (zh={len(zh_keys)}, en={len(en_keys)})"]
-    missing_in_en = sorted(zh_keys - en_keys)
-    missing_in_zh = sorted(en_keys - zh_keys)
-    if missing_in_en:
-        violations.append(f"{i18n_path.name} keys missing in en: {missing_in_en}")
-    if missing_in_zh:
-        violations.append(f"{i18n_path.name} keys missing in zh: {missing_in_zh}")
     return violations
 
 

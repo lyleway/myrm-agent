@@ -27,6 +27,7 @@ struct RootShellView: View {
                             Task { await model.openExistingChat(chatID) }
                         },
                         onNewChat: { model.startNewChat() },
+                        onOpenPending: {},
                         onOpenSchedules: openSchedules,
                         onOpenSettings: { showSettings = true }
                     )
@@ -118,6 +119,9 @@ struct RootShellView: View {
                         onNewChat: {
                             closeDrawer()
                             model.startNewChat()
+                        },
+                        onOpenPending: {
+                            closeDrawer()
                         },
                         onOpenSchedules: {
                             closeDrawer()

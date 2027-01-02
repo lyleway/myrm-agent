@@ -162,10 +162,17 @@ class TestResolvePushUrl:
         event = AppEvent(event_type=AppEventType.OAUTH_REAUTH_REQUIRED, data={"reason": "expired"})
         assert resolve_push_url(event) == "/settings/credentials"
 
-    def test_missing_chat_id_falls_back_to_home(self) -> None:
+    def test_task_approval_without_chat_id_opens_the_global_approval_entry(self) -> None:
         event = AppEvent(
             event_type=AppEventType.APPROVAL_REQUIRED,
-            data={"approval_id": "ap-2", "action_type": "x", "severity": "low"},
+            data={"approval_id": "ap-2", "task_id": "task-1", "action_type": "external_agent_permission", "severity": "low"},
+        )
+        assert resolve_push_url(event) == "/?approval=ap-2"
+
+    def test_missing_chat_id_and_approval_id_falls_back_to_home(self) -> None:
+        event = AppEvent(
+            event_type=AppEventType.APPROVAL_REQUIRED,
+            data={"action_type": "x", "severity": "low"},
         )
         assert resolve_push_url(event) == "/"
 

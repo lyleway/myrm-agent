@@ -187,7 +187,11 @@ struct ChatCanvasView: View {
                 .padding(.vertical, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: model.chatLines.count) { _, _ in
+            .onChange(of: ChatPresentationHelpers.scrollTriggerKey(
+                lastID: model.chatLines.last?.id.uuidString,
+                lastLength: model.chatLines.last?.text.count ?? 0
+            )) { _, newKey in
+                guard !newKey.isEmpty else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                 }

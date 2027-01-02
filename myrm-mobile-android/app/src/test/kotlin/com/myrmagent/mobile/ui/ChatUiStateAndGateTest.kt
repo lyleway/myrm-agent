@@ -29,4 +29,48 @@ class ChatUiStateAndGateTest {
         assertTrue(ApprovalGate.enabled(resumed = true, key = "b1", submitting = setOf("b2")))
         assertFalse(ApprovalGate.enabled(resumed = true, key = "external:e1", submitting = setOf("external:e1")))
     }
+
+    @Test
+    fun scrollTriggerFollowsStreamingAndIgnoresPrependHistory() {
+        val initial = ComposerSubmissionGuard.scrollTriggerKey("m2", 5)
+        val streamed = ComposerSubmissionGuard.scrollTriggerKey("m2", 18)
+        val afterPrepend = ComposerSubmissionGuard.scrollTriggerKey("m2", 18)
+        val newReply = ComposerSubmissionGuard.scrollTriggerKey("m3", 1)
+        assertTrue(initial != streamed)
+        assertTrue(streamed == afterPrepend)
+        assertTrue(streamed != newReply)
+        assertTrue(ComposerSubmissionGuard.scrollTriggerKey(null, 0).isEmpty())
+    }
+
+    @Test
+    fun draftRecoveryRestoresOnlyWhenEmptyAndStoppedWithError() {
+        assertTrue(
+            ComposerSubmissionGuard.shouldRestoreDraftOnError(
+                pendingDraft = "retry me",
+                currentInput = "",
+                streamStoppedWithError = true,
+            ),
+        )
+        assertFalse(
+            ComposerSubmissionGuard.shouldRestoreDraftOnError(
+                pendingDraft = "retry me",
+                currentInput = "new draft",
+                streamStoppedWithError = true,
+            ),
+        )
+        assertFalse(
+            ComposerSubmissionGuard.shouldRestoreDraftOnError(
+                pendingDraft = "retry me",
+                currentInput = "",
+                streamStoppedWithError = false,
+            ),
+        )
+        assertFalse(
+            ComposerSubmissionGuard.shouldRestoreDraftOnError(
+                pendingDraft = null,
+                currentInput = "",
+                streamStoppedWithError = true,
+            ),
+        )
+    }
 }

@@ -43,6 +43,8 @@ from app.services.approvals.chat_peer_card import push_approval_card_to_chat_pee
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 from app.services.approvals.external_agent_permission import pending_permission_answers, settled_payload
 from app.services.approvals.outbound_draft import finalize_outbound_draft
+from app.services.approvals.task_approval import task_approval_block_reason
+from app.services.approvals.task_approval_registry import TaskApprovalRegistryMixin
 from app.services.event.app_event_bus import AppEvent, AppEventType, get_event_bus
 from app.services.skills.growth.constants import is_background_growth_approval
 
@@ -51,7 +53,7 @@ logger = logging.getLogger(__name__)
 _OUTBOUND_DRAFT = "outbound_draft"
 
 
-class ApprovalRegistry(ApprovalQueries):
+class ApprovalRegistry(TaskApprovalRegistryMixin, ApprovalQueries):
     """Registry for managing execution interruptions and manual approvals."""
 
     @classmethod
@@ -130,6 +132,7 @@ class ApprovalRegistry(ApprovalQueries):
         reason: str | None = None,
         severity: str = "warning",
         chat_id: str | None = None,
+        task_id: str | None = None,
         thread_id: str | None = None,
         status: str = "PENDING",
         expires_at: datetime | None = None,
@@ -142,6 +145,7 @@ class ApprovalRegistry(ApprovalQueries):
                 id=record_id,
                 agent_id=agent_id,
                 chat_id=chat_id,
+                task_id=task_id,
                 thread_id=thread_id,
                 action_type=action_type,
                 reason=reason,
@@ -178,6 +182,7 @@ class ApprovalRegistry(ApprovalQueries):
                             "reason": reason,
                             "payload": payload,
                             "chat_id": chat_id,
+                            "task_id": task_id,
                             "expires_at": expires_at.isoformat() if expires_at else None,
                         },
                     )
@@ -225,17 +230,34 @@ class ApprovalRegistry(ApprovalQueries):
             if record.status != "PENDING":
                 return None
 
-            record.status = "APPROVED" if decision == "approve" else "REJECTED"
-            record.resolved_at = datetime.now(timezone.utc)
-
+            normalized = "approve" if decision == "approve" else "deny"
+            now = datetime.now(timezone.utc)
+            resolved_action = "decided"
             if record.action_type == EXTERNAL_AGENT_PERMISSION:
-                record.payload = settled_payload(
-                    record.payload, edited_payload, comment=comment, grant=remember and record.status == "APPROVED"
+                candidate_payload = settled_payload(
+                    record.payload, edited_payload, comment=comment, grant=remember and normalized == "approve"
                 )
             elif edited_payload:
-                # Merge the edited fields into the original payload
-                record.payload = {**record.payload, **edited_payload}
+                candidate_payload = {**record.payload, **edited_payload}
+            else:
+                candidate_payload = record.payload
 
+            blocked = None
+            if record.action_type == EXTERNAL_AGENT_PERMISSION and record.task_id and normalized == "approve":
+                blocked = await task_approval_block_reason(db, record, payload=candidate_payload, now=now)
+            if blocked is None:
+                record.status = "APPROVED" if normalized == "approve" else "REJECTED"
+                record.payload = candidate_payload
+            else:
+                record.status = "TIMEOUT" if blocked == "expired" else "CANCELLED"
+                suffix = (
+                    "[Auto-Rejected: TTL Expired]"
+                    if blocked == "expired"
+                    else f"[Withdrawn: task approval inactive ({blocked})]"
+                )
+                record.reason = f"{record.reason or ''}\n\n{suffix}"
+                resolved_action = "expired" if blocked == "expired" else "withdrawn"
+            record.resolved_at = now
             await db.commit()
             await db.refresh(record)
 
@@ -247,7 +269,7 @@ class ApprovalRegistry(ApprovalQueries):
         elif record.action_type == EXTERNAL_AGENT_PERMISSION:
             # The turn waiting on the request carries on with the decision, whichever door it came through.
             pending_permission_answers.settle(record)
-            cls._publish_resolved(record, action="decided")
+            cls._publish_resolved(record, action=resolved_action)
         await cls._sync_copilot_pending(record.chat_id)
         return record
 
@@ -279,6 +301,8 @@ class ApprovalRegistry(ApprovalQueries):
                 record.reason = f"{record.reason or ''}\n\n[{note}]"
             await db.commit()
         for record in records:
+            if record.action_type == EXTERNAL_AGENT_PERMISSION:
+                pending_permission_answers.settle(record)
             cls._publish_resolved(record, action="withdrawn")
         for chat_id in {record.chat_id for record in records}:
             await cls._sync_copilot_pending(chat_id)

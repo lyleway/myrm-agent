@@ -28,7 +28,7 @@
 - `GET /mobile/takeover/{chatId}/snapshot` — takeover 实时预览截图（pair token 需 chat 绑定一致；E2EE 会话下响应由中间件封住）
 - `POST /node/events` — 接收已配对移动节点或外部自动化上报的系统事件（pair token `mobile_hub_list` 范围或 WebUI session 鉴权），交给 Cron 调度器的 `dispatch_system_event` 匹配活跃的系统事件触发器，返回触发数
 - `POST /mobile/push/register` — 已配对手机登记或更新 APNs/FCM 设备令牌（请求含 `deviceId`、`transport`、`token` 与可选 `hostId`；`hostId` 不是本机 409），按宿主/设备/通道隔离开销，记录访问凭据类别；应答只回 `hostId`/`deviceId`/`transport`/`registered`，不回显令牌
-- `POST /mobile/push/unregister` — 已配对手机注销本机（可选单个通道）的设备令牌，返回删除条数；与登记同权限（仅 Hub 列表令牌）
+- `POST /mobile/push/unregister` — 已配对手机注销本机（可选单个通道）的设备令牌，返回 `hostId`/`deviceId`/`transport` 与是否删除到注册（`removed`）；与登记同权限（仅 Hub 列表令牌）
 
 ## 模块依赖
 

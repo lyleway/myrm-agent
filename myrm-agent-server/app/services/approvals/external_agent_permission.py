@@ -9,6 +9,7 @@
 - NO_ANSWER_MESSAGE: what an agent is told when nobody answered its request in time
 - DECISION_NOTE_KEY, DECISION_NOTE_CHARS, note_of: the reason a person gave for refusing, kept on the approval and passed to the agent
 - RULE_OFFER_KEY, RULE_GRANTED_KEY, rule_granted: the standing rule a request offered, and whether the person took the offer with their approval
+- TASK_APPROVAL_BINDING_KEY, TASK_RUN_INACTIVE_MESSAGE: the immutable task/run/request binding of a task permission approval, and the refusal message when that run is gone
 - settled_payload: the payload of a request once a person has decided it (their edits, reason and grant on top of what the request carried)
 - verdict_of: the verdict a settled request's status (and note) stands for
 - PendingPermissionAnswers: the requests a running turn is waiting on; ``settle`` hands a decided record's verdict to its waiter
@@ -39,7 +40,9 @@ DECISION_NOTE_CHARS = 1_000
 # step writes it and only where an offer was made.
 RULE_OFFER_KEY = "rule_offer"
 RULE_GRANTED_KEY = "rule_granted"
-_NOT_EDITABLE = frozenset({RULE_OFFER_KEY, RULE_GRANTED_KEY})
+TASK_APPROVAL_BINDING_KEY = "task_approval_binding"
+TASK_RUN_INACTIVE_MESSAGE = "The task run is no longer active."
+_NOT_EDITABLE = frozenset({RULE_OFFER_KEY, RULE_GRANTED_KEY, TASK_APPROVAL_BINDING_KEY})
 
 
 class PendingPermissionAnswers:

@@ -50,7 +50,7 @@ class HostSessionManager(
     }
 
     fun pairHost(hostId: String, link: String): PairingLinkInfo {
-        val info = parsePairingLink(link)
+        val info = parseCompletePairingLink(link)
         val existing = roster.find(hostId) ?: error("Unknown host $hostId")
         val candidate = existing.copy(
             baseUrl = info.origin,
@@ -82,6 +82,56 @@ class HostSessionManager(
         return info
     }
 
+    /** Atomically validates and adds a new paired host without disturbing the active session on failure. */
+    fun addAndPairHost(link: String): PairingLinkInfo {
+        val info = parseCompletePairingLink(link)
+        val label =
+            runCatching { java.net.URI(info.origin).host }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Desktop"
+        val provisionalProfile =
+            com.myrmagent.mobile.data.HostRecord(
+                id = "provisional",
+                label = label,
+                kind = com.myrmagent.mobile.data.HostKind.SELF_HOSTED,
+                baseUrl = info.origin,
+                channel = info.channel.name,
+                relayDeviceId = info.relayDeviceId,
+            )
+        if (info.channel == MobileChannel.SELF_HOSTED_RELAY) {
+            validateRelayLanding(info, provisionalProfile)
+        }
+        val verifier = clientFactory(provisionalProfile, InMemoryCredentialStore())
+        try {
+            verifier.adoptPairingLink(link)
+        } finally {
+            verifier.close()
+        }
+        val created = roster.addSelfHosted(label)
+        var client: MobileClient? = null
+        return try {
+            val paired = roster.applyParsedLink(created.id, info) ?: error("Failed to persist host record")
+            val nextClient = clientFactory(paired, credentialStore)
+            client = nextClient
+            nextClient.adoptPairingLink(link)
+            val nextSession = HostSession.create(paired, nextClient, transportFactory, credentialStore)
+            client = null
+            roster.select(created.id)
+            closeActiveSession()
+            mutableHosts.value = roster.all()
+            mutableActiveHostId.value = created.id
+            mutableActiveSession.value = nextSession
+            info
+        } catch (error: Throwable) {
+            client?.close()
+            deleteHostCredentials(created.id)
+            roster.remove(created.id)
+            mutableHosts.value = roster.all()
+            throw error
+        }
+    }
+
     fun addHost(label: String): HostRecord {
         val record = roster.addSelfHosted(label)
         mutableHosts.value = roster.all()
@@ -92,9 +142,7 @@ class HostSessionManager(
         if (mutableActiveSession.value?.record?.id == hostId) {
             closeActiveSession()
         }
-        HostTokenVault(credentialStore, hostId).removeAll()
-        credentialStore.delete("myrm-mobile-core:$hostId:pair_token")
-        credentialStore.delete("myrm-mobile-core:$hostId:desktop_public_key")
+        deleteHostCredentials(hostId)
         roster.markUnpaired(hostId)
         mutableHosts.value = roster.all()
         if (mutableActiveHostId.value == hostId) {
@@ -154,6 +202,19 @@ class HostSessionManager(
         } finally {
             temporaryClient.close()
         }
+    }
+
+    private fun deleteHostCredentials(hostId: String) {
+        HostTokenVault(credentialStore, hostId).removeAll()
+        credentialStore.delete("myrm-mobile-core:$hostId:pair_token")
+        credentialStore.delete("myrm-mobile-core:$hostId:desktop_public_key")
+    }
+
+    private fun parseCompletePairingLink(link: String): PairingLinkInfo {
+        val info = parsePairingLink(link)
+        require(!info.desktopPublicKeyB64.isNullOrBlank()) { "Pairing link is missing desktop public key" }
+        require(!info.pairToken.isNullOrBlank()) { "Pairing link is missing pair token" }
+        return info
     }
 
     private fun closeActiveSession() {
