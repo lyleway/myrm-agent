@@ -7,7 +7,8 @@
 
 [OUTPUT]
 Pins that a judge-unavailable retry reuses the passed ShellCriterion result (no shell re-run) while retrying the
-semantic judge and records both evidence entries.
+semantic judge and records both evidence entries, that a new worker run re-runs shell criteria, that long shell
+criteria survive the judge timeout budget, and that the LLM judge call itself times out as judge-unavailable.
 
 [POS]
 tests/api/kanban/test_kanban_verifier_dispatch_recovery.py
@@ -15,6 +16,7 @@ tests/api/kanban/test_kanban_verifier_dispatch_recovery.py
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,6 +32,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
 )
 
 from app.core.kanban.verifier import KanbanCompletionVerifier
+from tests.api.kanban._kanban_verifier_support import make_task as _make_task
 
 
 def _llm(content: str) -> MagicMock:
@@ -40,7 +43,11 @@ def _llm(content: str) -> MagicMock:
     return llm
 
 
-async def _running_task(store: InMemoryKanbanStore) -> tuple[KanbanTask, str]:
+async def _running_task(
+    store: InMemoryKanbanStore,
+    *,
+    criteria: list[dict[str, object]] | None = None,
+) -> tuple[KanbanTask, str]:
     board = KanbanBoard(
         board_id="b1",
         name="Recovery",
@@ -53,7 +60,9 @@ async def _running_task(store: InMemoryKanbanStore) -> tuple[KanbanTask, str]:
         title="Recovery",
         status=TaskStatus.READY,
         metadata={
-            "completion_criteria": [
+            "completion_criteria": criteria
+            if criteria is not None
+            else [
                 {"type": "shell", "command": "test -f out.txt"},
                 {"type": "semantic", "criteria": "output is complete"},
             ]
@@ -138,3 +147,66 @@ async def test_new_worker_run_reruns_shell_instead_of_reusing_prior_run(
     assert "Shell verification failed" in (second.result.reason or "")
     assert shell_instance.verify.await_count == 2
     assert mock_load_llm.return_value.ainvoke.await_count == 1
+
+
+@pytest.mark.asyncio
+@patch("app.services.agent.platform_config.load_platform_llm", new_callable=AsyncMock)
+@patch("app.core.kanban.verifier.ShellCriterion")
+async def test_long_shell_within_own_timeout_survives_small_judge_timeout(
+    mock_shell_cls: MagicMock,
+    mock_load_llm: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_JUDGE_RETRY_DELAY_SECONDS", 0.0)
+    store = InMemoryKanbanStore()
+    current, run_id = await _running_task(
+        store,
+        criteria=[
+            {"type": "shell", "command": "slow pytest", "timeout_seconds": 5},
+            {"type": "semantic", "criteria": "output is complete"},
+        ],
+    )
+    shell_instance = AsyncMock()
+
+    async def _slow_pass() -> CriterionResult:
+        await asyncio.sleep(0.15)
+        return CriterionResult(passed=True)
+
+    shell_instance.verify.side_effect = _slow_pass
+    mock_shell_cls.return_value = shell_instance
+    mock_load_llm.return_value = _llm('{"done": true, "reason": "all criteria met"}')
+
+    loop = await run_verification_with_recovery(store, KanbanCompletionVerifier(), current, "done", run_id)
+
+    assert loop.result.passed is True
+    assert loop.attempts == 1
+    assert loop.judge_fault is False
+    assert "timed out" not in (loop.result.reason or "").lower()
+    shell_instance.verify.assert_awaited_once()
+    assert mock_shell_cls.call_args.kwargs["timeout_seconds"] == 5
+
+
+@pytest.mark.asyncio
+@patch("app.services.agent.platform_config.load_platform_llm", new_callable=AsyncMock)
+async def test_llm_judge_timeout_is_judge_unavailable(
+    mock_load_llm: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dispatcher_verification, "VERIFICATION_TIMEOUT_SECONDS", 0.05)
+    slow_llm = MagicMock()
+
+    async def _slow_invoke(_messages: object) -> MagicMock:
+        await asyncio.sleep(5)
+        return MagicMock()
+
+    slow_llm.ainvoke = AsyncMock(side_effect=_slow_invoke)
+    mock_load_llm.return_value = slow_llm
+
+    result = await KanbanCompletionVerifier().verify(_make_task("check completion"), "done")
+
+    assert result.passed is False
+    assert result.outcome.value == "judge_unavailable"
+    assert result.retryable is True
+    assert "timed out" in (result.reason or "").lower()
+    assert "exceeded" in (result.error_logs or "").lower()

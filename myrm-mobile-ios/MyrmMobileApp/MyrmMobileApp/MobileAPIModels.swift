@@ -27,40 +27,6 @@ struct SpawnOptions: Decodable, Sendable, Equatable {
     let defaultAgentId: String?
 }
 
-struct ChatDetailEnvelope: Decodable, Sendable {
-    let data: ChatDetailData
-}
-
-struct ChatDetailData: Decodable, Sendable {
-    let chat: ChatDetailInfo
-}
-
-struct ChatDetailInfo: Decodable, Sendable {
-    let id: String
-    let actionMode: String?
-    let agentId: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case actionMode
-        case agentId = "agent_id"
-    }
-}
-
-struct ChatMessagesEnvelope: Decodable, Sendable {
-    let data: ChatMessagesPage
-}
-
-struct ChatMessagesPage: Decodable, Sendable {
-    let messages: [ChatMessageRecord]
-}
-
-struct ChatMessageRecord: Decodable, Sendable {
-    let messageId: String?
-    let role: String
-    let content: String?
-}
-
 struct TaskListResponse: Decodable, Sendable {
     let tasks: [TaskRecord]
     let total: Int?
@@ -134,6 +100,16 @@ struct CronScheduleRecord: Decodable, Sendable, Equatable {
         case tz
         case intervalMS = "interval_ms"
         case runAt = "run_at"
+    }
+}
+
+extension ChatLine {
+    init(_ message: ChatMessageLine) {
+        self.init(
+            role: message.role == .user ? .user : .assistant,
+            text: message.text,
+            streaming: false
+        )
     }
 }
 

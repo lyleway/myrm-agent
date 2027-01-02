@@ -21,7 +21,8 @@ Verification strategy (layered, fail-closed):
 - app.core.kanban.criteria::parse_criteria (POS: 共享严格条件解析)
 - app.core.kanban.judge_verdict::parse_strict_verdict (POS: 严格单对象判官 JSON 解析)
 - app.core.kanban.verification_target::VerificationTarget, resolve_verification_target (POS: 候选目录与仓/版本上下文解析)
-- app.core.kanban.verifier_support::_trim_result_for_judge, _target_record, _criteria_evidence (POS: 判官预算截断与证据记录 helper)
+- app.core.kanban.verifier_support::_trim_result_for_judge, _target_record, _criteria_evidence, _shell_cache_key, _judge_unavailable_result (POS: 判官预算截断、证据记录、缓存键与判官不可用结果 helper)
+- myrm_agent_harness.toolkits.kanban.dispatcher_verification::VERIFICATION_TIMEOUT_SECONDS (POS: 判官 LLM 调用超时预算)
 
 [OUTPUT]
 - KanbanCompletionVerifier: Server-side CompletionVerifier implementation.
@@ -29,13 +30,14 @@ Verification strategy (layered, fail-closed):
 
 [POS]
 Kanban completion verifier — fail-closed hallucination gate with strict JSON verdicts, evidence coverage and version
-binding, shell-result reuse scoped to one dispatcher verification cycle, infrastructure-fault mapping to
-judge-unavailable, and explicit unconfigured / quality-failed / judge-unavailable outcomes.
+binding, shell-result reuse scoped to one dispatcher verification cycle, a bounded LLM-judge call timeout separate
+from shell timeouts, infrastructure-fault mapping to judge-unavailable, and explicit unconfigured / quality-failed /
+judge-unavailable outcomes.
 """
 
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
 from collections import OrderedDict
 from collections.abc import Iterator
@@ -50,6 +52,7 @@ from myrm_agent_harness.agent.goals.verification.base import (
     VerificationResult as CriterionVerificationResult,
 )
 from myrm_agent_harness.agent.goals.verification.shell import ShellCriterion
+from myrm_agent_harness.toolkits.kanban import dispatcher_verification
 from myrm_agent_harness.toolkits.kanban.types import (
     KanbanTask,
     VerificationOutcome,
@@ -62,6 +65,8 @@ from app.core.kanban.verification_target import VerificationTarget, resolve_veri
 from app.core.kanban.verifier_support import (
     _JUDGE_RESULT_BUDGET,
     _criteria_evidence,
+    _judge_unavailable_result,
+    _shell_cache_key,
     _target_record,
     _trim_result_for_judge,
 )
@@ -156,20 +161,6 @@ class KanbanCompletionVerifier:
 
         return VerificationResult(passed=True, outcome=VerificationOutcome.PASSED, evidence=shell_evidence)
 
-    def _shell_cache_key(self, task: KanbanTask, cfg: dict[str, object], target: VerificationTarget) -> str:
-        return json.dumps(
-            {
-                "task_id": task.task_id,
-                "cfg": cfg,
-                "directory": target.directory,
-                "repo": target.repo,
-                "version": target.version,
-                "commit": target.commit,
-            },
-            sort_keys=True,
-            ensure_ascii=True,
-        )
-
     async def _run_shell_criteria(
         self,
         task: KanbanTask,
@@ -183,7 +174,7 @@ class KanbanCompletionVerifier:
             command = str(cfg["command"])
             raw_timeout = cfg.get("timeout_seconds", 60)
             timeout = raw_timeout if isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool) else 60
-            cache_key = self._shell_cache_key(task, cfg, target)
+            cache_key = _shell_cache_key(task, cfg, target)
             cached = cache.get(cache_key)
             if cached is not None:
                 cache.move_to_end(cache_key)
@@ -328,34 +319,33 @@ class KanbanCompletionVerifier:
         )
         user_content = f"Agent's result:\n{_trim_result_for_judge(result)}"
 
+        timeout = dispatcher_verification.VERIFICATION_TIMEOUT_SECONDS
         try:
             llm = await load_platform_llm(streaming=False, temperature=0.0)
-            response = await llm.ainvoke(
-                [SystemMessage(content=system_prompt), HumanMessage(content=user_content)],
+            response = await asyncio.wait_for(
+                llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_content)]),
+                timeout=timeout,
             )
             raw = extract_answer_text(response).strip()
-        except Exception as exc:
-            logger.error("Kanban completion verification failed: %s", exc)
-            evidence = _target_record(
+        except TimeoutError:
+            logger.error("Kanban completion verification judge timed out after %.1fs", timeout)
+            return _judge_unavailable_result(
                 target,
                 condition=condition,
-                kind="semantic",
-                passed=False,
-                detail=f"judge call failed: {exc}",
+                reason="Verification judge timed out",
+                error_logs=f"Judge LLM call exceeded {timeout:.1f}s",
+                detail="judge call timed out",
+                shell_evidence=shell_evidence,
             )
-            return VerificationResult(
-                passed=False,
-                outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
+        except Exception as exc:
+            logger.error("Kanban completion verification failed: %s", exc)
+            return _judge_unavailable_result(
+                target,
+                condition=condition,
                 reason="Verification judge call failed",
                 error_logs=str(exc),
-                comments=[
-                    ReviewComment(
-                        severity=ReviewSeverity.CRITICAL,
-                        message=f"Verification judge call failed: {exc}",
-                    ).to_dict()
-                ],
-                evidence=[*shell_evidence, evidence],
-                retryable=True,
+                detail=f"judge call failed: {exc}",
+                shell_evidence=shell_evidence,
             )
 
         try:
