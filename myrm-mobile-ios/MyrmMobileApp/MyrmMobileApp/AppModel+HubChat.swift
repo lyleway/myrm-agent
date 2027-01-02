@@ -154,6 +154,30 @@ extension AppModel {
         if type == "tool_approval_request" {
             return
         }
+        if type == "catchup_snapshot" {
+            if let snapshot = payload["data"]?.objectValue,
+               let content = snapshot["content"]?.stringValue,
+               !content.isEmpty {
+                if let last = chatLines.indices.last, chatLines[last].role == .assistant {
+                    chatLines[last].text = content
+                    chatLines[last].streaming = true
+                } else {
+                    chatLines.append(ChatLine(role: .assistant, text: content, streaming: true))
+                }
+            }
+            return
+        }
+        if type == "message_end" {
+            isStreaming = false
+            if let last = chatLines.indices.last, chatLines[last].role == .assistant {
+                chatLines[last].streaming = false
+            }
+            return
+        }
+        if type == "cancelled" || type == "agent_cancelled" {
+            isStreaming = false
+            return
+        }
         if ["text", "delta", "token", "message", "assistant_message"].contains(type) {
             let text = payload["data"]?.stringValue
                 ?? payload["content"]?.stringValue

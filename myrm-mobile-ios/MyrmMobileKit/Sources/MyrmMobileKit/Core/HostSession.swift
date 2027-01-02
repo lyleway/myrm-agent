@@ -98,6 +98,28 @@ public final class HostSession: @unchecked Sendable {
     ) async throws -> AsyncThrowingStream<DecodedEvent, Error> {
         guard isActive else { throw HostSessionError.closed }
         let source = try await http.openEventStream(target: target, extraHeaders: extraHeaders)
+        return wrapEventStream(source)
+    }
+
+    /// Opens a POST SSE stream (agent turns and approval resumes) through the sealed client.
+    public func postEventStream(
+        target: String,
+        jsonObject: [String: JSONValue]
+    ) async throws -> AsyncThrowingStream<DecodedEvent, Error> {
+        guard isActive else { throw HostSessionError.closed }
+        let body = try JSONEncoder().encode(jsonObject)
+        let source = try await http.openEventStream(
+            method: "POST",
+            target: target,
+            body: body,
+            extraHeaders: [HttpHeader(name: "Content-Type", value: "application/json")]
+        )
+        return wrapEventStream(source)
+    }
+
+    private func wrapEventStream(
+        _ source: AsyncThrowingStream<DecodedEvent, Error>
+    ) -> AsyncThrowingStream<DecodedEvent, Error> {
         let streamID = UUID()
         return AsyncThrowingStream<DecodedEvent, Error> { [weak self] continuation in
             let task = Task {
@@ -131,20 +153,6 @@ public final class HostSession: @unchecked Sendable {
                 self.untrack(streamID)
             }
         }
-    }
-
-    /// Opens a POST SSE stream (agent turns and approval resumes) through the sealed client.
-    public func postEventStream(
-        target: String,
-        jsonObject: [String: JSONValue]
-    ) async throws -> AsyncThrowingStream<DecodedEvent, Error> {
-        let body = try JSONEncoder().encode(jsonObject)
-        return try await http.openEventStream(
-            method: "POST",
-            target: target,
-            body: body,
-            extraHeaders: [HttpHeader(name: "Content-Type", value: "application/json")]
-        )
     }
 
     public func refreshPairToken() async throws -> PairTokenClaimsDto? {
@@ -225,7 +233,7 @@ public final class HostSession: @unchecked Sendable {
         initialMessage: String
     ) async throws -> SpawnedSession {
         guard isActive else { throw HostSessionError.closed }
-        vault?.seedFromCoreStore()
+        _ = activateHubToken()
         var payload: [String: JSONValue] = [
             "agent_id": .string(agentID),
             "initial_message": .string(initialMessage),
