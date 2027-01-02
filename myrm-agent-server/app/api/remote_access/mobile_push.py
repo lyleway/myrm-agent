@@ -82,7 +82,8 @@ async def unregister_mobile_push_device(body: MobilePushUnregisterRequest, reque
         data={
             "hostId": host_id,
             "deviceId": body.device_id,
-            "removed": removed,
+            "transport": body.transport,
+            "removed": removed > 0,
         }
     )
 
