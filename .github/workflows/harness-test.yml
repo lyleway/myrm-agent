@@ -6,6 +6,14 @@ on:
       - 'myrm-agent-harness/**'
       - '!myrm-agent-harness/benchmarks/**'
       - '.github/workflows/harness-test.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-harness/**'
+      - '!myrm-agent-harness/benchmarks/**'
+      - '.github/workflows/harness-test.yml'
+
 permissions:
   contents: read
 

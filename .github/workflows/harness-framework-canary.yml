@@ -15,6 +15,14 @@ on:
       - 'myrm-agent-harness/pyproject.toml'
       - 'myrm-agent-harness/scripts/framework_requirements.py'
       - '.github/workflows/harness-framework-canary.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-harness/pyproject.toml'
+      - 'myrm-agent-harness/scripts/framework_requirements.py'
+      - '.github/workflows/harness-framework-canary.yml'
+
 permissions:
   contents: read
 

@@ -4,6 +4,9 @@ name: Public tree guards
 # with no path filter: a change under any directory (frontend, desktop, scripts, root documents)
 # is covered, not only the ones the per-module workflows watch.
 on:
+  push:
+    branches:
+      - main
   pull_request:
 
 permissions:

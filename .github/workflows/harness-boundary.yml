@@ -7,6 +7,14 @@ on:
       # tests/architecture/test_core_platform_matrix.py judges this file, which sits outside the harness directory.
       - '.github/core-platform-matrix.json'
       - '.github/workflows/harness-boundary.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-harness/**'
+      - '.github/core-platform-matrix.json'
+      - '.github/workflows/harness-boundary.yml'
+
 permissions:
   contents: read
 

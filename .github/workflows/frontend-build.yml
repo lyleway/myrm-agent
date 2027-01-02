@@ -3,6 +3,15 @@ name: Frontend build
 # The paths cover what the jobs read: the frontend, the extension (the clip contract below reads its sources and
 # locales), shared/, and the compose file whose frontend service the docker-image job runs.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-frontend/**'
+      - 'myrm-agent-extension/**'
+      - 'shared/**'
+      - 'myrm-agent-server/docker-compose.yaml'
+      - '.github/workflows/frontend-build.yml'
   pull_request:
     paths:
       - 'myrm-agent-frontend/**'
