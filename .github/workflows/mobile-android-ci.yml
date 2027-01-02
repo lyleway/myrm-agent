@@ -12,6 +12,8 @@ on:
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-android-ci.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 
