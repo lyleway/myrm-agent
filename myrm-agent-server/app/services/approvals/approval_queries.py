@@ -7,6 +7,7 @@
 - ApprovalQueries: 审批记录的只读查询基类，ApprovalRegistry 继承它（调用方仍经 ApprovalRegistry 访问）
 - get_approval / list_pending / list_pending_growth: 按 ID 取记录、全局待办列表（排除后台 growth 草稿）、后台 growth 草稿（去重/上限 SSOT）
 - count_pending_for_chat / list_pending_for_chat: 一个会话的待办计数与按类型的待办列表，共用同一条「待办」判定
+- count_pending_task_approvals: 绑定到看板任务的外部 Agent 权限待办计数（手机端只读提示）
 
 [POS]
 「待办」判定的 SQL 形式只在这里定义一次（`_BACKGROUND_GROWTH`、`_pending_of_chat`）：全局列表、会话计数、会话列表与后台 growth 列表都从这里取，改规则只改这一处。
@@ -21,6 +22,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models.approval import ApprovalRecord
+from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 from app.services.skills.growth.constants import GROWTH_ACTION_TYPES
 
 
@@ -78,6 +80,21 @@ class ApprovalQueries(ABC):
             )
             result = await db.execute(stmt)
             return list(result.scalars().all())
+
+    @classmethod
+    async def count_pending_task_approvals(cls) -> int:
+        """How many task-bound external-agent permission approvals still wait (desktop-only mobile hint)."""
+        async with cls._open_session() as db:
+            stmt = (
+                select(func.count())
+                .select_from(ApprovalRecord)
+                .where(
+                    ApprovalRecord.status == "PENDING",
+                    ApprovalRecord.action_type == EXTERNAL_AGENT_PERMISSION,
+                    ApprovalRecord.task_id.is_not(None),
+                )
+            )
+            return int((await db.execute(stmt)).scalar_one())
 
     @classmethod
     async def list_pending(cls, limit: int = 50, offset: int = 0) -> list[ApprovalRecord]:

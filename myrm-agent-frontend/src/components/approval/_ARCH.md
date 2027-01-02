@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-工具审批（HITL）的 React UI 壳层：全局 Drawer 与多态审批卡片。决策逻辑、resume payload、visual 上下文在 `lib/approval/`；队列状态在 `@/store`。
+工具审批（HITL）的 React UI 壳层：全局 Drawer 与多态审批卡片。决策逻辑、resume payload、visual 上下文在 `lib/approval/`；队列状态在 `@/store`；全局 `?approval=` 初始化在 `features/app-shell/approval-deep-link-initializer.tsx`，任务审批（`chat_id` 为空、`task_id` 归属）同样直达此抽屉。
 
 ## 文件清单
 

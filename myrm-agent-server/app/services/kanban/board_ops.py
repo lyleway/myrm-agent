@@ -9,11 +9,13 @@
 - create_board, delete_board, update_board, update_active_tasks_branch_metadata
 
 [POS]
-Kanban board lifecycle operations: create, delete, update, and branch metadata sync.
+Kanban board lifecycle operations: create, delete (captures task ids and withdraws their pending approvals after
+deletion), update, and branch metadata sync.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -29,6 +31,8 @@ from app.database.models.project import Project
 from app.services.kanban.event_publisher import publish_kanban_event
 
 StartDispatcher = Callable[[str, TaskRunner], Awaitable[object]]
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_optional_scope(value: str | None) -> str | None:
@@ -148,4 +152,18 @@ async def delete_board(
     if board_id in dispatchers:
         await dispatchers[board_id].stop()
         del dispatchers[board_id]
-    return await store.delete_board(board_id)
+    try:
+        task_ids = [task.task_id for task in await store.list_tasks(board_id)]
+    except Exception:
+        task_ids = []
+    deleted = await store.delete_board(board_id)
+    if deleted and task_ids:
+        from app.services.approvals.registry import ApprovalRegistry
+
+        try:
+            await ApprovalRegistry.withdraw_pending_for_tasks(
+                task_ids, status="CANCELLED", note="Withdrawn: board was deleted"
+            )
+        except Exception:
+            logger.warning("Failed to withdraw pending approvals of deleted board %s", board_id[:8], exc_info=True)
+    return deleted

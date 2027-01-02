@@ -132,13 +132,21 @@ def _broker(ttl_seconds: float = 30.0) -> ChatPermissionBroker:
 class TestDecide:
     async def test_the_approval_of_a_task_names_the_task_the_agent_is_working_on(self) -> None:
         broker = ChatPermissionBroker(
-            agent_id="agent-1", chat_id="task-1", workspace=_WORKSPACE, ttl_seconds=30, subject="Fix the login bug"
+            agent_id="agent-1",
+            chat_id=None,
+            task_id="task-1",
+            task_run_id="run-1",
+            workspace=_WORKSPACE,
+            ttl_seconds=30,
+            subject="Fix the login bug",
         )
         decision = asyncio.create_task(broker.decide(_request()))
 
         record = await asked(decision)
 
         assert record.payload["subject"] == "Fix the login bug"
+        assert (record.chat_id, record.task_id) == (None, "task-1")
+        assert record.payload["task_approval_binding"]["run_id"] == "run-1"
         await ApprovalRegistry.resolve_approval(record.id, "deny")
         await decision
 

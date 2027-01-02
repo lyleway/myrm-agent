@@ -13,6 +13,7 @@
 
 [POS]
 Task state transition orchestration: move, reclaim, cancel with dependency and event handling. COMPLETED triggers worktree merge back to the task branch; ARCHIVED triggers worktree cleanup. Both run in the background (git cost grows with repository size, so the request must not wait for it) — the same way the dispatcher merges tasks it completes. Dependents of a merged task are released only after the merge, because they branch off the repository when they start. Manual moves into or out of IN_REVIEW are rejected — the approval gate only resolves via approve/reject (review_ops).
+Leaving RUNNING, entering a terminal state or reassigning withdraws the task's pending approvals (manual reclaim too).
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from app.services.kanban.service_mixins.types import (
     DependencyUnmetError,
     UnmetParentInfo,
 )
+from app.services.kanban.task_approvals import withdraw_task_approvals
 from app.services.kanban.worktree_ops import (
     cleanup_task_worktree,
     git_slot,
@@ -215,7 +217,9 @@ async def move_task(
         task.last_heartbeat_at = None
         task.progress_note = None
     saved = await store.save_task(task)
-
+    ended = target_status in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.ARCHIVED)
+    if old_status == TaskStatus.RUNNING or assignee_agent_id is not None or ended:
+        await withdraw_task_approvals(task_id, note="Withdrawn: task ended or was reassigned")
     synthetic_run_id: str | None = None
 
     if old_status == TaskStatus.RUNNING and not saved.is_terminal:
@@ -383,7 +387,7 @@ async def reclaim_task(
                     "new_agent_id": task.agent_id,
                 },
             )
-
+    await withdraw_task_approvals(task_id, note="Withdrawn: task was reclaimed")
     task = await store.get_task(task_id)
     if task:
         publish_kanban_event(

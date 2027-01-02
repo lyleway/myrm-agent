@@ -328,7 +328,14 @@ async def test_a_request_nobody_answers_stops_the_turn_and_holds_the_task(
     assert pool.cancelled == [("claude", delegation_session_id("claude", task.task_id))]
     assert pool.closed == 1
     assert NobodyAnswers.created == [
-        {"agent_id": "default", "chat_id": task.task_id, "workspace": WORKSPACE, "subject": "Fix the login bug"}
+        {
+            "agent_id": "default",
+            "chat_id": None,
+            "task_id": task.task_id,
+            "task_run_id": None,
+            "workspace": WORKSPACE,
+            "subject": "Fix the login bug",
+        }
     ]
 
 

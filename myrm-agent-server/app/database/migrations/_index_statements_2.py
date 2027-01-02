@@ -253,4 +253,6 @@ INDEX_STATEMENTS_2: list[str] = [
     # The Quick Search preset keeps no turn budget in its row: the 30 rounds and 8 tool calls an earlier release seeded
     # there are cleared. It sits in this list for the same reason as the statements above.
     CLEAR_FAST_SEARCH_TURN_BUDGET_SQL,
+    # Task-owned approval lookup (see ApprovalRecord.task_id); create_all makes the same index on fresh databases.
+    "CREATE INDEX IF NOT EXISTS ix_approvals_task_id ON approvals(task_id)",
 ]
