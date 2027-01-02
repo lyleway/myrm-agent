@@ -15,12 +15,13 @@ import com.myrmagent.mobile.data.SharedPreferencesKeyValueStore
 import com.myrmagent.mobile.session.ChatUiState
 import com.myrmagent.mobile.session.HostSession
 import com.myrmagent.mobile.session.HostSessionManager
+import com.myrmagent.mobile.ui.i18n.AppLanguage
+import com.myrmagent.mobile.ui.theme.AppearanceMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.myrm_mobile_core.MobileClient
@@ -44,6 +45,14 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val activeHostId: StateFlow<String?> = manager.activeHostId
     val activeSession: StateFlow<HostSession?> = manager.activeSession
 
+    private val mutableThemeMode =
+        MutableStateFlow(AppearanceMode.fromStorage(keyValueStore.get(PREF_THEME_MODE)))
+    val themeMode: StateFlow<AppearanceMode> = mutableThemeMode.asStateFlow()
+
+    private val mutableLanguage =
+        MutableStateFlow(AppLanguage.fromStorage(keyValueStore.get(PREF_LANGUAGE)))
+    val language: StateFlow<AppLanguage> = mutableLanguage.asStateFlow()
+
     internal val mutableSessionState = MutableStateFlow<SessionStateDto?>(null)
     val sessionState: StateFlow<SessionStateDto?> = mutableSessionState.asStateFlow()
     internal val mutableHub = MutableStateFlow(HubUiState())
@@ -56,6 +65,12 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val tasks: StateFlow<TasksUiState> = mutableTasks.asStateFlow()
     internal val mutableSpawn = MutableStateFlow(SpawnUiState())
     val spawn: StateFlow<SpawnUiState> = mutableSpawn.asStateFlow()
+    internal val mutableIsSpawning = MutableStateFlow(false)
+    val isSpawning: StateFlow<Boolean> = mutableIsSpawning.asStateFlow()
+    internal val mutableSelectedSpawnAgentId = MutableStateFlow("")
+    val selectedSpawnAgentId: StateFlow<String> = mutableSelectedSpawnAgentId.asStateFlow()
+    internal val mutableSelectedSpawnProjectId = MutableStateFlow<String?>(null)
+    val selectedSpawnProjectId: StateFlow<String?> = mutableSelectedSpawnProjectId.asStateFlow()
     internal val mutableSelectedChatId = MutableStateFlow("")
     val selectedChatId: StateFlow<String> = mutableSelectedChatId.asStateFlow()
     internal val mutableChatInput = MutableStateFlow("")
@@ -64,16 +79,18 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val externalApprovals: StateFlow<ChatApprovalsUiState> = mutableExternalApprovals.asStateFlow()
     internal val mutableSubmitting = MutableStateFlow<Set<String>>(emptySet())
     val submitting: StateFlow<Set<String>> = mutableSubmitting.asStateFlow()
-    internal val mutableApprovalNotice = MutableStateFlow<String?>(null)
-    val approvalNotice: StateFlow<String?> = mutableApprovalNotice.asStateFlow()
+    internal val mutableApprovalNoticeKey = MutableStateFlow<String?>(null)
+    val approvalNoticeKey: StateFlow<String?> = mutableApprovalNoticeKey.asStateFlow()
+    internal val mutableApprovalReceipts = MutableStateFlow<List<ApprovalReceipt>>(emptyList())
+    val approvalReceipts: StateFlow<List<ApprovalReceipt>> = mutableApprovalReceipts.asStateFlow()
     internal val mutableTakeover = MutableStateFlow(TakeoverUiState())
     val takeover: StateFlow<TakeoverUiState> = mutableTakeover.asStateFlow()
     private val mutablePairingInfo = MutableStateFlow<PairingLinkInfo?>(null)
     val pairingInfo: StateFlow<PairingLinkInfo?> = mutablePairingInfo.asStateFlow()
     internal val mutablePairingInput = MutableStateFlow("")
     val pairingInput: StateFlow<String> = mutablePairingInput.asStateFlow()
-    private val mutableNotice = MutableStateFlow<String?>(null)
-    val notice: StateFlow<String?> = mutableNotice.asStateFlow()
+    internal val mutableNotice = MutableStateFlow<UiNotice?>(null)
+    val notice: StateFlow<UiNotice?> = mutableNotice.asStateFlow()
 
     private var sessionObserveJob: Job? = null
     private val sessionCollectorJobs = mutableListOf<Job>()
@@ -81,6 +98,16 @@ class MyrmViewModel(context: Context) : ViewModel() {
     init {
         observeActiveSession()
         manager.start()
+    }
+
+    fun setThemeMode(mode: AppearanceMode) {
+        mutableThemeMode.value = mode
+        keyValueStore.put(PREF_THEME_MODE, mode.storageValue)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        mutableLanguage.value = language
+        keyValueStore.put(PREF_LANGUAGE, language.storageValue)
     }
 
     fun clearNotice() {
@@ -110,11 +137,15 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableChat.value = ChatUiState()
         mutableApprovals.value = emptyList()
         mutableSpawn.value = SpawnUiState()
+        mutableIsSpawning.value = false
+        mutableSelectedSpawnAgentId.value = ""
+        mutableSelectedSpawnProjectId.value = null
         mutableSelectedChatId.value = ""
         mutableChatInput.value = ""
         mutableExternalApprovals.value = ChatApprovalsUiState()
         mutableSubmitting.value = emptySet()
-        mutableApprovalNotice.value = null
+        mutableApprovalNoticeKey.value = null
+        mutableApprovalReceipts.value = emptyList()
         mutableSessionState.value = null
         mutableTakeover.value = TakeoverUiState()
     }
@@ -142,8 +173,8 @@ class MyrmViewModel(context: Context) : ViewModel() {
     }
 
     fun addHost() {
-        manager.addHost("Self-hosted Host")
-        mutableNotice.value = "Host slot added; paste its pairing link in Settings"
+        manager.addHost("Desktop")
+        mutableNotice.value = UiNotice("settings.manual_paste")
     }
 
     fun setPairingInput(text: String) {
@@ -156,7 +187,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutablePairingInput.value = trimmed
         inspectPairingLink(trimmed)
         if (mutablePairingInfo.value != null) {
-            mutableNotice.value = "Pairing link received from an Android intent; review it and pair the active host."
+            mutableNotice.value = UiNotice("settings.intent_received")
         }
     }
 
@@ -167,45 +198,43 @@ class MyrmViewModel(context: Context) : ViewModel() {
         try {
             mutablePairingInfo.value = parsePairingLink(trimmed)
             mutableNotice.value = null
-        } catch (error: Throwable) {
+        } catch (_: Throwable) {
             mutablePairingInfo.value = null
-            mutableNotice.value = "Scanned QR code is not a valid pairing link: ${error.message ?: "parse failed"}"
+            mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)
             return
         }
         applyPairingLink(trimmed)
     }
 
-    fun reportScanFallback(message: String) {
-        mutableNotice.value = message
+    fun reportScanFallback(messageKey: String) {
+        mutableNotice.value = UiNotice(messageKey, isError = true)
     }
 
     fun inspectPairingLink(link: String) {
         try {
             mutablePairingInfo.value = parsePairingLink(link.trim())
             mutableNotice.value = null
-        } catch (error: Throwable) {
+        } catch (_: Throwable) {
             mutablePairingInfo.value = null
-            mutableNotice.value = "Invalid pairing link: ${error.message ?: "parse failed"}"
+            mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)
         }
     }
 
     fun applyPairingLink(link: String) {
-        val hostId = activeHostId.value
-        if (hostId == null) {
-            mutableNotice.value = "Select a host first"
-            return
-        }
-        mutablePairingInput.value = link.trim()
+        val hostId = activeHostId.value ?: return
+        val trimmed = link.trim()
+        mutablePairingInput.value = trimmed
         viewModelScope.launch {
             try {
-                val info = manager.pairHost(hostId, link.trim())
+                val info = manager.pairHost(hostId, trimmed)
                 mutablePairingInfo.value = info
-                mutableNotice.value = "Paired ${info.origin}; token stored in Android Keystore"
+                mutablePairingInput.value = ""
+                mutableNotice.value = UiNotice("settings.pair_success")
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Throwable) {
+            } catch (_: Throwable) {
                 mutablePairingInfo.value = null
-                mutableNotice.value = "Pairing failed: ${error.message ?: "unknown error"}"
+                mutableNotice.value = UiNotice("settings.pair_failed", isError = true)
             }
         }
     }
@@ -216,11 +245,11 @@ class MyrmViewModel(context: Context) : ViewModel() {
             try {
                 manager.revokeHost(hostId)
                 mutablePairingInfo.value = null
-                mutableNotice.value = "Credentials revoked for $hostId"
+                mutableNotice.value = UiNotice("settings.revoke_success")
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Throwable) {
-                mutableNotice.value = "Revoke failed: ${error.message ?: "unknown error"}"
+            } catch (_: Throwable) {
+                mutableNotice.value = UiNotice("chat.error_banner", isError = true)
             }
         }
     }
@@ -236,16 +265,13 @@ class MyrmViewModel(context: Context) : ViewModel() {
             val sessions = session.loadHub()
             if (manager.activeSession.value !== session) return
             mutableHub.value = HubUiState(sessions = sessions)
-            if (mutableSelectedChatId.value.isBlank()) {
-                mutableSelectedChatId.value = sessions.activeSessions.firstOrNull()?.chatId.orEmpty()
-            }
             mutableSessionState.value = session.api.sessionState()
             this.refreshSpawnOptionsInternal(session)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
             if (manager.activeSession.value === session) {
-                mutableHub.update { it.copy(loading = false, error = error.message ?: "Failed to load hub") }
+                mutableHub.update { it.copy(loading = false, error = error.message) }
             }
         }
     }
@@ -257,12 +283,12 @@ class MyrmViewModel(context: Context) : ViewModel() {
                 session.refreshActiveToken()
                 if (manager.activeSession.value !== session) return@launch
                 mutableSessionState.value = session.api.sessionState()
-                mutableNotice.value = "Pairing token refreshed"
+                mutableNotice.value = UiNotice("common.done")
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (error: Throwable) {
+            } catch (_: Throwable) {
                 if (manager.activeSession.value === session) {
-                    mutableNotice.value = "Token refresh failed: ${error.message ?: "unknown error"}"
+                    mutableNotice.value = UiNotice("chat.error_banner", isError = true)
                 }
             }
         }
@@ -275,6 +301,9 @@ class MyrmViewModel(context: Context) : ViewModel() {
     }
 
     companion object {
+        private const val PREF_THEME_MODE = "ui.theme_mode"
+        private const val PREF_LANGUAGE = "ui.language"
+
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

@@ -18,7 +18,7 @@
 | 文件 | 职责 |
 |------|------|
 | `build-core.sh` | `macos` 模式构建 host 静态库与 `uniffi-bindgen` 绑定；`ios-simulator` 模式交叉编译 `aarch64-apple-ios-sim`/`x86_64-apple-ios` 并 lipo；结果放入 `build/<mode>` 并以 `build/current` 符号链接供 SwiftPM/Xcode 链接 |
-| `check_docs.py` | 校验所有目录含 `_ARCH.md`、每个 `.swift/.sh/.py` 含 `[POS]` 头且不超过 400 行；跳过 build 与生成绑定目录 |
+| `check_docs.py` | 校验所有目录含 `_ARCH.md`、每个 `.swift/.sh/.py` 含 `[POS]` 头且不超过 400 行，并复用 `scripts/ci/check_mobile_design_tokens.py` 校验色值真源、一级 UI ToC 净度与双语键 1:1 完整性 |
 
 ## 约束
 

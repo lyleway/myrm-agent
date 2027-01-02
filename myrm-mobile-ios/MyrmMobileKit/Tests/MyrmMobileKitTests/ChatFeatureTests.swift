@@ -128,4 +128,62 @@ final class ChatFeatureTests: XCTestCase {
         XCTAssertFalse(html.contains("javascript:"))
         XCTAssertTrue(html.contains("<p>Hi</p>"))
     }
+
+    func testMarkdownParserHandlesBlocksStreamingFenceChineseAndHTML() {
+        let doc = """
+        # 标题
+
+        > 引用一段 **暖纸白**。
+
+        - 项目一
+        - 项目二
+
+        | 键 | 值 |
+        | --- | --- |
+        | 主题 | 青橙 |
+        """
+        let blocks = MarkdownParser.parse(doc)
+        XCTAssertEqual(blocks.count, 4)
+        XCTAssertEqual(blocks[0], .heading(level: 1, text: "标题"))
+        XCTAssertEqual(blocks[1], .quote(text: "引用一段 **暖纸白**。"))
+        if case .table(let headers, let rows) = blocks[3] {
+            XCTAssertEqual(headers, ["键", "值"])
+            XCTAssertEqual(rows, [["主题", "青橙"]])
+        } else {
+            XCTFail("Expected table block")
+        }
+
+        let streaming = "提示\n```swift\nlet a = 1\nlet b = 2"
+        let streamBlocks = MarkdownParser.parse(streaming)
+        XCTAssertEqual(streamBlocks.count, 2)
+        XCTAssertEqual(
+            streamBlocks[1],
+            .codeBlock(language: "swift", code: "let a = 1\nlet b = 2", isStreamingUnclosed: true)
+        )
+        XCTAssertEqual(MarkdownParser.toPlainText(streamBlocks), "提示\n\nlet a = 1\nlet b = 2")
+
+        let longProse = String(repeating: "普通说明文字，没有标签。", count: 80)
+        XCTAssertFalse(MarkdownParser.looksLikeHTMLFragment(longProse))
+        XCTAssertFalse(MarkdownParser.looksLikeHTMLFragment("比较 a < b 与 c > d"))
+        XCTAssertTrue(MarkdownParser.looksLikeHTMLFragment("<div class=\"card\"><p>Hi</p></div>"))
+        XCTAssertTrue(MarkdownParser.looksLikeHTMLFragment("```html\n<h1>Demo</h1>\n```"))
+        XCTAssertEqual(MarkdownParser.extractHTMLPreviewSource("```html\n<h1>Demo</h1>\n```"), "<h1>Demo</h1>\n")
+    }
+
+    func testChatPresentationHelpersGuardSpawnAndSubtitles() {
+        XCTAssertFalse(ChatPresentationHelpers.canSubmitNewChat(text: "   ", isSpawning: false, hasAgent: true))
+        XCTAssertFalse(ChatPresentationHelpers.canSubmitNewChat(text: "Hi", isSpawning: true, hasAgent: true))
+        XCTAssertFalse(ChatPresentationHelpers.canSubmitNewChat(text: "Hi", isSpawning: false, hasAgent: false))
+        XCTAssertTrue(ChatPresentationHelpers.canSubmitNewChat(text: "Hi", isSpawning: false, hasAgent: true))
+
+        XCTAssertNil(ChatPresentationHelpers.sessionSubtitle(isRunning: false, awaitingApproval: false))
+        XCTAssertEqual(ChatPresentationHelpers.sessionSubtitle(isRunning: true, awaitingApproval: false), "drawer.status_running")
+        XCTAssertEqual(ChatPresentationHelpers.sessionSubtitle(isRunning: true, awaitingApproval: true), "drawer.status_waiting")
+
+        let normalized = ChatPresentationHelpers.normalizeSpawnParams(agentID: " default ", projectID: "  ", message: " Hello ")
+        XCTAssertEqual(normalized?.agentID, "default")
+        XCTAssertNil(normalized?.projectID)
+        XCTAssertEqual(normalized?.message, "Hello")
+        XCTAssertNil(ChatPresentationHelpers.normalizeSpawnParams(agentID: "", projectID: "p1", message: "Hi"))
+    }
 }

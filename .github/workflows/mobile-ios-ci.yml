@@ -5,6 +5,8 @@ on:
     paths:
       - 'myrm-mobile-ios/**'
       - 'myrm-mobile-core/**'
+      - 'shared/config/design_tokens.json'
+      - 'scripts/ci/check_mobile_design_tokens.py'
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-ios-ci.yml'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'myrm-mobile-ios/**'
       - 'myrm-mobile-core/**'
+      - 'shared/config/design_tokens.json'
+      - 'scripts/ci/check_mobile_design_tokens.py'
       - 'myrm-agent-server/app/middleware/e2ee.py'
       - 'myrm-agent-server/app/remote_access/e2ee/**'
       - '.github/workflows/mobile-ios-ci.yml'
@@ -64,8 +68,10 @@ jobs:
             'fastapi>=0.162.5' 'uvicorn>=0.54.0' 'pydantic-settings>=2.16.2' \
             'cryptography>=50.0.2' 'PyNaCl>=1.6.2'
 
-      - name: Fractal docs, POS headers and 400-line ceiling
-        run: python3 myrm-mobile-ios/scripts/check_docs.py
+      - name: Fractal docs, POS headers, tokens, ToC purity and 400-line ceiling
+        run: |
+          python3 scripts/ci/test_check_mobile_design_tokens.py -v
+          python3 myrm-mobile-ios/scripts/check_docs.py
 
       - name: Build Rust core for macOS host
         run: bash myrm-mobile-ios/scripts/build-core.sh macos

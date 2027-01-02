@@ -1,6 +1,6 @@
 // [INPUT] `HostSession` sealed HTTP APIs, spawn endpoints and chat stream events.
-// [OUTPUT] Hub loading, project sync, session spawn, chat entry, steering, turn state and approvals refresh.
-// [POS] Hub/chat extension of `AppModel`; guards async results by host/chat identity and restores hub/chat tokens.
+// [OUTPUT] Hub loading, atomic `submitComposer()` spawn/send mutex, chat entry, steering and approvals refresh.
+// [POS] Hub/chat extension of `AppModel`; guards async results by host/chat identity and prevents double-spawn.
 
 import Foundation
 import MyrmMobileKit
@@ -21,7 +21,7 @@ extension AppModel {
             hubSessions = dto
         } catch {
             guard isCurrentSession(session), !Task.isCancelled else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
         }
     }
 
@@ -39,10 +39,7 @@ extension AppModel {
             let registered = envelope.data.projects.map {
                 RegisteredProject(id: $0.id, name: $0.name)
             }
-            if (try? registry.updateProjects(
-                hostID: session.record.profileID,
-                projects: registered
-            )) != nil {
+            if (try? registry.updateProjects(hostID: session.record.profileID, projects: registered)) != nil {
                 refreshHosts()
             }
             guard isCurrentSession(session), !Task.isCancelled else { return }
@@ -57,49 +54,80 @@ extension AppModel {
                 spawnProjectID = ""
             }
         } catch {
-            // Agent and project options are optional; spawn errors surface on the action itself.
+            // Options are optional; spawn failures surface when submitting.
         }
     }
 
-    func spawnSession() async {
-        guard let session = currentSession, session.isActive else { return }
-        let message = spawnMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty else {
-            errorMessage = "Write an initial message first."
+    func startNewChat() {
+        closeChatStream()
+        activeChatID = nil
+        activeChatActionMode = "agent"
+        activeChatAgentID = nil
+        chatLines = []
+        pendingApprovals = []
+        pendingToolDecisions = [:]
+        externalApprovals = []
+        desktopOnlyApprovals = 0
+        turnState = nil
+        historyHasMore = false
+        historyNextCursor = nil
+        isLoadingOlderMessages = false
+        turnProgress.reset()
+        takeoverSnapshot = nil
+        takeoverSnapshotUnavailable = false
+        takeoverSnapshotLoading = false
+        takeoverSnapshotError = nil
+        composerText = ""
+    }
+
+    /// Single composer entry point: serializes new-chat spawn and restores draft on failure.
+    func submitComposer() async {
+        let draft = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !draft.isEmpty else { return }
+        if activeChatID != nil {
+            await sendMessage()
             return
         }
-        let agentID = spawnAgentID.isEmpty ? (spawnOptions?.defaultAgentId ?? "") : spawnAgentID
-        guard !agentID.isEmpty else {
-            errorMessage = "Choose an agent first."
+        guard !isSpawning, let session = currentSession, session.isActive else { return }
+        let rawAgent = spawnAgentID.isEmpty ? (spawnOptions?.defaultAgentId ?? "") : spawnAgentID
+        guard ChatPresentationHelpers.canSubmitNewChat(text: draft, isSpawning: isSpawning, hasAgent: !rawAgent.isEmpty),
+              let params = ChatPresentationHelpers.normalizeSpawnParams(
+                agentID: rawAgent,
+                projectID: spawnProjectID,
+                message: draft
+              ) else {
+            errorMessage = localized("chat.notice_no_agent")
             return
         }
-        isBusy = true
-        defer { isBusy = false }
+        isSpawning = true
+        composerText = ""
+        defer { isSpawning = false }
         _ = session.activateHubToken()
         do {
             let spawned = try await session.spawnSession(
-                agentID: agentID,
-                projectID: spawnProjectID.isEmpty ? nil : spawnProjectID,
-                initialMessage: message
+                agentID: params.agentID,
+                projectID: params.projectID,
+                initialMessage: params.message
             )
             guard isCurrentSession(session) else { return }
-            spawnMessage = ""
-            selectedTab = .chat
             await enterChat(
                 chatID: spawned.chatID,
                 session: session,
-                initialMessage: message,
-                fallbackAgentID: agentID
+                initialMessage: params.message,
+                fallbackAgentID: params.agentID
             )
+            await loadHub()
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            if composerText.isEmpty {
+                composerText = draft
+            }
+            errorMessage = localized("chat.notice_send_failed")
         }
     }
 
     func openExistingChat(_ chatID: String) async {
         guard let session = currentSession, session.isActive else { return }
-        selectedTab = .chat
         await enterChat(chatID: chatID, session: session)
     }
 
@@ -113,7 +141,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
             return
         }
         guard isCurrentSession(session) else { return }
@@ -205,7 +233,7 @@ extension AppModel {
         if ["error", "turn_error"].contains(type) {
             let detail = payload["data"]?.stringValue
                 ?? payload["message"]?.stringValue
-                ?? "Turn error"
+                ?? localized("chat.error_banner")
             chatLines.append(ChatLine(role: .error, text: detail))
             return
         }
@@ -237,7 +265,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.notice_send_failed")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -253,15 +281,14 @@ extension AppModel {
             }
             let payload = try? response.decodeJSON(JSONValue.self)
             if payload?.objectValue?["success"]?.boolValue == false {
-                errorMessage = payload?.objectValue?["message"]?.stringValue
-                    ?? "No active turn accepted the message."
+                errorMessage = localized("chat.notice_send_failed")
                 return
             }
             composerText = ""
             chatLines.append(ChatLine(role: .user, text: text))
         } catch {
             guard isCurrentSession(session), activeChatID == chatID else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.notice_send_failed")
         }
     }
 
@@ -271,7 +298,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.notice_stop_remote_failed")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -280,6 +307,8 @@ extension AppModel {
         guard isCurrentSession(session), activeChatID == chatID else { return }
         if response?.isSuccess == true {
             closeChatStream()
+        } else {
+            errorMessage = localized("chat.notice_stop_remote_failed")
         }
         await refreshTurnState(chatID: chatID)
     }
@@ -293,7 +322,7 @@ extension AppModel {
             guard isCurrentSession(session), activeChatID == chatID else { return }
             turnState = state
         } catch {
-            // Turn state is advisory; the streams remain authoritative.
+            // Turn state is advisory; streams remain authoritative.
         }
     }
 
@@ -318,7 +347,7 @@ extension AppModel {
             externalApprovals = session.approvals.externalApprovals(chatID: chatID)
             pendingApprovals = pendingBatches(for: chatID, session: session)
         } catch {
-            // Approval refresh is best-effort; pending cards also arrive on the stream.
+            // Approval refresh is best-effort.
         }
     }
 }
