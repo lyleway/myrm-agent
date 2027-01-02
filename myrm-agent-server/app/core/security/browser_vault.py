@@ -7,6 +7,7 @@
 [OUTPUT]
 - get_global_session_vault: 获取全局 SessionVault 单例（默认智能体的浏览器会话、设置页的会话列表与删除共用）
 - get_agent_session_vault: 获取 agent 专属 SessionVault（按 agent_id 物理隔离）
+- all_session_vaults: 全局 vault 与磁盘上每个 agent 目录的 vault（撤销某网站的登录时遍历全部已保存会话）
 - cleanup_all_agent_vaults: 清理所有 agent vault 中的过期 session
 - cleanup_all_vaults: 清理全局 vault 与所有 agent vault 中的过期 session（设置页按钮与定时维护的唯一入口）
 
@@ -99,6 +100,19 @@ def _agent_vault_in_dir(dir_name: str) -> SessionVault:
     return vault
 
 
+def _agent_dir_names() -> list[str]:
+    """The names of the agent vault directories that exist under session_vault/."""
+    vault_root = _get_state_dir() / "session_vault"
+    if not vault_root.exists():
+        return []
+    return [sub_dir.name for sub_dir in vault_root.iterdir() if sub_dir.is_dir()]
+
+
+def all_session_vaults() -> list[SessionVault]:
+    """全局 vault 与磁盘上每个 agent 目录的 vault，用于需要遍历全部已保存会话的操作（如撤销某网站的登录）。"""
+    return [get_global_session_vault(), *(_agent_vault_in_dir(name) for name in _agent_dir_names())]
+
+
 async def cleanup_all_agent_vaults() -> int:
     """清理所有 agent vault 子目录中的过期 session。
 
@@ -107,18 +121,12 @@ async def cleanup_all_agent_vaults() -> int:
     Returns:
         总共清理的过期 session 数量
     """
-    vault_root = _get_state_dir() / "session_vault"
-    if not vault_root.exists():
-        return 0
-
     total_removed = 0
-    for sub_dir in vault_root.iterdir():
-        if not sub_dir.is_dir():
-            continue
+    for dir_name in _agent_dir_names():
         try:
-            total_removed += await _agent_vault_in_dir(sub_dir.name).cleanup_expired()
+            total_removed += await _agent_vault_in_dir(dir_name).cleanup_expired()
         except Exception as exc:
-            logger.warning("Failed to cleanup expired sessions in agent directory %s: %s", sub_dir.name, exc)
+            logger.warning("Failed to cleanup expired sessions in agent directory %s: %s", dir_name, exc)
 
     return total_removed
 

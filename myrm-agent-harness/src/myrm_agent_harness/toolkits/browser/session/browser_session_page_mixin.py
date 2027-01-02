@@ -2,11 +2,15 @@
 
 [INPUT]
 - session.extractor::_PDF_HEADER_TEMPLATE, _PDF_FOOTER_TEMPLATE, _PDF_MARGIN (POS: PDF metadata templates)
-- domain_filter.agent_world::agent_world_expression (POS: puts the context's domain allowlist ahead of the agent's JavaScript)
+- domain_filter.agent_world::agent_world_expression (POS: puts the context's domain allowlist and the saved-login origin check ahead of the agent's JavaScript)
+- core.security.credential_vault::get_global_credential_vault (POS: the origins saved logins are bound to)
+- core.security.audit::record_decision (POS: audit entry for a refused script)
+- session.credential_target::scripting_refusal (POS: the refusal text for a bound page)
+- session.storage_state::origin_of (POS: the origin of the active page)
 - session.session_host::SessionHost (POS: typed host contract the mixin builds on)
 
 [OUTPUT]
-- BrowserSessionPageMixin: evaluate (the agent's JavaScript, run under the context's domain allowlist), navigation helpers, PDF to temp path, viewport, load state, dialogs.
+- BrowserSessionPageMixin: evaluate (the agent's JavaScript, run under the context's domain allowlist, and refused on a page of a website a saved login is bound to), navigation helpers, PDF to temp path, viewport, load state, dialogs.
 
 [POS]
 Viewport, dialog, and misc page-level helpers for BrowserSession.
@@ -15,22 +19,37 @@ Viewport, dialog, and misc page-level helpers for BrowserSession.
 from __future__ import annotations
 
 import logging
+import secrets
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.core.security.audit import record_decision
+from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 from myrm_agent_harness.toolkits.browser.domain_filter.agent_world import agent_world_expression
+from myrm_agent_harness.toolkits.browser.session.credential_target import scripting_refusal
 from myrm_agent_harness.toolkits.browser.session.extractor import (
     _PDF_FOOTER_TEMPLATE,
     _PDF_HEADER_TEMPLATE,
     _PDF_MARGIN,
 )
 from myrm_agent_harness.toolkits.browser.session.session_host import SessionHost
+from myrm_agent_harness.toolkits.browser.session.storage_state import origin_of
 
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
 logger = logging.getLogger(__name__)
+
+
+def _refuse_scripting() -> str:
+    """Audit and answer the refusal of the agent's JavaScript on a page of a website a saved login is bound to."""
+    record_decision(
+        "browser_manage_tool",
+        "CREDENTIAL_EVAL_DENY",
+        "JavaScript refused on a page of a website a saved login is bound to",
+    )
+    return scripting_refusal()
 
 
 class BrowserSessionPageMixin(SessionHost):
@@ -45,10 +64,19 @@ class BrowserSessionPageMixin(SessionHost):
         return self._tab_controller.get_active_page()
 
     async def evaluate(self, expression: str) -> str:
-        """Run the agent's JavaScript in the active page, under the context's domain allowlist when it has one."""
+        """Run the agent's JavaScript in the active page, under the context's domain allowlist when it has one.
+
+        A page of a website a saved login is bound to is never scripted, since its fields may hold the secret. The page
+        is checked before the approval guard, so a refused script is not put to the user, and again inside the page in
+        the same evaluation that runs the script: a navigation onto such a website while the guard waits cannot run it.
+        """
         if hasattr(self, "_ensure_not_user_takeover"):
             await self._ensure_not_user_takeover()
         await self._ensure_components()
+
+        bound = get_global_credential_vault().bound_origins()
+        if origin_of(self._tab_controller.get_active_page().url) in bound:
+            return _refuse_scripting()
 
         from myrm_agent_harness.toolkits.browser.tools.semantic_dom_hitl import enforce_js_eval_guard
 
@@ -61,8 +89,12 @@ class BrowserSessionPageMixin(SessionHost):
             return blocked
 
         page = self._tab_controller.get_active_page()
-
-        result = await page.evaluate(agent_world_expression(page.context, expression))
+        refusal_token = secrets.token_hex(16)
+        result = await page.evaluate(
+            agent_world_expression(page.context, expression, refused_origins=bound, refusal_token=refusal_token)
+        )
+        if result == refusal_token:
+            return _refuse_scripting()
         logger.info("BrowserSession: evaluated JS expression")
         return str(result)
 

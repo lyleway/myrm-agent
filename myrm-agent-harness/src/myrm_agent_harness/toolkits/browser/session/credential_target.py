@@ -9,6 +9,7 @@
 - credential_target_refusal: why a credential must not be typed into a field, or None when it may be
 - unbound_refusal / wrong_site_refusal / not_editable_refusal: why a credential is refused for a site it is not bound to
   or for a field that is disabled or read-only
+- scripting_refusal: why the agent's JavaScript does not run on a page of a website a saved login is bound to
 - WRITE_SECRET_AT_ORIGIN_JS: the script that checks the page's origin against the binding and writes the secret, in one
   call
 - WriteOutcome: what that script reports: "filled", "wrong_origin" or "not_editable"
@@ -104,6 +105,14 @@ def wrong_site_refusal(label: str) -> str:
 def not_editable_refusal(label: str) -> str:
     """Why the credential *label* is refused: the field is disabled or read-only, so it takes no value."""
     return f"Refused to fill credential {label!r}: the field is disabled or read-only"
+
+
+def scripting_refusal() -> str:
+    """Why the agent's JavaScript does not run here: the page belongs to a website a saved login is bound to."""
+    return (
+        "Refused to run JavaScript on this page: it belongs to a website a saved login is bound to, so its fields may "
+        "hold the secret; read it with browser_snapshot_tool or act on it with browser_interact_tool"
+    )
 
 
 WriteOutcome = Literal["filled", "wrong_origin", "not_editable"]

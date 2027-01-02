@@ -4,15 +4,17 @@
 - .browser_launcher::BrowserInstance (POS: browser instance metadata)
 - .circuit_breaker::CircuitBreaker (POS: circuit breaker whose counters join the statistics)
 - .config::BrowserPoolConfig (POS: limits the statistics are reported against)
+- .extension_bridge::ExtensionBrowserInstance (POS: the user's own browser, which held_contexts leaves out)
 - .proxy::ProxyPool (POS: proxy pool whose active sessions join the statistics)
 
 [OUTPUT]
-- PoolDiagnosticsMixin: `is_managed_for_page`, `stats` and `health` for GlobalBrowserPool
+- PoolDiagnosticsMixin: `is_managed_for_page`, `held_contexts`, `stats` and `health` for GlobalBrowserPool
 
 [POS]
 What monitoring and the takeover UI ask the pool. Nothing here changes the pool: `stats` is a
-snapshot of its counters, `health` probes every browser concurrently on top of it, and `is_managed_for_page` tells
-whether a page belongs to a browser the pool launched (the VNC path) or to an attached one.
+snapshot of its counters, `health` probes every browser concurrently on top of it, `is_managed_for_page` tells
+whether a page belongs to a browser the pool launched (the VNC path) or to an attached one, and `held_contexts` lists
+the contexts a sign-out must clear.
 """
 
 from __future__ import annotations
@@ -22,9 +24,10 @@ import time
 from typing import TYPE_CHECKING
 
 from .browser_launcher import BrowserInstance
+from .extension_bridge import ExtensionBrowserInstance
 
 if TYPE_CHECKING:
-    from patchright.async_api import Page
+    from patchright.async_api import BrowserContext, Page
 
     from .circuit_breaker import CircuitBreaker
     from .config import BrowserPoolConfig
@@ -74,6 +77,19 @@ class PoolDiagnosticsMixin:
             if inst.browser is browser:
                 return inst.is_managed
         return True
+
+    def held_contexts(self) -> list[BrowserContext]:
+        """The contexts of the connected browsers that may hold a session the pool's agents logged in with.
+
+        A browser that is closing or gone has no sessions left to clear. The user's own browser, driven through the
+        extension, is not the pool's to sign out, so it is left out.
+        """
+        return [
+            context
+            for inst in self._browsers
+            if not (inst.expected_close or inst._disconnected or isinstance(inst, ExtensionBrowserInstance))
+            for context in inst.contexts.values()
+        ]
 
     @property
     def stats(self) -> dict[str, object]:

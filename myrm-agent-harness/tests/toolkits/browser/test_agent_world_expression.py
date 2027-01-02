@@ -39,7 +39,7 @@ def _arm_of(armed: str) -> str:
 
 def _inner_expression(armed: str) -> str:
     """The text the arm hands to the inner ``eval``, read back from its JSON literal."""
-    run = armed.removeprefix(_arm_of(armed))
+    run = armed.removeprefix(_arm_of(armed)).removesuffix(";")
     assert run.startswith(agent_world._RUN_HEAD), run[:40]
     assert run.endswith(agent_world._RUN_TAIL), run[-40:]
     text: str = json.loads(run.removeprefix(agent_world._RUN_HEAD).removesuffix(agent_world._RUN_TAIL))
@@ -138,3 +138,44 @@ class TestTheAgentsExpression:
         assert "text.trim()" in agent_world._RUN_HEAD
         assert r"/^(async)?\s*function(\s|\()/" in agent_world._RUN_HEAD
         assert "'(' + text + ')'" in agent_world._RUN_HEAD
+
+
+class TestTheRefusedOrigins:
+    """A page of a website a saved login is bound to answers the token; the agent's text runs only on the other pages."""
+
+    _BANK = frozenset({"https://bank.example"})
+
+    def test_the_gate_is_one_expression_whose_text_runs_only_when_the_origin_is_not_refused(self) -> None:
+        armed = agent_world_expression(_Context(), "document.title", refused_origins=self._BANK, refusal_token="T0KEN")
+
+        assert armed == (
+            '(["https://bank.example"].includes(location.origin) ? "T0KEN" : '
+            f"{agent_world._RUN_HEAD}{json.dumps('document.title')}{agent_world._RUN_TAIL});"
+        )
+
+    def test_the_origins_are_listed_in_a_fixed_order(self) -> None:
+        armed = agent_world_expression(
+            _Context(),
+            "1",
+            refused_origins=frozenset({"https://b.example", "https://a.example"}),
+            refusal_token="T",
+        )
+
+        assert armed.startswith('(["https://a.example", "https://b.example"].includes(location.origin)')
+
+    def test_a_context_without_lists_gets_no_arm_and_is_gated_only(self) -> None:
+        armed = agent_world_expression(_Context(), "1", refused_origins=self._BANK, refusal_token="T")
+
+        assert "__myrmDomainPolicy" not in armed
+
+    def test_an_allowlist_keeps_its_arm_in_front_of_the_gate(self) -> None:
+        armed = agent_world_expression(
+            _context(allow=("example.com",)), "1", refused_origins=self._BANK, refusal_token="T"
+        )
+
+        assert armed.startswith("if (!globalThis.__myrmDomainPolicy) {")
+        assert armed.index("throw new Error(") < armed.index(".includes(location.origin)")
+
+    def test_the_gate_needs_the_token_it_answers(self) -> None:
+        with pytest.raises(ValueError, match="refusal_token is required"):
+            agent_world_expression(_Context(), "1", refused_origins=self._BANK)

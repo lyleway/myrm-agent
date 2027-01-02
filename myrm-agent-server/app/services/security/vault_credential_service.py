@@ -6,10 +6,13 @@ from typing import Sequence
 
 from myrm_agent_harness.api.security import CredentialBinding
 from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
+from myrm_agent_harness.toolkits.browser.session.site_sign_out import delete_saved_sessions_of, sign_out_of_contexts
 from myrm_agent_harness.utils.crypto.config_crypto import ConfigCrypto
 from sqlalchemy import select
 
+from app.config.browser import running_browser_pool
 from app.core.security import MasterKeyProvider
+from app.core.security.browser_vault import all_session_vaults
 from app.database.connection import get_session
 from app.database.models import VaultCredential
 
@@ -26,6 +29,22 @@ def _vault_binding(cred: VaultCredential) -> CredentialBinding:
     except ValueError as e:
         logger.error(f"Stored fill binding for label '{cred.label}' is not usable, leaving it unbound: {e}")
         return CredentialBinding()
+
+
+async def _sign_out_of_origin(origin: str) -> None:
+    """Sign the browsers and the saved sessions out of *origin*, which a credential bound to it is leaving.
+
+    The live contexts of this process's pool are cleared first. A context that cannot be cleared raises before any
+    saved session is touched, so the caller keeps the credential and a retry repeats the whole sign-out.
+    """
+    pool = await running_browser_pool()
+    contexts = pool.held_contexts() if pool is not None else []
+    await sign_out_of_contexts(contexts, origin)
+
+    removed = 0
+    for vault in all_session_vaults():
+        removed += len(await delete_saved_sessions_of(vault, origin))
+    logger.info(f"Signed out of {origin}: {len(contexts)} live contexts, {removed} saved sessions removed")
 
 
 class VaultCredentialService:
@@ -58,6 +77,7 @@ class VaultCredentialService:
         """Save a credential and sync it to the global vault.
 
         A None binding keeps the stored one; a new credential starts unbound. An unbound credential is never filled.
+        A binding that moves the credential off its website signs the browsers out of that website before it is saved.
         """
         encrypted_password = None
         if password:
@@ -74,6 +94,9 @@ class VaultCredentialService:
             except Exception as e:
                 logger.error(f"Failed to encrypt TOTP seed for label '{label}': {e}")
                 raise
+
+        if binding is not None:
+            await self._sign_out_if_rebound(label, binding)
 
         async with get_session() as db:
             result = await db.execute(select(VaultCredential).where(VaultCredential.label == label))
@@ -118,21 +141,37 @@ class VaultCredentialService:
 
         return cred
 
+    async def _sign_out_if_rebound(self, label: str, binding: CredentialBinding) -> None:
+        """Sign out of the website a stored credential is bound to when *binding* moves it to another place."""
+        stored = await self.get_credential(label)
+        if stored is None:
+            return
+        old_origin = _vault_binding(stored).origin
+        if old_origin is not None and old_origin != binding.origin:
+            await _sign_out_of_origin(old_origin)
+
     async def delete_credential(self, label: str) -> bool:
-        """Delete a credential and remove from global vault."""
+        """Delete a credential, signing out of its website first so no login outlives the binding.
+
+        A sign-out that fails raises before anything is deleted, so the credential stays and the delete can be retried.
+        """
+        stored = await self.get_credential(label)
+        if stored is None:
+            return False
+        origin = _vault_binding(stored).origin
+        if origin is not None:
+            await _sign_out_of_origin(origin)
+
         async with get_session() as db:
             result = await db.execute(select(VaultCredential).where(VaultCredential.label == label))
             cred = result.scalar_one_or_none()
+            if cred is None:
+                return False
+            await db.delete(cred)
+            await db.commit()
 
-            if cred:
-                await db.delete(cred)
-                await db.commit()
-
-                # Remove from global vault
-                vault = get_global_credential_vault()
-                vault.remove_credential(label)
-                return True
-            return False
+        get_global_credential_vault().remove_credential(label)
+        return True
 
     async def sync_all_to_vault(self) -> None:
         """Load all credentials from SQLite, decrypt them, and populate the global vault.

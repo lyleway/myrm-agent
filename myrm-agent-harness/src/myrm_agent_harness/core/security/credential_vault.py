@@ -70,6 +70,12 @@ class CredentialVault:
         entry = self._credentials.get(label)
         return entry.binding if entry is not None else None
 
+    def bound_origins(self) -> frozenset[str]:
+        """The web origins a credential is bound to: the pages whose fields may hold a saved login's secret."""
+        return frozenset(
+            entry.binding.origin for entry in self._credentials.values() if entry.binding.origin is not None
+        )
+
     def get_password(self, label: str) -> str:
         """Get the password for a given label.
 

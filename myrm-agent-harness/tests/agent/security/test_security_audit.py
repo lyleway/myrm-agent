@@ -275,6 +275,8 @@ _STOPPED = frozenset(
         "SCRIPT_CALL_BLOCKED",
         "DESKTOP_KEY_BLOCKED",
         "DESKTOP_KEY_REJECTED",
+        "CREDENTIAL_FILL_DENY",
+        "CREDENTIAL_EVAL_DENY",
     }
 )
 
@@ -347,6 +349,8 @@ class TestPolicyDenialMetric:
             "CANARY_LEAKED",
             "YOLO_FINANCIAL_GATE_BLOCKED",
             "DESKTOP_KEY_BLOCKED",
+            "CREDENTIAL_FILL_DENY",
+            "CREDENTIAL_EVAL_DENY",
             "DESKTOP_KEY_REJECTED",
         ):
             record_decision("tool", decision, "reason")
@@ -359,6 +363,8 @@ class TestPolicyDenialMetric:
             {"policy": "CANARY_LEAKED", "action": "leak"},
             {"policy": "YOLO_FINANCIAL_GATE_BLOCKED", "action": "block"},
             {"policy": "DESKTOP_KEY_BLOCKED", "action": "block"},
+            {"policy": "CREDENTIAL_FILL_DENY", "action": "deny"},
+            {"policy": "CREDENTIAL_EVAL_DENY", "action": "deny"},
         ]
 
 

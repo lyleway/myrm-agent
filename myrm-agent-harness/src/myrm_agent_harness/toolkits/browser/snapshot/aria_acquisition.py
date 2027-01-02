@@ -10,6 +10,7 @@
 - toolkits.browser.snapshot.aria_types::AriaNode, RefInfo, RefReach, ViewportMetrics, parse_ref (POS: pipeline data types and the ref grammar)
 - toolkits.browser.snapshot.element_detectors::detect_blocking_modal, layer_refs, detect_hover_surfaces (POS: page-side detectors)
 - toolkits.browser.utils.selectors::PASSWORD_FIELD_SELECTOR (POS: password fields)
+- core.security.filled_secrets::get_filled_secrets (POS: the secret values a fill wrote into a context, masked by value)
 
 [OUTPUT]
 - PageCapture: the rendered snapshot, the refs it makes addressable, the refs an open layer covers, the document it describes
@@ -38,6 +39,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.core.security.filled_secrets import get_filled_secrets
 from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError
 from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
 
@@ -134,22 +136,22 @@ async def _is_password_field(page: Page, ref: str) -> bool:
         return True
 
 
-async def _mask_passwords(page: Page, nodes: Iterable[AriaNode]) -> None:
-    """Replace the value of every password field with a mask, in frames and shadow roots too, and that same text
-    wherever else the page shows it.
+async def _mask_secrets(page: Page, nodes: Iterable[AriaNode]) -> None:
+    """Replace every secret the page shows with a mask: the values of its password fields, and the values a fill wrote
+    into its context, wherever they appear in frames and shadow roots too.
 
-    The browser's text carries input values, passwords included. Only a textbox with a value can leak one, so only
-    those are asked, by the ref the browser gave them. The same text in another element, such as the revealed copy of
-    a password field or a confirmation box, is the same secret.
+    The browser's text carries input values, passwords included. A password field is found by asking the browser about
+    each textbox that holds a value, by the ref the browser gave it. A fill can write a secret into any field, and the
+    page may repeat it as static text, so the values the fills wrote are masked by value in every element. The same
+    text in another element, such as the revealed copy of a password field or a confirmation box, is the same secret.
     """
     every_node = list(nodes)
     holders = [node for node in every_node if node.role == "textbox" and node.ref and node.text_raw]
-    if not holders:
-        return
     verdicts = await asyncio.gather(*(_is_password_field(page, str(node.ref)) for node in holders))
-    secrets = {
+    password_values = {
         node.text_raw for node, is_password in zip(holders, verdicts, strict=True) if is_password and node.text_raw
     }
+    secrets = password_values | get_filled_secrets().values_in(page.context)
     for node in every_node:
         if node.text_raw in secrets:
             node.text_raw = _PASSWORD_MASK
@@ -237,7 +239,7 @@ async def capture_page_snapshot(
         for node in iter_nodes(nodes):
             if node.role == "iframe":
                 node.children.clear()
-    await _mask_passwords(page, iter_nodes(nodes))
+    await _mask_secrets(page, iter_nodes(nodes))
     blocked = _blocked_refs(layer, inside, nodes)
     enhanced, refs = enhance_aria_tree(
         nodes, scope=scope, blocked=blocked, hover_surfaces=hover_surfaces, viewport=viewport
