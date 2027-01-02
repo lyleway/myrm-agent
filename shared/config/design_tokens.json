@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "source": "myrm-agent-frontend/src/app/theme-variables.css",
+  "colors": {
+    "light": {
+      "background": "#fdfdfb",
+      "foreground": "#0a0a0a",
+      "card": "#ffffff",
+      "popover": "#ffffff",
+      "secondary": "#f6f6f1",
+      "muted": "#ededeaac",
+      "mutedForeground": "#0a0a0a99",
+      "border": "#eceae4",
+      "input": "#efefe9",
+      "primary": "#6799a0",
+      "primaryForeground": "#fbfbf8",
+      "primaryHover": "#4a7d84",
+      "primaryDark": "#10505a",
+      "accentWarm": "#e07830",
+      "accentWarmForeground": "#fffaf5",
+      "buttonFillHover": "#c96a28",
+      "destructive": "#ee4343",
+      "destructiveForeground": "#fbfbf8",
+      "destructiveText": "#b91c1c",
+      "warning": "#915c00",
+      "warningForeground": "#fffdf5",
+      "codeBg": "#f4f3ee",
+      "codeBorder": "#eceae4"
+    },
+    "dark": {
+      "background": "#0a0a0a",
+      "foreground": "#fbfbf8",
+      "card": "#191919",
+      "popover": "#272727",
+      "secondary": "#111111",
+      "muted": "#1c1c1c",
+      "mutedForeground": "#fbfbf899",
+      "border": "#252320",
+      "input": "#1c1c1c",
+      "primary": "#6ba3aa",
+      "primaryForeground": "#0a0a0a",
+      "primaryHover": "#7eb5bc",
+      "primaryDark": "#588e95",
+      "accentWarm": "#f5b868",
+      "accentWarmForeground": "#1a1208",
+      "buttonFillHover": "#ffc47a",
+      "destructive": "#801d1d",
+      "destructiveForeground": "#fbfbf8",
+      "destructiveText": "#f87171",
+      "warning": "#e3a82b",
+      "warningForeground": "#1a1208",
+      "codeBg": "#141413",
+      "codeBorder": "#252320"
+    }
+  },
+  "brandGradient": {
+    "start": "#6799a0",
+    "end": "#e07830"
+  },
+  "radii": {
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24
+  }
+}

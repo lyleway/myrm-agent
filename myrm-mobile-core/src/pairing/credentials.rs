@@ -13,7 +13,14 @@ pub trait CredentialStore: Send + Sync {
 
 pub(crate) const KEY_DESKTOP_PUBLIC_KEY: &str = "desktop_public_key";
 pub(crate) const KEY_PAIR_TOKEN: &str = "pair_token";
+pub(crate) const KEY_CLOUD_BEARER_TOKEN: &str = "bearer_token";
 
 pub(crate) fn credential_key(profile_id: &str, field: &str) -> String {
     format!("myrm-mobile-core:{profile_id}:{field}")
+}
+
+/// Cloud credentials live under a distinct `cloud:<profile_id>` namespace so an identical profile id cannot collide
+/// with the self-hosted E2EE pairing keys (`desktop_public_key` / `pair_token`).
+pub(crate) fn cloud_credential_key(profile_id: &str, field: &str) -> String {
+    format!("myrm-mobile-core:cloud:{profile_id}:{field}")
 }

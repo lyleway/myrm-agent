@@ -1,6 +1,6 @@
 // [INPUT] SwiftUI app lifecycle, `AppModel` and notification action categories.
-// [OUTPUT] `MyrmMobileApp` @main entry registering review-only notification categories.
-// [POS] App entry point; all five surfaces live in RootView tabs and share one AppModel.
+// [OUTPUT] `MyrmMobileApp` @main entry launching `RootThemeHostView` with dynamic light/dark palette injection.
+// [POS] App entry point; hosts the chat-first shell and review-only notification categories.
 
 import SwiftUI
 import UserNotifications
@@ -15,7 +15,7 @@ struct MyrmMobileApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootThemeHostView()
                 .environmentObject(model)
                 .onOpenURL { url in
                     model.handleIncomingURL(url)
@@ -42,5 +42,17 @@ struct MyrmMobileApp: App {
             options: []
         )
         UNUserNotificationCenter.current().setNotificationCategories(Set([approval, general]))
+    }
+}
+
+private struct RootThemeHostView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var systemScheme
+
+    var body: some View {
+        let effectiveScheme = model.themeMode.preferredColorScheme ?? systemScheme
+        RootShellView()
+            .environment(\.myrmPalette, MyrmPalette.forScheme(effectiveScheme))
+            .preferredColorScheme(model.themeMode.preferredColorScheme)
     }
 }

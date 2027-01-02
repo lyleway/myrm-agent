@@ -146,14 +146,14 @@ describe('remoteFetch on a page with a desktop key', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('opens a new session once and sends the request again when the desktop forgot the old one', async () => {
+  it('opens a new session once and replays a safe read when the desktop forgot the old one', async () => {
     securePage();
     storeMobilePairToken('pair-1');
     kit.sealedFetch
       .mockResolvedValueOnce(sessionUnknown())
       .mockResolvedValueOnce(jsonResponse({ data: { again: true } }));
     kit.renewE2EESession.mockResolvedValue(RENEWED);
-    const init = { method: 'POST', body: '{"a":1}' };
+    const init = { method: 'GET' };
 
     const answer = await remoteFetch(CHATS_URL, init);
 

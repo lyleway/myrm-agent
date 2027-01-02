@@ -31,7 +31,12 @@ from dataclasses import dataclass
 from urllib.parse import parse_qsl, unquote
 
 from app.remote_access.e2ee import E2EE_SESSION_HEADER
-from app.remote_access.mobile_gate import is_e2ee_bootstrap_path, is_mobile_remote_api_path, is_mobile_remote_pairing_path
+from app.remote_access.mobile_gate import (
+    is_e2ee_bootstrap_path,
+    is_mobile_remote_api_path,
+    is_mobile_remote_pairing_path,
+    mobile_path_method_allowed,
+)
 from app.remote_access.relay.protocol import Headers, OpenRequest
 from app.remote_access.trust_zone import RELAY_INGRESS_HEADER, RELAY_INGRESS_VALUE
 
@@ -138,7 +143,7 @@ def admit(request: OpenRequest) -> str | None:
         return "A pairing token must not be sent in a URL through the relay"
     method = request.method.upper()
     if _is_api(path):
-        if method not in _API_METHODS:
+        if method not in _API_METHODS or not mobile_path_method_allowed(path, method):
             return "Method not allowed"
         sealed = any(name.lower() == E2EE_SESSION_HEADER.lower() and value.strip() for name, value in request.headers)
         if not sealed and not is_e2ee_bootstrap_path(path):

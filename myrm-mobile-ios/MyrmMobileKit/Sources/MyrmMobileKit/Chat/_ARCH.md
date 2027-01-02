@@ -21,6 +21,7 @@
 | `ChatModels.swift` | `ChatDetailInfo`/`ChatMessagesPage`（`has_more`、`next_cursor`）/`ChatMessageLine` 角色映射；`TakeoverSnapshot` 解码 `screenshot_base64`、`mime_type`、`page_url`、`page_title`、视口尺寸并提供 `imageData` |
 | `TurnProgress.swift` | `TurnProgressState` 消费 `tool_start`/`tool_end`/`tool_failure`/`status` 事件，维护活动工具与状态摘要，`message_end`/`cancelled` 复位；输出单行紧凑摘要 |
 | `HTMLPreviewDocument.swift` | `fromPlainText` 转义纯文本；`make(title:bodyHTML:)` 清理 script/iframe/object/embed/form/meta/link/base 标签、`on*` 事件属性与 `javascript:` 链接，并注入 `default-src 'none'` CSP 与 viewport |
+| `MarkdownParser.swift` | 纯 Foundation 流式安全 Markdown 块解析（标题/段落/引用/列表/GFM 表格/未闭合围栏代码块）、HTML 片段检测与展示态守卫 |
 
 ## 约束
 

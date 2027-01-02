@@ -203,10 +203,17 @@ extension AppModel {
                 for item in batch.items {
                     pendingToolDecisions.removeValue(forKey: item.id)
                 }
-                infoMessage = "Approval was already resolved elsewhere."
+                let label = batch.items.first?.dto.toolName ?? "approval"
+                recordReceipt(id: batch.requestID, label: label, status: .handledOnDesktop)
+                infoMessage = localized("approval.state_handled_desktop")
                 return true
             }
-            errorMessage = Self.describe(error)
+            recordReceipt(
+                id: batch.requestID,
+                label: batch.items.first?.dto.toolName ?? "approval",
+                status: .pendingCheck
+            )
+            errorMessage = localized("chat.error_banner")
             return false
         }
     }

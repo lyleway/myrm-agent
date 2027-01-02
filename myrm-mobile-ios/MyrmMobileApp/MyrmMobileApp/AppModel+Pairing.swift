@@ -1,6 +1,6 @@
 // [INPUT] `HostRegistry.addHostValidatingRelay`, pairing links from paste, QR scanner and incoming URLs.
 // [OUTPUT] Pairing preview confirmation, direct scanned pairing and in-memory URL confirmation flows.
-// [POS] Pairing actions extension of `AppModel`; raw links live only in memory and are never displayed after preview.
+// [POS] Pairing actions extension of `AppModel`; raw links live only in memory and surface gentle ToC notices.
 
 import Foundation
 import MyrmMobileKit
@@ -9,17 +9,16 @@ extension AppModel {
     func pairHost() async {
         let link = pairingLinkInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty else {
-            errorMessage = "Paste a pairing link from the desktop first."
+            errorMessage = localized("settings.pair_invalid")
             return
         }
         await pairHost(link: link, clearInput: true)
     }
 
-    /// QR scanner path: validates and persists the scanned host immediately.
     func pairScannedLink(_ raw: String) async {
         let link = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty else {
-            errorMessage = "The scanned QR code was empty."
+            errorMessage = localized("settings.pair_invalid")
             return
         }
         await pairHost(link: link, clearInput: false)
@@ -32,7 +31,7 @@ extension AppModel {
     func previewPairingLink(_ raw: String) {
         let link = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty else {
-            errorMessage = "The pairing link was empty."
+            errorMessage = localized("settings.pair_invalid")
             return
         }
         do {
@@ -41,7 +40,7 @@ extension AppModel {
             pendingPairingPreview = preview
             clearMessages()
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = localized("settings.pair_invalid")
         }
     }
 
@@ -67,9 +66,9 @@ extension AppModel {
             }
             let session = try registry.selectHost(id: record.profileID)
             apply(session: session, reload: true)
-            infoMessage = "Paired with \(record.displayName)."
+            infoMessage = localized("settings.pair_success")
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = localized("settings.pair_failed")
         }
     }
 }

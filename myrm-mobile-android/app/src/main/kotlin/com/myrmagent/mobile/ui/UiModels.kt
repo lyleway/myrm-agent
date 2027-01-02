@@ -15,8 +15,9 @@ data class HubUiState(
 data class TasksUiState(
     val loading: Boolean = false,
     val jobs: List<CronJobUi> = emptyList(),
-    val error: String? = null,
-    val actionMessage: String? = null,
+    val restricted: Boolean = false,
+    val errorKey: String? = null,
+    val actionMessageKey: String? = null,
 )
 
 data class SpawnUiState(
@@ -38,3 +39,30 @@ data class TakeoverUiState(
     val unavailable: Boolean = false,
     val error: String? = null,
 )
+
+// Reserved receipt states aligned with WORKBENCH R12.
+enum class ApprovalReceiptStatus {
+    CONFIRMED,
+    HANDLED_ON_DESKTOP,
+    PENDING_CHECK,
+}
+
+data class ApprovalReceipt(
+    val id: String,
+    val label: String,
+    val status: ApprovalReceiptStatus,
+)
+
+data class UiNotice(
+    val key: String,
+    val detail: String? = null,
+    val isError: Boolean = false,
+)
+
+/** Pure helper determining whether composer submission may start a new spawned chat. */
+object ComposerSubmissionGuard {
+    fun canSubmitNewChat(text: String, isSpawning: Boolean, hasAgent: Boolean): Boolean =
+        text.isNotBlank() && !isSpawning && hasAgent
+
+    fun isPairedActiveHost(paired: Boolean?): Boolean = paired == true
+}

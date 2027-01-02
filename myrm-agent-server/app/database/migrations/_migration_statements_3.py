@@ -237,4 +237,15 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # create_all adds these columns on fresh databases, where the engine skips the ALTER as already in place.
     "ALTER TABLE vault_credentials ADD COLUMN origin VARCHAR(255)",
     "ALTER TABLE vault_credentials ADD COLUMN desktop_app_id VARCHAR(255)",
+    # Native push device tokens per host and device (see MobilePushDevice); create_all skips this on fresh databases.
+    """CREATE TABLE IF NOT EXISTS mobile_push_devices (
+        host_id VARCHAR(64) NOT NULL,
+        device_id VARCHAR(128) NOT NULL,
+        transport VARCHAR(16) NOT NULL,
+        token TEXT NOT NULL,
+        credential_class VARCHAR(16),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (host_id, device_id, transport)
+    )""",
 ]

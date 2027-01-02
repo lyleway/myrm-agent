@@ -7,12 +7,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-fun MyrmViewModel.setSelectedChatId(chatId: String) {
-    mutableSelectedChatId.value = chatId
-}
-
 fun MyrmViewModel.setChatInput(text: String) {
     mutableChatInput.value = text
+}
+
+fun MyrmViewModel.selectSpawnAgent(agentId: String) {
+    mutableSelectedSpawnAgentId.value = agentId
+}
+
+fun MyrmViewModel.selectSpawnProject(projectId: String?) {
+    mutableSelectedSpawnProjectId.value = projectId
 }
 
 internal fun MyrmViewModel.currentChatId(): String? =
@@ -24,12 +28,21 @@ internal fun MyrmViewModel.isCurrentSession(session: HostSession): Boolean =
 internal fun MyrmViewModel.isCurrentChat(session: HostSession, chatId: String): Boolean =
     manager.activeSession.value === session && currentChatId() == chatId
 
+fun MyrmViewModel.startNewChat() {
+    manager.activeSession.value?.chatController?.reset()
+    mutableSelectedChatId.value = ""
+    mutableChatInput.value = ""
+    mutableExternalApprovals.value = ChatApprovalsUiState()
+    mutableApprovalNoticeKey.value = null
+    mutableTakeover.value = TakeoverUiState()
+}
+
 fun MyrmViewModel.openChat(chatId: String) {
     if (chatId.isBlank()) return
     mutableSelectedChatId.value = chatId
     mutableChatInput.value = ""
     mutableExternalApprovals.value = ChatApprovalsUiState()
-    mutableApprovalNotice.value = null
+    mutableApprovalNoticeKey.value = null
     mutableTakeover.value = TakeoverUiState()
     this.attachChat(chatId)
     this.refreshChatApprovalsInternal(chatId)
@@ -50,11 +63,9 @@ fun MyrmViewModel.stopChat() {
     val vm = this
     val session = vm.manager.activeSession.value ?: return
     val chatId = vm.currentChatId()
-    session.stopChat(chatId) { error ->
+    session.stopChat(chatId) {
         if (vm.isCurrentSession(session) && chatId != null && vm.currentChatId() == chatId) {
-            session.chatController.reportStopFailure(
-                "Stopped locally, but remote cancel failed: ${error.message ?: "unknown error"}",
-            )
+            vm.mutableNotice.value = UiNotice("chat.notice_stop_remote_failed", isError = true)
         }
     }
 }
@@ -62,6 +73,56 @@ fun MyrmViewModel.stopChat() {
 fun MyrmViewModel.sendMessage(chatId: String, text: String) {
     if (chatId.isBlank() || text.isBlank()) return
     manager.activeSession.value?.chatController?.sendMessage(chatId, text.trim())
+}
+
+/** Single composer entry point: serializes new-chat spawn and restores draft on failure. */
+fun MyrmViewModel.submitComposer() {
+    val draft = mutableChatInput.value.trim()
+    if (draft.isEmpty()) return
+    val activeChat = currentChatId()
+    if (activeChat != null) {
+        mutableChatInput.value = ""
+        try {
+            sendMessage(activeChat, draft)
+        } catch (_: Throwable) {
+            mutableChatInput.value = draft
+            mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
+        }
+        return
+    }
+    if (mutableIsSpawning.value) return
+    val effectiveAgent =
+        mutableSelectedSpawnAgentId.value.ifBlank { mutableSpawn.value.options.defaultAgentId.orEmpty() }
+    if (!ComposerSubmissionGuard.canSubmitNewChat(draft, mutableIsSpawning.value, effectiveAgent.isNotBlank())) {
+        mutableNotice.value = UiNotice("chat.notice_no_agent", isError = true)
+        return
+    }
+    val session = manager.activeSession.value ?: return
+    val projectId = mutableSelectedSpawnProjectId.value?.takeIf { it.isNotBlank() }
+    mutableIsSpawning.value = true
+    mutableChatInput.value = ""
+    viewModelScope.launch {
+        try {
+            val spawned = manager.spawnSession(effectiveAgent, projectId, draft)
+            if (!isCurrentSession(session)) return@launch
+            mutableSelectedChatId.value = spawned.chatId
+            mutableExternalApprovals.value = ChatApprovalsUiState()
+            mutableTakeover.value = TakeoverUiState()
+            refreshChatApprovalsInternal(spawned.chatId)
+            sendMessage(spawned.chatId, draft)
+            refreshHubInternal()
+        } catch (cancel: CancellationException) {
+            mutableChatInput.value = draft
+            throw cancel
+        } catch (_: Throwable) {
+            if (isCurrentSession(session)) {
+                mutableChatInput.value = draft
+                mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
+            }
+        } finally {
+            mutableIsSpawning.value = false
+        }
+    }
 }
 
 fun MyrmViewModel.refreshSpawnOptions() {
@@ -78,51 +139,15 @@ internal suspend fun MyrmViewModel.refreshSpawnOptionsInternal(session: HostSess
         val options = manager.loadSpawnOptions() ?: SpawnOptionsUi()
         if (!isCurrentSession(session)) return
         mutableSpawn.value = SpawnUiState(options = options)
+        if (mutableSelectedSpawnAgentId.value.isBlank()) {
+            mutableSelectedSpawnAgentId.value =
+                options.defaultAgentId ?: options.agents.firstOrNull()?.id.orEmpty()
+        }
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (error: Throwable) {
         if (isCurrentSession(session)) {
-            mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Failed to load spawn options") }
-        }
-    }
-}
-
-fun MyrmViewModel.spawnChat(
-    agentId: String,
-    projectId: String?,
-    message: String,
-    onSpawned: () -> Unit,
-) {
-    if (message.isBlank()) {
-        mutableSpawn.update { it.copy(error = "Write an initial message first") }
-        return
-    }
-    val vm = this
-    val session = vm.manager.activeSession.value ?: return
-    vm.viewModelScope.launch {
-        vm.mutableSpawn.update { it.copy(loading = true, error = null) }
-        try {
-            val effectiveAgent = agentId.ifBlank { vm.mutableSpawn.value.options.defaultAgentId ?: "" }
-            if (effectiveAgent.isBlank()) {
-                vm.mutableSpawn.update { it.copy(loading = false, error = "Choose an agent first") }
-                return@launch
-            }
-            val spawned = vm.manager.spawnSession(effectiveAgent, projectId?.takeIf { it.isNotBlank() }, message.trim())
-            if (!vm.isCurrentSession(session)) return@launch
-            vm.mutableSpawn.update { it.copy(loading = false, error = null) }
-            vm.mutableSelectedChatId.value = spawned.chatId
-            vm.mutableChatInput.value = ""
-            vm.mutableExternalApprovals.value = ChatApprovalsUiState()
-            vm.mutableTakeover.value = TakeoverUiState()
-            vm.refreshChatApprovalsInternal(spawned.chatId)
-            vm.sendMessage(spawned.chatId, message.trim())
-            onSpawned()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
-            if (vm.isCurrentSession(session)) {
-                vm.mutableSpawn.update { it.copy(loading = false, error = error.message ?: "Spawn failed") }
-            }
+            mutableSpawn.update { it.copy(loading = false, error = error.message) }
         }
     }
 }

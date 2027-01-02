@@ -1,5 +1,5 @@
 // [INPUT] `ApprovalCoordinator` (external permission records + LangGraph tool batches) and edit outcomes.
-// [OUTPUT] Two-channel approval actions: strict external decisions and batch tool decisions resumed via agent-stream.
+// [OUTPUT] Two-channel approval actions with `WORKBENCH R12` receipts and ToC-safe error messaging.
 // [POS] Approval actions extension of `AppModel`; invalid edits fail before network and batches wait for every item.
 
 import Foundation
@@ -27,11 +27,11 @@ extension AppModel {
         do {
             outcome = try item.editOutcome(changedTexts: changedTexts)
         } catch {
-            errorMessage = Self.describe(error)
+            errorMessage = localized("approval.invalid_edit")
             return false
         }
         guard outcome.invalidFields.isEmpty else {
-            errorMessage = ApprovalEditError.invalidFields(outcome.invalidFields).localizedDescription
+            errorMessage = localized("approval.invalid_edit")
             return false
         }
         if let payloadJSON = outcome.payloadJson,
@@ -57,14 +57,14 @@ extension AppModel {
         guard let session = currentSession, session.isActive else { return false }
         let chatID = record.chatID ?? activeChatID
         guard let chatID, !chatID.isEmpty else {
-            errorMessage = "This approval has no chat context."
+            errorMessage = localized("chat.error_banner")
             return false
         }
         do {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return false }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
             return false
         }
         guard isCurrentSession(session) else { return false }
@@ -79,12 +79,16 @@ extension AppModel {
             guard isCurrentSession(session) else { return false }
             refreshExternalApprovals(session: session, chatID: chatID)
             if outcome == .alreadyResolved {
-                infoMessage = "Approval was already resolved."
+                recordReceipt(id: record.id, label: record.displayTitle, status: .handledOnDesktop)
+                infoMessage = localized("approval.state_handled_desktop")
+            } else {
+                recordReceipt(id: record.id, label: record.displayTitle, status: .confirmed)
+                infoMessage = localized("approval.state_confirmed")
             }
             return true
         } catch {
             guard isCurrentSession(session) else { return false }
-            handleApprovalError(error)
+            errorMessage = localized("chat.error_banner")
             return false
         }
     }
@@ -103,12 +107,12 @@ extension AppModel {
     ) async -> Bool {
         guard let session = currentSession, session.isActive else { return false }
         guard let chatID = resolveChatID(for: item, override: chatIDOverride) else {
-            errorMessage = "This approval has no chat context."
+            errorMessage = localized("chat.error_banner")
             return false
         }
         guard let batch = session.approvals.batch(id: item.batchID)
             ?? pendingApprovals.first(where: { $0.requestID == item.batchID }) else {
-            errorMessage = "This approval batch is no longer pending."
+            errorMessage = localized("approval.state_pending_check")
             return false
         }
         pendingToolDecisions[item.id] = decision
@@ -120,10 +124,14 @@ extension AppModel {
         }
         let remaining = batch.dto.items.count - decisions.count
         if remaining > 0 {
-            infoMessage = "Waiting for \(remaining) more decision(s) in this batch."
+            infoMessage = "\(remaining) / \(batch.dto.items.count)"
             return true
         }
-        return await submitToolApprovalBatch(batch, chatID: chatID, decisions: decisions)
+        let ok = await submitToolApprovalBatch(batch, chatID: chatID, decisions: decisions)
+        if ok {
+            recordReceipt(id: batch.requestID, label: item.dto.toolName, status: .confirmed)
+        }
+        return ok
     }
 
     private func resolveChatID(for item: ApprovalItemView, override: String?) -> String? {
@@ -142,18 +150,5 @@ extension AppModel {
         if activeChatID == chatID {
             externalApprovals = current
         }
-    }
-
-    private func handleApprovalError(_ error: Error) {
-        if let editError = error as? ApprovalEditError {
-            errorMessage = Self.describe(editError)
-            return
-        }
-        if let clientError = error as? SealedClientError,
-           case .requestFailed(let status, _) = clientError {
-            errorMessage = "Approval request failed (HTTP \(status))."
-            return
-        }
-        errorMessage = Self.describe(error)
     }
 }

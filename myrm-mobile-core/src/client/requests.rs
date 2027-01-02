@@ -65,6 +65,19 @@ pub(crate) fn prepare_request(
     )))
 }
 
+pub(crate) fn ensure_same_core(
+    client: &Arc<ClientCore>,
+    prepared: &Arc<ClientCore>,
+) -> Result<(), CoreError> {
+    if Arc::ptr_eq(client, prepared) {
+        Ok(())
+    } else {
+        Err(CoreError::InvalidRequest {
+            detail: "prepared request belongs to another client".to_string(),
+        })
+    }
+}
+
 fn is_relay_landing_prefix(path: &str) -> bool {
     // The relay matches lowercase `/d/`; reject case variants too so proxies that case-fold cannot smuggle a sealed
     // request onto the landing redirect path.

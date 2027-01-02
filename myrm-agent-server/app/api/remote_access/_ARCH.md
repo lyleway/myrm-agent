@@ -9,8 +9,9 @@
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `router.py` | 路由 | `/api/v1/remote-access/*` REST 核心端点与子路由挂载 | ✅ |
+| `mobile_push.py` | 路由 | `/api/v1/remote-access/mobile/push/{register,unregister}` 原生推送设备令牌登记与注销；仅密封 Hub 列表令牌可调，按宿主/设备隔离并记录凭据类别，应答不回显令牌 | ✅ |
 | `relay.py` | 路由 | `/api/v1/remote-access/relay` 自托管中继设置（查看、保存、清除）；仅桌面主人可用 | ✅ |
-| `schemas.py` | 契约 | 远程访问请求/响应 Pydantic 模型（Pairing Token、E2EE 握手、tunnel 启动、中继设置、远程新建会话、节点事件） | ✅ |
+| `schemas.py` | 契约 | 远程访问请求/响应 Pydantic 模型（Pairing Token、E2EE 握手、tunnel 启动、中继设置、远程新建会话、节点事件、原生推送设备登记/注销） | ✅ |
 
 ## 端点
 
@@ -26,6 +27,8 @@
 - `POST /mobile/spawn` — 远程创建会话（选择 agent/project + 初始消息 → 创建 chat → 签发 scoped token → 返回 mobilePath）
 - `GET /mobile/takeover/{chatId}/snapshot` — takeover 实时预览截图（pair token 需 chat 绑定一致；E2EE 会话下响应由中间件封住）
 - `POST /node/events` — 接收已配对移动节点或外部自动化上报的系统事件（pair token `mobile_hub_list` 范围或 WebUI session 鉴权），交给 Cron 调度器的 `dispatch_system_event` 匹配活跃的系统事件触发器，返回触发数
+- `POST /mobile/push/register` — 已配对手机登记或更新 APNs/FCM 设备令牌（请求含 `deviceId`、`transport`、`token` 与可选 `hostId`；`hostId` 不是本机 409），按宿主/设备/通道隔离开销，记录访问凭据类别；应答只回 `hostId`/`deviceId`/`transport`/`registered`，不回显令牌
+- `POST /mobile/push/unregister` — 已配对手机注销本机（可选单个通道）的设备令牌，返回删除条数；与登记同权限（仅 Hub 列表令牌）
 
 ## 模块依赖
 

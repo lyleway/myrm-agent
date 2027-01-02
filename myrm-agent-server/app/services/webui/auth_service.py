@@ -11,6 +11,7 @@
 - app.core.security.auth.identity (POS: shared request identity resolution for HTTP and WebSocket scopes)
 - app.core.security.auth.failed_attempt_guard (POS: one failure budget for every admin-password check)
 - app.core.security.auth.connection_registry (POS: credential classes and the live connections a revocation closes)
+- app.core.web_push.native_push (POS: native push device registrations a revocation cascades through)
 - app.services.audit.lockout_events (POS: lockout log/audit report)
 - app.services.audit.revocation_events (POS: revocation log/audit report)
 
@@ -38,6 +39,7 @@ from app.config.deploy_mode import DeployMode, get_deploy_mode, is_webui_remote_
 from app.core.security.auth.connection_registry import CredentialClass, connection_registry
 from app.core.security.auth.failed_attempt_guard import FailedAttemptGuard
 from app.core.security.auth.identity import is_loopback_ip
+from app.core.web_push.native_push import get_mobile_push_device_service
 from app.remote_access.pairing import rotate_pairing_key
 from app.services.audit.lockout_events import report_lockout
 from app.services.audit.revocation_events import RevocationReason, report_revocation
@@ -187,6 +189,7 @@ class WebuiAuthService:
         if CredentialClass.PAIR in classes:
             rotate_pairing_key()
         closed = await connection_registry.revoke(classes)
+        await get_mobile_push_device_service().remove_by_credential_class(classes)
         report_revocation(reason, client=self._client_key(request), classes=classes, closed=closed)
 
     def clear_session_cookie(self, response: Response) -> None:

@@ -39,7 +39,10 @@ def install_lightweight_package_roots(server_root: Path) -> None:
 
 def build_app(server_root: Path):
     install_lightweight_package_roots(server_root)
-    from fastapi import FastAPI, Request
+    from multipart_fallback import install_if_missing
+
+    install_if_missing()
+    from fastapi import FastAPI, Form, Request, UploadFile
     from fastapi.responses import JSONResponse, StreamingResponse
     from starlette.responses import Response
 
@@ -175,6 +178,81 @@ def build_app(server_root: Path):
     @app.get("/api/v1/agents/chat/c1/turn-state")
     async def turn_state() -> Response:
         return JSONResponse({"success": True, "data": {"running": True, "awaitingApproval": False}})
+
+    @app.post("/api/v1/remote-access/pairing-token/ws-ticket")
+    async def voice_ticket(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        return JSONResponse({"success": True, "data": {"ticket": "voice-ticket-test"}})
+
+    @app.post("/api/v1/remote-access/mobile/push/register")
+    async def mobile_push_register(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        body = await request.json()
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "hostId": body.get("hostId") or "0" * 32,
+                    "deviceId": body.get("deviceId"),
+                    "transport": body.get("transport"),
+                    "registered": True,
+                    "seenHostId": body.get("hostId"),
+                },
+            }
+        )
+
+    @app.post("/api/v1/remote-access/mobile/push/unregister")
+    async def mobile_push_unregister(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        body = await request.json()
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "hostId": body.get("hostId") or "0" * 32,
+                    "deviceId": body.get("deviceId"),
+                    "transport": body.get("transport"),
+                    "removed": True,
+                    "seenHostId": body.get("hostId"),
+                },
+            }
+        )
+
+    @app.post("/proxy/me/api/v1/files/upload")
+    async def cloud_upload_files(
+        request: Request,
+        files: list[UploadFile] = Form(...),
+        chat_id: str | None = Form(default=None),
+    ) -> Response:
+        if request.headers.get("authorization") != "Bearer cloud-test-token":
+            return JSONResponse(status_code=401, content={"detail": "Bearer cloud-test-token required"})
+        uploaded = []
+        for upload in files:
+            content = await upload.read()
+            uploaded.append(
+                {
+                    "file_name": upload.filename,
+                    "content_type": upload.content_type,
+                    "size": len(content),
+                    "content": content.decode("utf-8", "replace"),
+                }
+            )
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "uploaded_count": len(uploaded),
+                    "chat_id": chat_id,
+                    "files": uploaded,
+                },
+            }
+        )
 
     @app.get("/api/v1/agents/chat/c1/attach")
     async def attach() -> StreamingResponse:

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::client::core::{lock, ClientCore};
 use crate::client::dto::SessionStateDto;
+use crate::client::requests::ensure_same_core;
 use crate::crypto::{E2EESession, FrameContext, Handshake};
 use crate::error::CoreError;
 use crate::pairing::credentials::CredentialStore;
@@ -366,14 +367,11 @@ impl MobileClient {
     ) -> Result<RelayLandingResult, CoreError> {
         self.core.validate_relay_landing(&response)
     }
-}
 
-fn ensure_same_core(client: &Arc<ClientCore>, prepared: &Arc<ClientCore>) -> Result<(), CoreError> {
-    if Arc::ptr_eq(client, prepared) {
-        Ok(())
-    } else {
-        Err(CoreError::InvalidRequest {
-            detail: "prepared request belongs to another client".to_string(),
-        })
+    /// Sealed POST for a one-minute voice WebSocket ticket.
+    pub fn prepare_voice_ticket_request(&self) -> Result<Arc<PreparedRequest>, CoreError> {
+        let path = crate::protocol::constants::VOICE_TICKET_PATH.to_string();
+        self.core
+            .prepare_request("POST".to_string(), path, None, vec![])
     }
 }

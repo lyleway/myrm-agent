@@ -1,6 +1,6 @@
-// [INPUT] Desktop `/api/v1/tasks` and `/api/v1/cron/` list endpoints through the sealed client.
-// [OUTPUT] Task and Cron job list loading with per-surface error reporting and host-identity guards.
-// [POS] Tasks/plans/Cron extension of `AppModel`; read-only surface that degrades gracefully when the token disallows it.
+// [INPUT] On-demand schedule queries through the sealed client.
+// [OUTPUT] Read-only schedule loading that maps remote 401/403 to a gentle restricted state.
+// [POS] Schedules extension of `AppModel`; never invoked during cold start.
 
 import Foundation
 import MyrmMobileKit
@@ -10,48 +10,29 @@ extension AppModel {
         guard let session = currentSession, session.isActive else { return }
         _ = session.activateHubToken()
         tasksLoading = true
+        tasksRestricted = false
+        tasksError = nil
         defer {
             if isCurrentSession(session) {
                 tasksLoading = false
             }
         }
-        var loadedTasks: [TaskRecord] = []
-        var loadedCron: [CronJobRecord] = []
-        var errors: [String] = []
-
         do {
-            let taskResponse = try await session.http.send(
-                method: "GET",
-                target: "/api/v1/tasks?limit=20"
-            )
+            let cronResponse = try await session.http.send(method: "GET", target: "/api/v1/cron/")
             guard isCurrentSession(session), !Task.isCancelled else { return }
-            guard taskResponse.isSuccess else {
-                throw SealedClientError.requestFailed(status: taskResponse.status, body: taskResponse.body)
+            if cronResponse.status == 401 || cronResponse.status == 403 {
+                cronJobs = []
+                tasksRestricted = true
+                return
             }
-            loadedTasks = try taskResponse.decodeJSON(TaskListResponse.self).tasks
-        } catch {
-            guard isCurrentSession(session), !Task.isCancelled else { return }
-            errors.append("Tasks unavailable: \(Self.describe(error))")
-        }
-
-        do {
-            let cronResponse = try await session.http.send(
-                method: "GET",
-                target: "/api/v1/cron/"
-            )
-            guard isCurrentSession(session), !Task.isCancelled else { return }
             guard cronResponse.isSuccess else {
-                throw SealedClientError.requestFailed(status: cronResponse.status, body: cronResponse.body)
+                tasksError = localized("schedules.error_load")
+                return
             }
-            loadedCron = try cronResponse.decodeJSON(CronJobsResponse.self).items
+            cronJobs = try cronResponse.decodeJSON(CronJobsResponse.self).items
         } catch {
             guard isCurrentSession(session), !Task.isCancelled else { return }
-            errors.append("Cron unavailable: \(Self.describe(error))")
+            tasksError = localized("schedules.error_load")
         }
-
-        guard isCurrentSession(session), !Task.isCancelled else { return }
-        tasks = loadedTasks
-        cronJobs = loadedCron
-        tasksError = errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
 }
