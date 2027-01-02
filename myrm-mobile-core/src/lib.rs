@@ -19,15 +19,17 @@ pub use approval::edit::{build_approval_edit_payload, ApprovalEditOutcome};
 pub use client::dto::{parse_mobile_sessions_response_str, parse_turn_state_response_str};
 pub use client::retry::retry_decision_for;
 pub use client::{
+    attachment_max_bytes, parse_artifacts_event, parse_file_diff_event,
     parse_mobile_sessions_response, parse_tool_approval_event, parse_turn_state_response,
-    retry_decision, ActiveSessionDto, DisplayMode, EventStreamDecoder, HandshakeAttempt,
-    HandshakeTicket, MobileClient, MobileHubSessionsDto, PreparedRequest, RecentSessionDto,
-    RetryDecision, RetryFailureKind, SessionStateDto, TimeoutBehavior, ToolApprovalBatchDto,
-    ToolApprovalItemDto, TurnStateDto,
+    parse_voice_ticket_response, retry_decision, ActiveSessionDto, ArtifactDto, ArtifactsEventDto,
+    CloudClient, DisplayMode, EventStreamDecoder, FileDiffDto, HandshakeAttempt, HandshakeTicket,
+    MobileClient, MobileHubSessionsDto, PreparedRequest, RecentSessionDto, RetryDecision,
+    RetryFailureKind, SessionStateDto, TimeoutBehavior, ToolApprovalBatchDto, ToolApprovalItemDto,
+    TurnStateDto, MAX_ATTACHMENT_BYTES,
 };
 pub use error::CoreError;
 pub use pairing::{
-    encode_desktop_public_key, parse_pair_token_claims, parse_pairing_link, CredentialStore,
-    HostProfile, MobileChannel, PairTokenClaimsDto, PairingLinkInfo, RegisteredProject,
-    RelayLandingResult,
+    encode_desktop_public_key, parse_pair_token_claims, parse_pairing_link, CloudHostProfile,
+    CredentialStore, HostProfile, MobileChannel, PairTokenClaimsDto, PairingLinkInfo,
+    RegisteredProject, RelayLandingResult, CLOUD_API_PREFIX,
 };

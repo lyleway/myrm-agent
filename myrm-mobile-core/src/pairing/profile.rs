@@ -115,7 +115,7 @@ impl NormalizedProfile {
     }
 }
 
-fn validate_profile_id(profile_id: &str) -> Result<(), CoreError> {
+pub(crate) fn validate_profile_id(profile_id: &str) -> Result<(), CoreError> {
     let valid = !profile_id.is_empty()
         && profile_id.len() <= 64
         && profile_id

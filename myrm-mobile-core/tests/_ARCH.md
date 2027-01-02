@@ -29,10 +29,13 @@
 | `relay_wire_vectors.rs` | `relay_wire_vectors.json` 8 帧逐字节与 10 条畸形拒绝 |
 | `client_dtos.rs` | DTO 解析（含多工具批量审批全量与风控字段配对）与读写重试策略表（写操作连精确 session unknown 也不自动重放） |
 | `client_guard_and_handshake.rs` | relay `/d/` 归一化/percent 解码/大小写守卫负向用例；8 线程并发 `begin_handshake` 单 leader 单测 |
+| `ade_dto.rs` | ADE `file_diff` / `artifacts` SSE 解析：完整/最小载荷、非目标事件忽略、畸形与越界字段拒绝、不暴露宿主 file_path |
+| `cloud_bearer.rs` | 云端 `CloudHostProfile` HTTPS origin/目标映射校验、Bearer 凭据命名空间与自托管配对隔离、请求头隔离与 token 校验/清除/重载 |
+| `mobile_extras.rs` | 语音票据响应严格解析、`prepare_voice_ticket_request` 与附件上传 helper（50 MiB 上限、multipart 字段、清理与真实 Python E2EE 互通） |
 | `python_interop.rs` | 真实 Python 后端握手（ticket 单飞 leader）、封 GET/POST、Unicode 路径、turn-state、SSE 流式、426 |
 | `python_interop_policy.rs` | 真实后端会话清空后安全读单次恢复与重试上限、写操作拒绝自动重放、普通 409 与写重定向边界 |
 
 ## 约束
 
-- 每个测试文件 ≤400 行；Python 测试脚本必须用真实服务端模块且不写用户主目录（数据目录在临时目录内）。
+- 每个测试文件 ≤400 行；Python 测试脚本必须用真实服务端模块且不写用户主目录（数据目录在临时目录内）。测试服务端提供 `/api/v1/remote-access/pairing-token/ws-ticket` 与 `/api/v1/files/upload` 回环路由，验证语音票据与封密 multipart 上传的真实 E2EE 往返。
 - 互通测试找不到可用 Python 依赖时明确失败并提示设置 `MYRM_MOBILE_PYTHON`，不静默跳过。

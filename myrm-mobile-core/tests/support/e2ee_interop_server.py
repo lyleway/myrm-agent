@@ -176,6 +176,55 @@ def build_app(server_root: Path):
     async def turn_state() -> Response:
         return JSONResponse({"success": True, "data": {"running": True, "awaitingApproval": False}})
 
+    @app.post("/api/v1/remote-access/pairing-token/ws-ticket")
+    async def voice_ticket(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        return JSONResponse({"success": True, "data": {"ticket": "voice-ticket-test"}})
+
+    @app.post("/api/v1/files/upload")
+    async def upload_files(request: Request) -> Response:
+        token = getattr(request.state, "e2ee_pair_token", None)
+        if not token:
+            return JSONResponse(status_code=401, content={"detail": "Valid pairing token required"})
+        raw = await request.body()
+        head, _, tail = raw.partition(b"\r\n\r\n")
+        header_text = head.decode("utf-8", "replace")
+        content = tail.split(b"\r\n--", 1)[0] if tail else b""
+        filename = ""
+        marker = 'filename="'
+        if marker in header_text:
+            filename = header_text.split(marker, 1)[1].split('"', 1)[0]
+        part_type = ""
+        for line in header_text.split("\r\n"):
+            if line.lower().startswith("content-type:") and part_type == "":
+                part_type = line.split(":", 1)[1].strip()
+        chat_id = None
+        marker_chat = 'name="chat_id"\r\n\r\n'
+        if marker_chat in raw.decode("utf-8", "replace"):
+            chat_id = raw.decode("utf-8", "replace").split(marker_chat, 1)[1].split("\r\n", 1)[0]
+        return JSONResponse(
+            {
+                "success": True,
+                "data": {
+                    "uploaded_count": 1,
+                    "files": [
+                        {
+                            "file_id": "file-test",
+                            "file_name": filename,
+                            "file_url": "/api/v1/files/storage/files/file-test/content",
+                        }
+                    ],
+                    "seen_filename": filename,
+                    "seen_part_content_type": part_type,
+                    "seen_chat_id": chat_id,
+                    "seen_content": content.decode("utf-8", "replace"),
+                    "seen_multipart": raw.startswith(b"--") and b"name=\"files\"" in raw,
+                },
+            }
+        )
+
     @app.get("/api/v1/agents/chat/c1/attach")
     async def attach() -> StreamingResponse:
         async def events():
