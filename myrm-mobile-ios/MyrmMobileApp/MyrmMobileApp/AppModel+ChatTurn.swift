@@ -49,7 +49,7 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -83,7 +83,7 @@ extension AppModel {
             if composerText.isEmpty {
                 composerText = trimmed
             }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.notice_send_failed")
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
@@ -118,7 +118,7 @@ extension AppModel {
                     return
                 }
                 self.isStreaming = false
-                self.errorMessage = Self.describe(error)
+                self.errorMessage = self.localized("chat.error_banner")
             }
         }
     }
@@ -144,7 +144,7 @@ extension AppModel {
               isCurrentSession(session), activeChatID == chatID
         else { return }
         isStreaming = false
-        errorMessage = Self.describe(error)
+        errorMessage = localized("chat.error_banner")
     }
 
     func submitToolApprovalBatch(
@@ -157,12 +157,12 @@ extension AppModel {
             try await session.activateChatToken(for: chatID)
         } catch {
             guard isCurrentSession(session) else { return false }
-            errorMessage = Self.describe(error)
+            errorMessage = localized("chat.error_banner")
             return false
         }
         guard isCurrentSession(session) else { return false }
         guard let messageID = batch.messageID, !messageID.isEmpty else {
-            errorMessage = ApprovalToolResumeError.missingMessageID.localizedDescription
+            errorMessage = localized("approval.state_pending_check")
             return false
         }
         isBusy = true

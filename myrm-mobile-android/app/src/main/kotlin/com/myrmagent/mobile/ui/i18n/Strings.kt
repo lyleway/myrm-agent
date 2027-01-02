@@ -119,7 +119,6 @@ object Strings {
         "settings.title" to "设置",
         "settings.scan_add" to "扫一扫连接新电脑",
         "settings.devices" to "已连接的电脑",
-        "settings.add_slot" to "添加电脑槽位",
         "settings.device_connected" to "已连接",
         "settings.device_disconnected" to "未连接",
         "settings.appearance" to "外观",
@@ -143,7 +142,6 @@ object Strings {
         "settings.pair_success" to "已成功连接电脑",
         "settings.pair_invalid" to "这个二维码或口令无效，请重新生成后再试",
         "settings.pair_failed" to "连接失败，请确认电脑端在线后重试",
-        "settings.intent_received" to "已读取连接口令，请在连接诊断中核对并确认连接。",
         "settings.revoke_success" to "已断开该电脑连接",
         "schedules.title" to "定时计划",
         "schedules.empty" to "暂时没有定时计划。",
@@ -156,6 +154,11 @@ object Strings {
         "qr.title" to "扫描连接二维码",
         "qr.hint" to "将电脑端显示的二维码置于框内",
         "qr.fallback_manual" to "改用粘贴口令",
+        "pairing.confirm_title" to "确认连接电脑",
+        "pairing.host_label" to "电脑名称",
+        "pairing.origin_label" to "连接地址",
+        "pairing.channel_label" to "连接方式",
+        "pairing.safety_code_label" to "安全核对码",
     )
 
     val en: Map<String, String> = mapOf(
@@ -251,7 +254,6 @@ object Strings {
         "settings.title" to "Settings",
         "settings.scan_add" to "Scan to add computer",
         "settings.devices" to "Connected computers",
-        "settings.add_slot" to "Add computer slot",
         "settings.device_connected" to "Connected",
         "settings.device_disconnected" to "Disconnected",
         "settings.appearance" to "Appearance",
@@ -275,7 +277,6 @@ object Strings {
         "settings.pair_success" to "Connected to computer",
         "settings.pair_invalid" to "Invalid QR code or link. Please generate a fresh one.",
         "settings.pair_failed" to "Connection failed. Make sure your computer is online.",
-        "settings.intent_received" to "Pairing link loaded. Review and confirm in Connection diagnostics.",
         "settings.revoke_success" to "Computer disconnected",
         "schedules.title" to "Schedules",
         "schedules.empty" to "No scheduled tasks yet.",
@@ -288,6 +289,11 @@ object Strings {
         "qr.title" to "Scan pairing code",
         "qr.hint" to "Align the QR code shown on your computer",
         "qr.fallback_manual" to "Paste link instead",
+        "pairing.confirm_title" to "Confirm connection",
+        "pairing.host_label" to "Computer",
+        "pairing.origin_label" to "Address",
+        "pairing.channel_label" to "Connection",
+        "pairing.safety_code_label" to "Safety code",
     )
 
     fun text(key: String, isChinese: Boolean): String {

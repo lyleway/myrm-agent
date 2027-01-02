@@ -82,6 +82,55 @@ class HostSessionManager(
         return info
     }
 
+    /** Atomically validates and adds a new paired host without disturbing the active session on failure. */
+    fun addAndPairHost(link: String): PairingLinkInfo {
+        val info = parsePairingLink(link)
+        val label =
+            runCatching { java.net.URI(info.origin).host }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Desktop"
+        val provisionalProfile =
+            com.myrmagent.mobile.data.HostRecord(
+                id = "provisional",
+                label = label,
+                kind = com.myrmagent.mobile.data.HostKind.SELF_HOSTED,
+                baseUrl = info.origin,
+                channel = info.channel.name,
+                relayDeviceId = info.relayDeviceId,
+            )
+        if (info.channel == MobileChannel.SELF_HOSTED_RELAY) {
+            validateRelayLanding(info, provisionalProfile)
+        }
+        val verifier = clientFactory(provisionalProfile, InMemoryCredentialStore())
+        try {
+            verifier.adoptPairingLink(link)
+        } finally {
+            verifier.close()
+        }
+        val created = roster.addSelfHosted(label)
+        return try {
+            val paired = roster.applyParsedLink(created.id, info) ?: error("Failed to persist host record")
+            val client = clientFactory(paired, credentialStore)
+            try {
+                client.adoptPairingLink(link)
+            } catch (error: Throwable) {
+                client.close()
+                throw error
+            }
+            roster.select(created.id)
+            closeActiveSession()
+            mutableHosts.value = roster.all()
+            mutableActiveHostId.value = created.id
+            mutableActiveSession.value = HostSession.create(paired, client, transportFactory, credentialStore)
+            info
+        } catch (error: Throwable) {
+            roster.remove(created.id)
+            mutableHosts.value = roster.all()
+            throw error
+        }
+    }
+
     fun addHost(label: String): HostRecord {
         val record = roster.addSelfHosted(label)
         mutableHosts.value = roster.all()

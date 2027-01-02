@@ -96,9 +96,10 @@ fun SettingsSheet(
                 Text(str("settings.scan_add"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
 
-            // Connected computers
+            // Connected computers (hide unpaired placeholder slots so users cannot lock onto onboarding)
+            val visibleHosts = hosts.filter { it.paired || it.id == activeHostId }
             SectionCard(title = str("settings.devices")) {
-                hosts.forEachIndexed { idx, host ->
+                visibleHosts.forEachIndexed { idx, host ->
                     val isActive = host.id == activeHostId
                     Row(
                         modifier = Modifier
@@ -125,10 +126,7 @@ fun SettingsSheet(
                             Icon(MyrmIcons.Check, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
                         }
                     }
-                    if (idx < hosts.lastIndex) HorizontalDivider(color = palette.border)
-                }
-                TextButton(onClick = viewModel::addHost) {
-                    Text(str("settings.add_slot"), color = palette.primary, fontSize = 13.sp)
+                    if (idx < visibleHosts.lastIndex) HorizontalDivider(color = palette.border)
                 }
             }
 

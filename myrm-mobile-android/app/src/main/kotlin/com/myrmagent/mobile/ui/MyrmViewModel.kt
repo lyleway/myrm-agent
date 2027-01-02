@@ -87,6 +87,11 @@ class MyrmViewModel(context: Context) : ViewModel() {
     val takeover: StateFlow<TakeoverUiState> = mutableTakeover.asStateFlow()
     private val mutablePairingInfo = MutableStateFlow<PairingLinkInfo?>(null)
     val pairingInfo: StateFlow<PairingLinkInfo?> = mutablePairingInfo.asStateFlow()
+    private val mutablePendingIntentPreview = MutableStateFlow<PairingLinkInfo?>(null)
+    val pendingIntentPreview: StateFlow<PairingLinkInfo?> = mutablePendingIntentPreview.asStateFlow()
+    internal var pendingIntentLink: String? = null
+    internal var pendingChatDraft: String? = null
+    internal var pendingBaselineUserLines: Int = 0
     internal val mutablePairingInput = MutableStateFlow("")
     val pairingInput: StateFlow<String> = mutablePairingInput.asStateFlow()
     internal val mutableNotice = MutableStateFlow<UiNotice?>(null)
@@ -112,6 +117,11 @@ class MyrmViewModel(context: Context) : ViewModel() {
 
     fun clearNotice() {
         mutableNotice.value = null
+    }
+
+    fun dismissApprovalReceipt() {
+        mutableApprovalNoticeKey.value = null
+        mutableApprovalReceipts.value = emptyList()
     }
 
     private fun observeActiveSession() {
@@ -146,6 +156,8 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutableSubmitting.value = emptySet()
         mutableApprovalNoticeKey.value = null
         mutableApprovalReceipts.value = emptyList()
+        pendingChatDraft = null
+        pendingBaselineUserLines = 0
         mutableSessionState.value = null
         mutableTakeover.value = TakeoverUiState()
     }
@@ -153,7 +165,27 @@ class MyrmViewModel(context: Context) : ViewModel() {
     private fun observeSession(session: HostSession) {
         sessionCollectorJobs.add(
             viewModelScope.launch {
-                session.chatState.collect { state -> mutableChat.value = state }
+                session.chatState.collect { state ->
+                    mutableChat.value = state
+                    val draft = pendingChatDraft
+                    if (draft != null) {
+                        val userCount = state.lines.count { it.role == com.myrmagent.mobile.session.ChatRole.USER }
+                        if (state.status == com.myrmagent.mobile.session.StreamStatus.LIVE || userCount > pendingBaselineUserLines) {
+                            pendingChatDraft = null
+                        } else if (
+                            ComposerSubmissionGuard.shouldRestoreDraftOnError(
+                                pendingDraft = draft,
+                                currentInput = mutableChatInput.value,
+                                streamStoppedWithError =
+                                    state.status == com.myrmagent.mobile.session.StreamStatus.STOPPED && state.error != null,
+                            )
+                        ) {
+                            mutableChatInput.value = draft
+                            mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
+                            pendingChatDraft = null
+                        }
+                    }
+                }
             },
         )
         sessionCollectorJobs.add(
@@ -172,11 +204,6 @@ class MyrmViewModel(context: Context) : ViewModel() {
         mutablePairingInfo.value = null
     }
 
-    fun addHost() {
-        manager.addHost("Desktop")
-        mutableNotice.value = UiNotice("settings.manual_paste")
-    }
-
     fun setPairingInput(text: String) {
         mutablePairingInput.value = text
     }
@@ -184,26 +211,60 @@ class MyrmViewModel(context: Context) : ViewModel() {
     fun acceptPairingIntent(link: String) {
         val trimmed = link.trim()
         if (trimmed.isEmpty()) return
-        mutablePairingInput.value = trimmed
-        inspectPairingLink(trimmed)
-        if (mutablePairingInfo.value != null) {
-            mutableNotice.value = UiNotice("settings.intent_received")
+        try {
+            val info = parsePairingLink(trimmed)
+            pendingIntentLink = trimmed
+            mutablePendingIntentPreview.value = info
+            mutableNotice.value = null
+        } catch (_: Throwable) {
+            pendingIntentLink = null
+            mutablePendingIntentPreview.value = null
+            mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)
         }
+    }
+
+    fun confirmPendingIntentPairing() {
+        val link = pendingIntentLink ?: return
+        pendingIntentLink = null
+        mutablePendingIntentPreview.value = null
+        pairScannedLink(link)
+    }
+
+    fun cancelPendingIntentPairing() {
+        pendingIntentLink = null
+        mutablePendingIntentPreview.value = null
     }
 
     fun pairScannedLink(link: String) {
         val trimmed = link.trim()
         if (trimmed.isEmpty()) return
-        mutablePairingInput.value = trimmed
-        try {
-            mutablePairingInfo.value = parsePairingLink(trimmed)
-            mutableNotice.value = null
-        } catch (_: Throwable) {
-            mutablePairingInfo.value = null
-            mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)
+        val info =
+            try {
+                parsePairingLink(trimmed)
+            } catch (_: Throwable) {
+                mutablePairingInfo.value = null
+                mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)
+                return
+            }
+        mutablePairingInfo.value = info
+        mutableNotice.value = null
+        val activePaired = hosts.value.firstOrNull { it.id == activeHostId.value }?.paired == true
+        if (!activePaired) {
+            applyPairingLink(trimmed)
             return
         }
-        applyPairingLink(trimmed)
+        viewModelScope.launch {
+            try {
+                val added = manager.addAndPairHost(trimmed)
+                mutablePairingInfo.value = added
+                mutablePairingInput.value = ""
+                mutableNotice.value = UiNotice("settings.pair_success")
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                mutableNotice.value = UiNotice("settings.pair_failed", isError = true)
+            }
+        }
     }
 
     fun reportScanFallback(messageKey: String) {

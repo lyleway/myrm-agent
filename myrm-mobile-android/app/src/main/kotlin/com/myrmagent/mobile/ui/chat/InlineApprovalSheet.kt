@@ -16,9 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +59,12 @@ fun InlineApprovalSheet(
     val resumed = rememberIsResumed()
     val hasPending = batches.isNotEmpty() || externalState.approvals.isNotEmpty()
     val palette = MyrmThemeTokens.colors
+    LaunchedEffect(hasPending, receipts.firstOrNull()?.id, noticeKey) {
+        if (!hasPending && (receipts.isNotEmpty() || noticeKey != null)) {
+            kotlinx.coroutines.delay(5_000)
+            viewModel.dismissApprovalReceipt()
+        }
+    }
 
     AnimatedVisibility(visible = hasPending || noticeKey != null || receipts.isNotEmpty(), modifier = modifier) {
         Column(
@@ -118,7 +126,7 @@ fun InlineApprovalSheet(
                 )
             }
             if (!hasPending && receipts.isNotEmpty()) {
-                ReceiptRow(receipts.first())
+                ReceiptRow(receipts.first(), onDismiss = { viewModel.dismissApprovalReceipt() })
             }
         }
     }
@@ -181,7 +189,7 @@ private fun ExternalInlineCard(
 }
 
 @Composable
-private fun ReceiptRow(receipt: ApprovalReceipt) {
+private fun ReceiptRow(receipt: ApprovalReceipt, onDismiss: () -> Unit) {
     val palette = MyrmThemeTokens.colors
     val statusKey =
         when (receipt.status) {
@@ -197,10 +205,13 @@ private fun ReceiptRow(receipt: ApprovalReceipt) {
         }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(receipt.label, color = palette.mutedForeground, fontSize = 12.sp)
+        Text(receipt.label, color = palette.mutedForeground, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Text(str(statusKey), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+            Icon(MyrmIcons.Close, contentDescription = str("common.close"), tint = palette.mutedForeground, modifier = Modifier.size(14.dp))
+        }
     }
 }

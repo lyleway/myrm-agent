@@ -81,13 +81,11 @@ fun MyrmViewModel.submitComposer() {
     if (draft.isEmpty()) return
     val activeChat = currentChatId()
     if (activeChat != null) {
+        pendingBaselineUserLines =
+            mutableChat.value.lines.count { it.role == com.myrmagent.mobile.session.ChatRole.USER }
+        pendingChatDraft = draft
         mutableChatInput.value = ""
-        try {
-            sendMessage(activeChat, draft)
-        } catch (_: Throwable) {
-            mutableChatInput.value = draft
-            mutableNotice.value = UiNotice("chat.notice_send_failed", isError = true)
-        }
+        sendMessage(activeChat, draft)
         return
     }
     if (mutableIsSpawning.value) return
