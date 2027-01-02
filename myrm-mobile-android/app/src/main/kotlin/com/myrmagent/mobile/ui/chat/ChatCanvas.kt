@@ -112,14 +112,19 @@ fun ChatCanvas(
         }
     }
 
+    val headerCount =
+        (if (chat.hasMoreHistory && effectiveChatId.isNotBlank()) 1 else 0) +
+            (if (chat.toolProgress.isNotEmpty()) 1 else 0)
+    val streamingHintCount = if (chat.streaming && chat.lines.none { it.streaming }) 1 else 0
+    val lastItemIndex = headerCount + chat.lines.size + streamingHintCount - 1
+
     val lastLine = chat.lines.lastOrNull()
     val scrollKey = remember(lastLine?.id, lastLine?.text?.length) {
         ComposerSubmissionGuard.scrollTriggerKey(lastLine?.id?.toString(), lastLine?.text?.length ?: 0)
     }
-    LaunchedEffect(scrollKey) {
-        val total = listState.layoutInfo.totalItemsCount
-        if (scrollKey.isNotEmpty() && total > 0 && isNearBottom) {
-            listState.scrollToItem(total - 1)
+    LaunchedEffect(scrollKey, lastItemIndex) {
+        if (scrollKey.isNotEmpty() && lastItemIndex >= 0 && isNearBottom) {
+            listState.scrollToItem(lastItemIndex)
         }
     }
 
@@ -251,8 +256,7 @@ fun ChatCanvas(
                 label = jumpBottomLabel,
                 onClick = {
                     scope.launch {
-                        val total = listState.layoutInfo.totalItemsCount
-                        if (total > 0) listState.animateScrollToItem(total - 1)
+                        if (lastItemIndex >= 0) listState.animateScrollToItem(lastItemIndex)
                     }
                 },
                 modifier = Modifier

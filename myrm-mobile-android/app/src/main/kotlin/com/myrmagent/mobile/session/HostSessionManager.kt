@@ -109,22 +109,23 @@ class HostSessionManager(
             verifier.close()
         }
         val created = roster.addSelfHosted(label)
+        var client: MobileClient? = null
         return try {
             val paired = roster.applyParsedLink(created.id, info) ?: error("Failed to persist host record")
-            val client = clientFactory(paired, credentialStore)
-            try {
-                client.adoptPairingLink(link)
-            } catch (error: Throwable) {
-                client.close()
-                throw error
-            }
+            val nextClient = clientFactory(paired, credentialStore)
+            client = nextClient
+            nextClient.adoptPairingLink(link)
+            val nextSession = HostSession.create(paired, nextClient, transportFactory, credentialStore)
+            client = null
             roster.select(created.id)
             closeActiveSession()
             mutableHosts.value = roster.all()
             mutableActiveHostId.value = created.id
-            mutableActiveSession.value = HostSession.create(paired, client, transportFactory, credentialStore)
+            mutableActiveSession.value = nextSession
             info
         } catch (error: Throwable) {
+            client?.close()
+            deleteHostCredentials(created.id)
             roster.remove(created.id)
             mutableHosts.value = roster.all()
             throw error
@@ -141,9 +142,7 @@ class HostSessionManager(
         if (mutableActiveSession.value?.record?.id == hostId) {
             closeActiveSession()
         }
-        HostTokenVault(credentialStore, hostId).removeAll()
-        credentialStore.delete("myrm-mobile-core:$hostId:pair_token")
-        credentialStore.delete("myrm-mobile-core:$hostId:desktop_public_key")
+        deleteHostCredentials(hostId)
         roster.markUnpaired(hostId)
         mutableHosts.value = roster.all()
         if (mutableActiveHostId.value == hostId) {
@@ -203,6 +202,12 @@ class HostSessionManager(
         } finally {
             temporaryClient.close()
         }
+    }
+
+    private fun deleteHostCredentials(hostId: String) {
+        HostTokenVault(credentialStore, hostId).removeAll()
+        credentialStore.delete("myrm-mobile-core:$hostId:pair_token")
+        credentialStore.delete("myrm-mobile-core:$hostId:desktop_public_key")
     }
 
     private fun parseCompletePairingLink(link: String): PairingLinkInfo {
