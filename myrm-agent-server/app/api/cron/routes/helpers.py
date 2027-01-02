@@ -27,6 +27,7 @@ from app.api.cron.schemas import (
     EventTriggerResponse,
     FailureAlertCreate,
     FailureAlertResponse,
+    MobileCronJobSummary,
     MonitorConfigCreate,
     MonitorConfigResponse,
     ScheduleCreate,
@@ -103,14 +104,7 @@ def _to_response(
         name=job.name,
         job_type=job.job_type,
         status=job.status,
-        schedule=ScheduleResponse(
-            kind=job.schedule.kind,
-            expr=job.schedule.expr,
-            tz=job.schedule.tz,
-            interval_ms=job.schedule.interval_ms,
-            run_at=job.schedule.run_at,
-            stagger_ms=job.schedule.stagger_ms,
-        ),
+        schedule=_schedule_to_response(job.schedule),
         prompt=job.prompt,
         model=job.model,
         chat_id=job.chat_id,
@@ -173,6 +167,40 @@ def _jobs_to_responses(
         )
         for job in jobs
     ]
+
+
+def _schedule_to_response(schedule: Schedule) -> ScheduleResponse:
+    return ScheduleResponse(
+        kind=schedule.kind,
+        expr=schedule.expr,
+        tz=schedule.tz,
+        interval_ms=schedule.interval_ms,
+        run_at=schedule.run_at,
+        stagger_ms=schedule.stagger_ms,
+    )
+
+
+def _to_mobile_summary(job: CronJob) -> MobileCronJobSummary:
+    """Map a job only through the paired-phone whitelist; sensitive fields are never read into the model."""
+    return MobileCronJobSummary(
+        id=job.id,
+        name=job.name,
+        job_type=job.job_type,
+        status=job.status,
+        schedule=_schedule_to_response(job.schedule),
+        next_run_at=job.next_run_at,
+        last_run_at=job.last_run_at,
+        last_status=job.last_status,
+        last_error=job.last_error,
+        consecutive_failures=job.consecutive_failures,
+        paused_reason=job.paused_reason,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+    )
+
+
+def _jobs_to_mobile_summaries(jobs: list[CronJob]) -> list[MobileCronJobSummary]:
+    return [_to_mobile_summary(job) for job in jobs]
 
 
 def _active_hours_to_response(ah: ActiveHours | None) -> ActiveHoursResponse | None:

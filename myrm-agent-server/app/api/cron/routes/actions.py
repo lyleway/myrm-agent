@@ -11,11 +11,12 @@
 - core.cron.adapters.delivery_resolver::NON_OUTBOUND_CHANNELS (POS: business-layer cron delivery rules; the channels that deliver nowhere outside)
 - core.infra.ingress_requirement::invalidate_ingress_requirement_cache (POS: single source of truth for the Ingress requirement)
 - platform_utils.sandbox.entitlements.entitlement_guard::EntitlementGuardError (POS: resolves SaaS sandbox entitlements)
+- remote_access.mobile_gate::admitted_by_pair_token (POS: whether the request was admitted on a pair token)
 
 [OUTPUT]
 - POST /{job_id}/duplicate — duplicate job with config, paused
-- POST /{job_id}/pause — pause job
-- POST /{job_id}/resume — resume job
+- POST /{job_id}/pause — pause job; paired phones receive only the MobileCronJobSummary whitelist JSON
+- POST /{job_id}/resume — resume job; paired phones receive only the MobileCronJobSummary whitelist JSON
 - POST /{job_id}/trigger — start one manual trial run (202; 404 when missing or not active; 409 when already running)
 - POST /{job_id}/test-delivery — send a one-off payload through the job's saved delivery, or the given not-yet-saved one (404 unknown job; 400 channel without outbound delivery; 502 delivery failed); the job itself is never modified
 - POST /{job_id}/reset-baseline — reset monitor baseline
@@ -27,7 +28,8 @@ fixed one-line payload through the delivery classes real runs use.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from myrm_agent_harness.toolkits.cron import CronManagerPort
 from myrm_agent_harness.toolkits.cron.types import CronJob, JobResult, RunNowOutcome
 
@@ -38,10 +40,15 @@ from app.api.cron.schemas import (
 )
 from app.core.cron.adapters.delivery_resolver import NON_OUTBOUND_CHANNELS
 from app.core.infra.ingress_requirement import invalidate_ingress_requirement_cache
+from app.remote_access.mobile_gate import admitted_by_pair_token
 
 from . import helpers as _h
 
 router = APIRouter()
+
+
+def _mobile_summary_response(job: CronJob) -> JSONResponse:
+    return JSONResponse(content=_h._to_mobile_summary(job).model_dump(mode="json"))
 
 
 @router.post("/{job_id}/duplicate", response_model=CronJobResponse, status_code=201)
@@ -64,16 +71,18 @@ async def duplicate_job(job_id: str) -> CronJobResponse:
 
 
 @router.post("/{job_id}/pause", response_model=CronJobResponse)
-async def pause_job(job_id: str) -> CronJobResponse:
+async def pause_job(job_id: str, request: Request) -> CronJobResponse | JSONResponse:
     mgr = _h._get_manager()
     job = await mgr.pause_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    if admitted_by_pair_token(request):
+        return _mobile_summary_response(job)
     return _h._to_response(job)
 
 
 @router.post("/{job_id}/resume", response_model=CronJobResponse)
-async def resume_job(job_id: str) -> CronJobResponse:
+async def resume_job(job_id: str, request: Request) -> CronJobResponse | JSONResponse:
     mgr = _h._get_manager()
     try:
         job = await mgr.resume_job(job_id)
@@ -81,6 +90,8 @@ async def resume_job(job_id: str) -> CronJobResponse:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    if admitted_by_pair_token(request):
+        return _mobile_summary_response(job)
     return _h._to_response(job)
 
 
