@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myrmagent.mobile.session.StreamStatus
+import com.myrmagent.mobile.ui.ComposerSubmissionGuard
 import com.myrmagent.mobile.ui.HtmlPreviewDocument
 import com.myrmagent.mobile.ui.MyrmViewModel
 import com.myrmagent.mobile.ui.ReadOnlyWebViewPreview
