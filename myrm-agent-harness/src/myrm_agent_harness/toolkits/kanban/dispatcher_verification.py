@@ -6,25 +6,26 @@
 
 [OUTPUT]
 - VERIFICATION_TIMEOUT_SECONDS / VERIFICATION_JUDGE_RETRY_LIMIT / VERIFICATION_JUDGE_RETRY_DELAY_SECONDS
-- VerificationSnapshot, capture_task_snapshot, task_snapshot_current
+- VerificationSnapshot, capture_task_snapshot, current_task_for_snapshot, task_snapshot_current
 - VerificationLoopResult, run_verification_with_recovery, verification_record
 
 [POS]
-Verifier-recovery helper of the kanban dispatcher: classifies unconfigured / quality-failed / judge-unavailable endings,
-retries only the unavailable judge path within a bounded attempt budget, and fails closed when the task or run snapshot
-changes while verification is in flight.
+Verifier-recovery helper of the kanban dispatcher: runs each verifier call inside one fresh ``verification_cycle``
+context (so shell-result reuse never crosses worker runs), classifies unconfigured / quality-failed / judge-unavailable
+endings, retries only the unavailable judge path within a bounded attempt budget, and fails closed when the semantic
+task/run snapshot changes while verification is in flight.
 """
 
 from __future__ import annotations
 
 import asyncio
 import copy
+from contextlib import ExitStack
 from dataclasses import dataclass
-from datetime import datetime
-from typing import TYPE_CHECKING
+from types import TracebackType
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from myrm_agent_harness.toolkits.kanban.types import (
-    ExternalPermissionMode,
     KanbanTask,
     TaskStatus,
     VerificationOutcome,
@@ -39,46 +40,73 @@ VERIFICATION_JUDGE_RETRY_LIMIT = 2
 VERIFICATION_JUDGE_RETRY_DELAY_SECONDS = 0.05
 
 
+@runtime_checkable
+class _VerificationCycle(Protocol):
+    """Context-manager shape optionally exposed by a verifier to scope per-run caches."""
+
+    def __enter__(self) -> object: ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None: ...
+
+
+def _enter_verification_cycle(stack: ExitStack, verifier: CompletionVerifier) -> None:
+    factory: object = getattr(verifier, "verification_cycle", None)
+    if not callable(factory):
+        return
+    candidate: object = factory()
+    if isinstance(candidate, _VerificationCycle):
+        stack.enter_context(candidate)
+
+
 @dataclass(frozen=True, slots=True)
 class VerificationSnapshot:
-    """The task/run state a verification attempt is bound to."""
+    """The task/run state that determines whether a verification result still applies."""
 
     status: TaskStatus
     result: str
-    error: str
-    title: str
-    description: str
-    metadata: dict[str, object]
+    completion_criteria: object
     workspace_path: str | None
     branch: str | None
     extra_repos: tuple[str, ...]
     agent_id: str | None
-    model_override: str | None
     external_agent: str | None
-    external_permission_mode: ExternalPermissionMode
-    require_approval: bool
-    updated_at: datetime
 
 
 def capture_task_snapshot(task: KanbanTask) -> VerificationSnapshot:
-    """Freeze the fields a stale verification write could otherwise clobber."""
+    """Freeze only verification-relevant fields so unrelated edits are preserved."""
     return VerificationSnapshot(
         status=task.status,
         result=task.result,
-        error=task.error,
-        title=task.title,
-        description=task.description,
-        metadata=copy.deepcopy(task.metadata),
+        completion_criteria=copy.deepcopy(task.metadata.get("completion_criteria")),
         workspace_path=task.workspace_path,
         branch=task.branch,
         extra_repos=tuple(task.extra_repos),
         agent_id=task.agent_id,
-        model_override=task.model_override,
         external_agent=task.external_agent,
-        external_permission_mode=task.external_permission_mode,
-        require_approval=task.require_approval,
-        updated_at=task.updated_at,
     )
+
+
+async def current_task_for_snapshot(
+    store: KanbanStore,
+    task_id: str,
+    run_id: str,
+    snapshot: VerificationSnapshot,
+) -> KanbanTask | None:
+    """Return the fresh task only when its semantic snapshot and active run are still the same."""
+    current = await store.get_task(task_id)
+    if current is None or current.status != TaskStatus.RUNNING:
+        return None
+    if capture_task_snapshot(current) != snapshot:
+        return None
+    runs = await store.list_runs(task_id)
+    if not any(run.run_id == run_id and not run.is_finished for run in runs):
+        return None
+    return current
 
 
 async def task_snapshot_current(
@@ -87,14 +115,8 @@ async def task_snapshot_current(
     run_id: str,
     snapshot: VerificationSnapshot,
 ) -> bool:
-    """True only when the task is still the same RUNNING snapshot and ``run_id`` is still active."""
-    current = await store.get_task(task_id)
-    if current is None or current.status != TaskStatus.RUNNING:
-        return False
-    if capture_task_snapshot(current) != snapshot:
-        return False
-    runs = await store.list_runs(task_id)
-    return any(run.run_id == run_id and not run.is_finished for run in runs)
+    """True only when the task is still the same RUNNING semantic snapshot and ``run_id`` is still active."""
+    return await current_task_for_snapshot(store, task_id, run_id, snapshot) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,56 +186,58 @@ async def run_verification_with_recovery(
     result: str,
     run_id: str,
 ) -> VerificationLoopResult:
-    """Run ``verifier`` with bounded judge-only retries and stale-snapshot protection."""
+    """Run ``verifier`` with a per-run cache cycle, bounded judge retries and stale-snapshot protection."""
     snapshot = capture_task_snapshot(task)
     attempts = 0
     judge_fault = False
 
-    while True:
-        attempts += 1
-        try:
-            verification = await asyncio.wait_for(
-                verifier.verify(task, result),
-                timeout=VERIFICATION_TIMEOUT_SECONDS,
-            )
-        except TimeoutError:
-            verification = _unavailable_result(
-                "Verification judge timed out",
-                f"Verification exceeded {VERIFICATION_TIMEOUT_SECONDS:.1f}s",
-            )
-            judge_fault = True
-        except Exception as exc:
-            verification = _unavailable_result(f"Verification error: {exc}", str(exc))
-            judge_fault = True
+    with ExitStack() as stack:
+        _enter_verification_cycle(stack, verifier)
+        while True:
+            attempts += 1
+            try:
+                verification = await asyncio.wait_for(
+                    verifier.verify(task, result),
+                    timeout=VERIFICATION_TIMEOUT_SECONDS,
+                )
+            except TimeoutError:
+                verification = _unavailable_result(
+                    "Verification judge timed out",
+                    f"Verification exceeded {VERIFICATION_TIMEOUT_SECONDS:.1f}s",
+                )
+                judge_fault = True
+            except Exception as exc:
+                verification = _unavailable_result(f"Verification error: {exc}", str(exc))
+                judge_fault = True
 
-        outcome = verification_outcome(verification)
-        if outcome == VerificationOutcome.JUDGE_UNAVAILABLE and not verification_is_retryable(verification):
-            current = await task_snapshot_current(store, task.task_id, run_id, snapshot)
+            outcome = verification_outcome(verification)
+            if outcome == VerificationOutcome.JUDGE_UNAVAILABLE and not verification_is_retryable(verification):
+                current = await current_task_for_snapshot(store, task.task_id, run_id, snapshot)
+                return VerificationLoopResult(
+                    verification,
+                    attempts,
+                    snapshot,
+                    stale=current is None,
+                    judge_fault=True,
+                )
+
+            if outcome == VerificationOutcome.JUDGE_UNAVAILABLE:
+                judge_fault = True
+                if attempts <= VERIFICATION_JUDGE_RETRY_LIMIT:
+                    if VERIFICATION_JUDGE_RETRY_DELAY_SECONDS > 0:
+                        await asyncio.sleep(VERIFICATION_JUDGE_RETRY_DELAY_SECONDS)
+                    if await current_task_for_snapshot(store, task.task_id, run_id, snapshot) is None:
+                        return VerificationLoopResult(verification, attempts, snapshot, stale=True, judge_fault=True)
+                    continue
+
+            current = await current_task_for_snapshot(store, task.task_id, run_id, snapshot)
             return VerificationLoopResult(
                 verification,
                 attempts,
                 snapshot,
-                stale=not current,
-                judge_fault=True,
+                stale=current is None,
+                judge_fault=judge_fault or outcome == VerificationOutcome.JUDGE_UNAVAILABLE,
             )
-
-        if outcome == VerificationOutcome.JUDGE_UNAVAILABLE:
-            judge_fault = True
-            if attempts <= VERIFICATION_JUDGE_RETRY_LIMIT:
-                if VERIFICATION_JUDGE_RETRY_DELAY_SECONDS > 0:
-                    await asyncio.sleep(VERIFICATION_JUDGE_RETRY_DELAY_SECONDS)
-                if not await task_snapshot_current(store, task.task_id, run_id, snapshot):
-                    return VerificationLoopResult(verification, attempts, snapshot, stale=True, judge_fault=True)
-                continue
-
-        current = await task_snapshot_current(store, task.task_id, run_id, snapshot)
-        return VerificationLoopResult(
-            verification,
-            attempts,
-            snapshot,
-            stale=not current,
-            judge_fault=judge_fault or outcome == VerificationOutcome.JUDGE_UNAVAILABLE,
-        )
 
 
 def verification_record(

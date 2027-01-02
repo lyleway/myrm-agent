@@ -12,9 +12,10 @@
 [POS]
 Outcome pipeline of a finished execution for KanbanDispatcher — completion verification, review submission,
 completion with dependent promotion, and intentional BLOCKED transitions.
-Verification outcomes split into unconfigured/passed, quality-failed, and judge-unavailable: judge faults preserve the
-worker result, retry only the missing semantic decision a bounded number of times, and fall back to HUMAN review without
-re-dispatching the worker. Mixin host must provide _store, _verifier, emit(), wake(), _handle_failure().
+Verification outcomes split into unconfigured/passed, quality-failed, and judge-unavailable: only the final
+judge-unavailable outcome triggers bounded semantic recovery/HUMAN block (judge_fault is audit-only), quality failures
+keep the worker retry pipeline, and stale verification discards cancelled/requeued tasks or reclaims a still-RUNNING
+task's run and blocks it for HUMAN review. Mixin host must provide _store, _verifier, emit(), wake(), _handle_failure().
 """
 
 from __future__ import annotations
@@ -23,8 +24,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.kanban.dispatcher_verification import (
+    current_task_for_snapshot,
     run_verification_with_recovery,
-    task_snapshot_current,
     verification_evidence,
     verification_outcome,
     verification_record,
@@ -105,17 +106,17 @@ class KanbanDispatcherOutcomeMixin:
         if self._verifier:
             loop = await run_verification_with_recovery(self._store, self._verifier, task, result, run_id)
             if loop.stale:
-                logger.warning(
-                    "Task %s changed while verification was in flight; discarding stale result",
-                    task_id[:8],
-                )
+                await self._handle_stale_verification(task_id, run_id)
                 return
+            fresh = await current_task_for_snapshot(self._store, task_id, run_id, loop.snapshot)
+            if fresh is None:
+                await self._handle_stale_verification(task_id, run_id)
+                return
+            task = fresh
             vr = loop.result
             outcome = verification_outcome(vr)
             record = verification_record(vr, attempts=loop.attempts, judge_fault=loop.judge_fault)
-            if outcome in (VerificationOutcome.PASSED, VerificationOutcome.UNCONFIGURED) and not (
-                loop.judge_fault and not bool(getattr(vr, "passed", False))
-            ):
+            if outcome in (VerificationOutcome.PASSED, VerificationOutcome.UNCONFIGURED):
                 verification_meta = {"verification": record}
             else:
                 reason = vr.reason or "Completion verification failed"
@@ -134,14 +135,14 @@ class KanbanDispatcherOutcomeMixin:
                     run_id=run_id,
                 )
                 self.emit("verification_failed", task)
-                if outcome == VerificationOutcome.JUDGE_UNAVAILABLE or loop.judge_fault:
-                    if not await task_snapshot_current(self._store, task_id, run_id, loop.snapshot):
-                        logger.warning("Task %s changed before unavailable-verification writeback", task_id[:8])
+                if outcome == VerificationOutcome.JUDGE_UNAVAILABLE:
+                    if await current_task_for_snapshot(self._store, task_id, run_id, loop.snapshot) is None:
+                        await self._handle_stale_verification(task_id, run_id)
                         return
                     await self._blocked_by_unavailable_verification(task_id, result, run_id, reason, record)
                     return
-                if not await task_snapshot_current(self._store, task_id, run_id, loop.snapshot):
-                    logger.warning("Task %s changed before quality-failure writeback", task_id[:8])
+                if await current_task_for_snapshot(self._store, task_id, run_id, loop.snapshot) is None:
+                    await self._handle_stale_verification(task_id, run_id)
                     return
                 await self._handle_failure(
                     task_id,
@@ -206,6 +207,51 @@ class KanbanDispatcherOutcomeMixin:
         await self._promote_dependents(task_id)
         self.wake()
         logger.info("Task %s completed", task_id[:8])
+
+    async def _handle_stale_verification(self, task_id: str, run_id: str) -> None:
+        """Discard writeback for a changed task; if it is still RUNNING with an active run, reclaim and block safely."""
+        current = await self._store.get_task(task_id)
+        runs = await self._store.list_runs(task_id)
+        run_active = any(run.run_id == run_id and not run.is_finished for run in runs)
+        if not run_active:
+            logger.warning("Task %s changed during verification; discarding stale result", task_id[:8])
+            return
+        if current is None or current.status != TaskStatus.RUNNING:
+            await self._store.complete_run(
+                run_id,
+                TaskRunOutcome.RECLAIMED,
+                error="Task changed during verification",
+            )
+            logger.warning("Task %s changed during verification; reclaimed stale run", task_id[:8])
+            return
+        current.status = TaskStatus.BLOCKED
+        current.block_kind = BlockKind.HUMAN
+        current.blocked_reason = (
+            "Task changed during verification; the stale verification result was not applied. "
+            "Review the edited task and retry or archive it."
+        )
+        current.progress_note = None
+        current.error = ""
+        current.consecutive_failures = 0
+        await self._store.save_task(current)
+        await self._store.complete_run(
+            run_id,
+            TaskRunOutcome.RECLAIMED,
+            error="Task changed during verification",
+        )
+        await self._store.append_event(
+            task_id,
+            TaskEventKind.BLOCKED,
+            payload={
+                "reason": current.blocked_reason,
+                "block_kind": BlockKind.HUMAN.value,
+                "stale_verification": True,
+            },
+            run_id=run_id,
+        )
+        self.emit("task_blocked", current)
+        self.wake()
+        logger.warning("Task %s changed during verification; moved to HUMAN review and reclaimed run", task_id[:8])
 
     async def _blocked_by_unavailable_verification(
         self,
