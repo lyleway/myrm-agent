@@ -3,8 +3,7 @@
 [INPUT]
 - myrm_agent_harness.api::KanbanStore (POS: Public protocol re-exports; KanbanStore defined in toolkits.kanban.protocols.)
 - myrm_agent_harness.toolkits.kanban.types (POS: Kanban domain types.)
-- myrm_agent_harness.api.git_workspace (POS: 经加固 git argv 的 worktree add/分支删除/auto-commit/merge、per-repository merge 锁、分支名校验与 WorktreeCreateError)
-- worktree.merge (POS: merge 前置 git 步骤——可合并判断/target 分支切换/分支名校验)
+- myrm_agent_harness.api.git_workspace (POS: 经加固 git argv 的 worktree add/分支删除/auto-commit/沙箱 landing、per-repository merge 锁、分支名校验与 WorktreeCreateError)
 - worktree.cleanup (POS: safe/force 清理)
 - app.services.kanban.worktree_landing::wait_parents_landed (POS: 等待进行中的父任务 merge 落地)
 
@@ -28,20 +27,19 @@ from pathlib import Path
 
 from myrm_agent_harness.api import KanbanStore
 from myrm_agent_harness.api.git_workspace import (
+    LandingStatus,
     WorktreeCreateError,
     add_worktree,
     commit_if_dirty,
-    commits_ahead,
     delete_branch,
     is_valid_branch_name,
-    merge_branch,
+    land_branch,
     merge_lock,
     run_git,
 )
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
 
 from app.services.kanban.task_runner.worktree.cleanup import cleanup_repo_worktree
-from app.services.kanban.task_runner.worktree.merge import _ensure_target_branch_checked_out
 from app.services.kanban.worktree_landing import wait_parents_landed
 from app.services.workspace.git_identity import AGENT_IDENTITY
 
@@ -219,17 +217,39 @@ async def merge_task_worktree(store: KanbanStore, task: KanbanTask) -> tuple[boo
     return merged_all, failures
 
 
+async def _is_ancestor(base_dir: str, ancestor_ref: str, descendant_ref: str) -> bool:
+    try:
+        res = await run_git(("merge-base", "--is-ancestor", ancestor_ref, descendant_ref), cwd=base_dir, timeout=10)
+    except OSError:
+        return False
+    return res.returncode == 0
+
+
 async def _merge_task_worktree_locked(
     task: KanbanTask,
     base_dir: str,
     branch: str,
 ) -> tuple[bool, list[str]]:
+    unique_branch = _worktree_branch_name(branch, task.task_id)
     path = worktree_dir(base_dir, branch, task.task_id)
     if not Path(path).exists():
-        return True, []
+        if not is_valid_branch_name(branch):
+            return False, []
+        if not await _local_branch_exists(base_dir, unique_branch):
+            return True, []
+        if await _local_branch_exists(base_dir, branch) and await _is_ancestor(
+            base_dir, f"refs/heads/{unique_branch}", f"refs/heads/{branch}"
+        ):
+            return True, []
+        logger.warning(
+            "Worktree %s missing while branch %s is not contained in %s for task %s; branch preserved",
+            path,
+            unique_branch,
+            branch,
+            task.task_id[:8],
+        )
+        return False, []
 
-    # Reject unusable branch names before any git command runs; a leading ``-``
-    # or git-forbidden characters would otherwise be parsed as CLI options.
     if not is_valid_branch_name(branch):
         logger.warning(
             "Unusable target branch %r for task %s; merge skipped, worktree preserved",
@@ -238,11 +258,6 @@ async def _merge_task_worktree_locked(
         )
         return False, []
 
-    unique_branch = _worktree_branch_name(branch, task.task_id)
-
-    # Auto-commit uncommitted worktree changes so agent edits made with
-    # file tools (not git commits) still land in the merge.  If the commit
-    # fails the worktree is preserved — cleaning it up would drop those edits.
     if not await commit_if_dirty(path, message=f"Auto-commit kanban task {task.task_id[:8]}", identity=AGENT_IDENTITY):
         logger.warning(
             "Cannot commit dirty worktree %s for task %s; merge skipped, worktree preserved for manual handling",
@@ -250,46 +265,48 @@ async def _merge_task_worktree_locked(
             task.task_id[:8],
         )
         return False, []
-    # ``None`` (git could not count) never skips the merge: only a count of zero proves there is nothing to land.
-    if await commits_ahead(base_dir, unique_branch, branch) == 0:
-        logger.info(
-            "No commits on branch %s for task %s; skipping merge",
-            unique_branch,
-            task.task_id[:8],
-        )
-        await cleanup_repo_worktree(base_dir, path, task.task_id, force=True)
-        await delete_branch(base_dir, unique_branch)
-        return True, []
 
-    # Ensure the merge lands on the task's target branch, not whatever is
-    # currently checked out.  Default tasks share the current branch so this
-    # is usually a no-op, but an explicit target branch must be honored.
-    if not await _ensure_target_branch_checked_out(base_dir, branch):
+    outcome = await land_branch(
+        base_dir,
+        path,
+        unique_branch,
+        branch,
+        f"Merge kanban task {task.task_id[:8]}",
+        identity=AGENT_IDENTITY,
+    )
+    if outcome.status is LandingStatus.CONFLICT:
         logger.warning(
-            "Cannot switch to target branch %s for task %s; merge skipped",
-            branch,
-            task.task_id[:8],
-        )
-        return False, []
-
-    outcome = await merge_branch(base_dir, unique_branch, f"Merge kanban task {task.task_id[:8]}", identity=AGENT_IDENTITY)
-    if not outcome.merged:
-        # The worktree and its unique branch are preserved, so no commit is
-        # lost; only the failed merge is rolled back by the shared helper.
-        logger.warning(
-            "Merge of task %s branch %s into %s failed (conflicts=%d): %s",
+            "Merge of task %s branch %s into %s conflicted (%d file(s))",
             task.task_id[:8],
             unique_branch,
             branch,
             len(outcome.conflicts),
-            outcome.stderr[:300],
         )
-        return False, outcome.conflicts
+        return False, list(outcome.conflicts)
+    if outcome.status is LandingStatus.REFUSED:
+        logger.warning(
+            "Landing of task %s branch %s into %s refused: %s",
+            task.task_id[:8],
+            unique_branch,
+            branch,
+            outcome.reason,
+        )
+        return False, []
+    if not await _is_ancestor(base_dir, f"refs/heads/{unique_branch}", f"refs/heads/{branch}"):
+        logger.error(
+            "Landing of task %s reported %s but %s is not an ancestor of %s; preserving worktree",
+            task.task_id[:8],
+            outcome.status.value,
+            unique_branch,
+            branch,
+        )
+        return False, []
     logger.info(
-        "Merged task %s branch %s into %s",
+        "Landed task %s branch %s into %s (%s)",
         task.task_id[:8],
         unique_branch,
         branch,
+        outcome.status.value,
     )
     await cleanup_repo_worktree(base_dir, path, task.task_id, force=True)
     await delete_branch(base_dir, unique_branch)

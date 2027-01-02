@@ -229,8 +229,10 @@ async def test_cleanup_removes_worktree_keeps_branch(git_repo: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_merge_idempotent_when_no_worktree(git_repo: Path) -> None:
-    """merge_task_worktree is a no-op when the worktree was already removed."""
+async def test_merge_missing_worktree_preserves_unlanded_branch_and_accepts_landed_or_missing_branch(
+    git_repo: Path,
+) -> None:
+    """When the worktree directory is gone, only an absent or already-merged task branch counts as landed."""
     store = InMemoryKanbanStore()
     task = await _seed_task(store, task_id="tf", base=str(git_repo), branch="main")
 
@@ -240,6 +242,10 @@ async def test_merge_idempotent_when_no_worktree(git_repo: Path) -> None:
     _commit_in(Path(wt), "task-f commit")
 
     await cleanup_worktree(store, task)
+    assert await merge_task_worktree(store, task) == (False, [])
+    assert _run_git(git_repo, "rev-parse", "--verify", "--quiet", "main-tf").returncode == 0
+
+    _run_git(git_repo, "merge", "--no-ff", "-m", "manual land", "main-tf")
     assert await merge_task_worktree(store, task) == (True, [])
 
 
@@ -263,8 +269,8 @@ async def test_merge_lands_on_explicit_target_branch(git_repo: Path) -> None:
     merged, _ = await merge_task_worktree(store, task)
     assert merged is True
 
-    # base_dir switched to feature-x to perform the merge.
-    assert _run_git(git_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "feature-x"
+    # base_dir stays on main; feature-x is updated without switching the user's folder.
+    assert _run_git(git_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "main"
 
     # The merge's second parent is the task commit, so feature-x history
     # contains it, and main is untouched.

@@ -185,6 +185,7 @@ async def test_git_runs_in_the_c_locale_without_a_prompt(repo: Path, monkeypatch
     result = await run_git(("env",), cwd=str(repo), timeout=10, config=("alias.env=!env",))
 
     assert environment["LC_ALL"] == "C"
+    assert environment["GIT_OPTIONAL_LOCKS"] == "0"
     assert "GIT_TERMINAL_PROMPT=0" in result.stdout.splitlines()
     assert "LC_ALL=C" in result.stdout.splitlines()
 

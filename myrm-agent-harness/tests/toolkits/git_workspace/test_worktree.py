@@ -27,6 +27,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     WorktreeCreateError,
     WorktreeErrorReason,
     add_worktree,
+    attach_branch,
     delete_branch,
     head_only_commits,
     is_valid_branch_name,
@@ -341,3 +342,18 @@ async def test_head_only_commits_counts_unreachable_detached_commits(repo: Path,
     git(repo, "commit", "-q", "-m", "detached commit")
     assert await head_only_commits(str(repo)) == 1
     assert await head_only_commits(str(tmp_path / "missing")) is None
+
+
+async def test_attach_branch_creates_branch_at_detached_head(repo: Path, tmp_path: Path) -> None:
+    git(repo, "checkout", "-q", "--detach", "HEAD")
+    (repo / "d.txt").write_text("d\n")
+    git(repo, "add", "d.txt")
+    git(repo, "commit", "-q", "-m", "detached")
+    sha = _out(repo, "rev-parse", "HEAD")
+
+    assert await attach_branch(str(repo), "-bad") is False
+    assert await attach_branch(str(tmp_path / "missing"), "rescue") is False
+    assert await attach_branch(str(repo), "rescue") is True
+    assert _out(repo, "symbolic-ref", "--short", "HEAD") == "rescue"
+    assert _out(repo, "rev-parse", "rescue") == sha
+    assert await attach_branch(str(repo), "rescue") is False

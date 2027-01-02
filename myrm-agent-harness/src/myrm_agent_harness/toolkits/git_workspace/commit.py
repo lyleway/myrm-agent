@@ -1,7 +1,7 @@
-"""Stage everything a working tree holds and commit it, with an author when the repository has none.
+"""Stage changes and commit them, either whole-tree or for selected literal paths, with an author fallback.
 
 [INPUT]
-- operations (POS: HEAD branch detection)
+- operations (POS: HEAD branch and unfinished-operation detection)
 - runner::run_git (POS: every command, through the hardened argv)
 - types (POS: CommitResult / DeliveryError / DeliveryFailure / GitIdentity)
 - worktree::head_only_commits (POS: check whether a clean detached HEAD holds commits nothing else points to)
@@ -9,6 +9,7 @@
 [OUTPUT]
 - identity_settings: ``key=value`` settings for the author keys a repository is missing
 - commit_all: stage all changes and commit them; refuses detached HEAD and unresolved merge conflicts
+- commit_paths: stage only untracked picks and commit only selected paths without disturbing other staged edits
 - commit_if_dirty: the same for a caller that only needs to know the worktree is safe to remove
 
 [POS]
@@ -21,13 +22,14 @@ argv, so a commit here runs nothing the repository chose.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
-from .operations import head_branch, read_head_branch
+from .operations import head_branch, read_head_branch, unfinished_operation
 from .runner import delivery_errors, run_git
 from .types import DEFAULT_IDENTITY, MESSAGE_CHARS, CommitResult, DeliveryError, DeliveryFailure, GitIdentity
 from .worktree import head_only_commits
 
-__all__ = ["commit_all", "commit_if_dirty", "identity_settings"]
+__all__ = ["commit_all", "commit_if_dirty", "commit_paths", "identity_settings"]
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +99,70 @@ async def commit_all(
             )
         head = await run_git(("rev-parse", "HEAD"), cwd=worktree_path, timeout=10)
         return CommitResult(sha=head.stdout.strip(), files=len(changes))
+
+
+async def commit_paths(
+    worktree_path: str,
+    paths: Sequence[str],
+    message: str,
+    *,
+    identity: GitIdentity = DEFAULT_IDENTITY,
+) -> CommitResult | None:
+    """Commit only *paths* using literal pathspecs without disturbing unrelated staged or unstaged edits.
+
+    Returns ``None`` when *paths* is empty. Only untracked entries among *paths* are passed to ``git add``; the rest go
+    directly to ``git commit --only``. If ``git commit`` fails after ``git add``, staging is intentionally left as-is.
+    """
+    if not message.strip():
+        raise DeliveryError(DeliveryFailure.EMPTY_MESSAGE)
+    selected = tuple(dict.fromkeys(paths))
+    if not selected:
+        return None
+    if any(not path or "\0" in path for path in selected):
+        raise DeliveryError(DeliveryFailure.ERROR, "Invalid path")
+    with delivery_errors():
+        changes = await _status_lines(worktree_path)
+        if changes is None:
+            raise DeliveryError(DeliveryFailure.ERROR, "git status failed")
+        if await read_head_branch(worktree_path) is None:
+            raise DeliveryError(DeliveryFailure.DETACHED_HEAD)
+        if await unfinished_operation(worktree_path) is not None or any(
+            line[:2] in _UNMERGED_CODES for line in changes
+        ):
+            raise DeliveryError(DeliveryFailure.UNFINISHED_OPERATION, "Unfinished git operation")
+        listed = await run_git(
+            ("ls-files", "--others", "--exclude-standard", "-z", "--", *selected),
+            cwd=worktree_path,
+            timeout=15,
+            literal_pathspecs=True,
+        )
+        if listed.returncode != 0:
+            raise DeliveryError(DeliveryFailure.ERROR, listed.stderr.strip()[:MESSAGE_CHARS])
+        untracked = [entry for entry in listed.stdout.split("\0") if entry]
+        if untracked:
+            added = await run_git(
+                ("add", "--", *untracked), cwd=worktree_path, timeout=30, literal_pathspecs=True
+            )
+            if added.returncode != 0:
+                raise DeliveryError(DeliveryFailure.ERROR, added.stderr.strip()[:MESSAGE_CHARS])
+        committed = await run_git(
+            ("commit", "--only", "-m", message, "--", *selected),
+            cwd=worktree_path,
+            timeout=30,
+            config=await identity_settings(worktree_path, identity),
+            literal_pathspecs=True,
+        )
+        if committed.returncode != 0:
+            detail = committed.stderr.strip() or committed.stdout.strip()
+            lower = detail.lower()
+            reason = (
+                DeliveryFailure.NOTHING_TO_COMMIT
+                if ("nothing to commit" in lower or "no changes added to commit" in lower)
+                else DeliveryFailure.ERROR
+            )
+            raise DeliveryError(reason, detail[:MESSAGE_CHARS])
+        head = await run_git(("rev-parse", "HEAD"), cwd=worktree_path, timeout=10)
+        return CommitResult(sha=head.stdout.strip(), files=len(selected))
 
 
 async def commit_if_dirty(worktree_path: str, *, message: str, identity: GitIdentity = DEFAULT_IDENTITY) -> bool:
