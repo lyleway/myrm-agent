@@ -4,17 +4,27 @@ Keeps the hub response self-sufficient: active cards carry agent display
 names, and finished chats are listed alongside so the phone keeps an entry
 point to task results after a session completes.
 
+[INPUT]
+- app.services.approvals.registry::ApprovalRegistry (POS: read-only count of task-bound pending approvals)
+
+[OUTPUT]
+- resolve_agent_display_names, annotate_active_sessions, build_recent_sessions
+- count_pending_task_approvals: read-only hint count 「有后台任务权限待电脑端处理」 for paired phones
+
 [POS]
 Mobile Hub payload assembly layer. Composes agent display names, active
-session cards, and finished chat listings into the hub response.
+session cards, finished chat listings, and the read-only desktop-task-approval hint into the hub response.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.services.agent.gateway import AgentGateway
+
+logger = logging.getLogger(__name__)
 
 
 async def resolve_agent_display_names() -> dict[str, str]:
@@ -40,6 +50,17 @@ def annotate_active_sessions(
         if isinstance(agent_id, str):
             session["agentName"] = agent_names.get(agent_id)
     return active_sessions, active_chat_ids
+
+
+async def count_pending_task_approvals() -> int:
+    """Read-only hint for paired phones: 有后台任务权限待电脑端处理 (never grants task approval write access)."""
+    try:
+        from app.services.approvals.registry import ApprovalRegistry
+
+        return await ApprovalRegistry.count_pending_task_approvals()
+    except Exception:
+        logger.warning("Failed to count pending task approvals for mobile hub", exc_info=True)
+        return 0
 
 
 async def build_recent_sessions(

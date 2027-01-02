@@ -34,6 +34,7 @@ from app.services.kanban.event_publisher import (
     emit_task_rejected,
     publish_kanban_event,
 )
+from app.services.kanban.task_approvals import withdraw_task_approvals
 
 
 async def approve_task(
@@ -54,7 +55,10 @@ async def approve_task(
         return None
     dispatcher = dispatchers.get(task.board_id)
     if dispatcher:
-        return await dispatcher.approve_task(task_id, approver=approver)
+        approved = await dispatcher.approve_task(task_id, approver=approver)
+        if approved is not None:
+            await withdraw_task_approvals(task_id, note="Withdrawn: task was approved")
+        return approved
 
     task = await store.transition_task_status(
         task_id,
@@ -69,6 +73,7 @@ async def approve_task(
     task.error = ""
     task.progress_note = None
     await store.save_task(task)
+    await withdraw_task_approvals(task_id, note="Withdrawn: task was approved")
     await store.append_event(
         task_id,
         TaskEventKind.APPROVED,
@@ -109,7 +114,10 @@ async def reject_task(
         return None
     dispatcher = dispatchers.get(task.board_id)
     if dispatcher:
-        return await dispatcher.reject_task(task_id, reason=reason, approver=approver)
+        rejected = await dispatcher.reject_task(task_id, reason=reason, approver=approver)
+        if rejected is not None:
+            await withdraw_task_approvals(task_id, note="Withdrawn: task was rejected for rework")
+        return rejected
 
     task = await store.transition_task_status(
         task_id,
@@ -124,6 +132,7 @@ async def reject_task(
     task.last_heartbeat_at = None
     task.progress_note = None
     await store.save_task(task)
+    await withdraw_task_approvals(task_id, note="Withdrawn: task was rejected for rework")
     await store.append_event(
         task_id,
         TaskEventKind.REJECTED,

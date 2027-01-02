@@ -117,6 +117,8 @@ export interface ApprovalPayload {
   payload?: ApprovalPayloadData;
   subagent_task_id?: string;
   chat_id?: string;
+  /** Kanban task that owns a task permission approval (independent of chat_id). */
+  task_id?: string;
   expires_at?: string;
 }
 
@@ -268,6 +270,7 @@ export function normalizeApprovalPayload(raw: Record<string, unknown>): Approval
       reviewConfigs,
     },
     chat_id: asString(raw.chat_id) || undefined,
+    task_id: asString(raw.task_id) || undefined,
     expires_at: asString(raw.expires_at) || undefined,
   };
 }

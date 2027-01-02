@@ -18,6 +18,7 @@ How much that agent may do without asking (``external_permission_mode``) is fixe
 external agent, and starts over at ``safe`` whenever the task is handed to another one.
 ``completion_criteria`` is validated through the shared strict parser on create/update: omitted (``UNSET``) leaves the
 field untouched, explicit null clears it on update, and empty arrays/blank strings/mixed bad items are rejected as a whole.
+Executor reassignment or task deletion withdraws the task's pending approvals so waiting turns wake immediately.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from app.core.kanban.adapters import SqlAlchemyKanbanStore
 from app.core.kanban.criteria import parse_criteria, reject_criteria_metadata_override
 from app.services.kanban.event_publisher import publish_kanban_event
 from app.services.kanban.service_mixins.types import UNSET, Sentinel
+from app.services.kanban.task_approvals import withdraw_task_approvals
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +223,7 @@ async def update_task(
         task.priority = priority
     old_agent_id: str | None = task.agent_id
     agent_changed = False
+    old_external_agent = task.external_agent
     if not isinstance(agent_id, Sentinel):
         if agent_id is not None and agent_id != task.agent_id:
             await validate_agent_id(agent_id)
@@ -236,6 +239,7 @@ async def update_task(
             task.consecutive_failures = 0
             task.error = ""
         task.set_external_agent(external_agent)
+    executor_changed = agent_changed or task.external_agent != old_external_agent
     # The pairing is judged on what the task will be, whichever of the fields the caller touched.
     task.external_agent = _checked_external_agent(
         task.external_agent, agent_id=task.agent_id, model_override=task.model_override, goal_mode=task.goal_mode
@@ -286,6 +290,8 @@ async def update_task(
             TaskEventKind.EDITED,
             payload={"fields": edited_fields},
         )
+    if executor_changed:
+        await withdraw_task_approvals(task_id, note="Withdrawn: task was reassigned")
     return saved
 
 
@@ -294,6 +300,8 @@ async def delete_task(store: SqlAlchemyKanbanStore, task_id: str) -> bool:
     board_id = task.board_id if task else ""
     children_ids = await store.list_children(task_id)
     deleted = await store.delete_task(task_id)
+    if deleted:
+        await withdraw_task_approvals(task_id, note="Withdrawn: task was deleted")
     if deleted and children_ids:
         for child_id in children_ids:
             child = await store.get_task(child_id)

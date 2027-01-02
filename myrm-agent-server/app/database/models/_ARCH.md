@@ -35,7 +35,7 @@
 | `media.py` | 域模块 | MediaLibrary | ✅ |
 | `security.py` | 域模块 | UserToolAllowlist, RiskRule, RiskHit, SecurityProfile, SkillPermissionGrant, SkillPermissionUsageLog | ✅ |
 | `skill.py` | 域模块 | PendingMigration, ExperienceLedgerEvent | ✅ |
-| `approval.py` | 域模块 | ApprovalRecord | ✅ |
+| `approval.py` | 域模块 | ApprovalRecord（可空 `chat_id` 与独立可空带索引 `task_id`：看板任务权限审批固定 `chat_id=NULL, task_id=task.task_id`） | ✅ |
 | `notification.py` | 域模块 | SystemNotification | ✅ |
 | `assessment_import.py` | 域模块 | AssessmentImportLedger（评估导入幂等台账，`project_id+artifact_version_id` 唯一约束） | ✅ |
 | `assessment_import_metric.py` | 域模块 | AssessmentImportMetricEvent（评估导入漏斗观测事件：attempt/success/fail/dropped，含 `surface`、`trigger`、`failure_reason` 口径） | ✅ |

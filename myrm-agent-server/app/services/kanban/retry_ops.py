@@ -21,6 +21,7 @@ from myrm_agent_harness.toolkits.kanban.types import KanbanTask
 
 from app.core.kanban.adapters import SqlAlchemyKanbanStore
 from app.services.kanban.event_publisher import publish_kanban_event
+from app.services.kanban.task_approvals import withdraw_task_approvals
 
 
 async def retry_task(
@@ -40,10 +41,14 @@ async def retry_task(
         return None
     dispatcher = dispatchers.get(task.board_id)
     if dispatcher:
-        return (await dispatcher.retry_task(task_id, source="human")).task
+        retried = (await dispatcher.retry_task(task_id, source="human")).task
+        if retried is not None:
+            await withdraw_task_approvals(task_id, note="Withdrawn: task was retried")
+        return retried
 
     outcome = await retry_failed_task(store, task_id, source="human")
     if outcome.applied and outcome.task is not None:
+        await withdraw_task_approvals(task_id, note="Withdrawn: task was retried")
         publish_kanban_event(
             outcome.task.board_id,
             task_id,

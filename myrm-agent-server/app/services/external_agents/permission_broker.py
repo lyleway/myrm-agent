@@ -4,7 +4,8 @@
 - myrm_agent_harness.toolkits.acp.types::PermissionRequest, PermissionVerdict (POS: 外部 Agent 委托协议：权限请求与裁决)
 - myrm_agent_harness.api::escape_invisible_unicode, redact_field_text, redact_nested (POS: 展示给人的参数先转义不可见字符再脱敏)
 - app.services.approvals.registry::ApprovalRegistry (POS: 统一审批注册与唤醒中枢)
-- app.services.approvals.external_agent_permission::ACTION_TYPE, NO_ANSWER_MESSAGE, RULE_OFFER_KEY, note_of, pending_permission_answers, rule_granted, verdict_of (POS: 审批决定交还给等待它的回合，及其常驻规则的提议与授予)
+- app.services.approvals.external_agent_permission::ACTION_TYPE, NO_ANSWER_MESSAGE, RULE_OFFER_KEY, TASK_RUN_INACTIVE_MESSAGE, note_of, pending_permission_answers, rule_granted, verdict_of (POS: 审批决定交还给等待它的回合，及其常驻规则的提议与授予)
+- app.services.approvals.task_approval::bind_task_approval (POS: 任务权限审批的任务/运行/原请求绑定)
 - .permission_rules::ChatPermissionRules, shown_whole (POS: 一个聊天的常驻规则，及一个请求是否整体展示给了人)
 
 [OUTPUT]
@@ -38,12 +39,14 @@ from app.services.approvals.external_agent_permission import (
     ACTION_TYPE,
     NO_ANSWER_MESSAGE,
     RULE_OFFER_KEY,
+    TASK_RUN_INACTIVE_MESSAGE,
     note_of,
     pending_permission_answers,
     rule_granted,
     verdict_of,
 )
 from app.services.approvals.registry import ApprovalRegistry
+from app.services.approvals.task_approval import bind_task_approval
 
 from .permission_rules import shown_whole
 
@@ -122,6 +125,8 @@ class ChatPermissionBroker:
     ttl_seconds: float = DECISION_TTL_SECONDS
     subject: str | None = None
     rules: ChatPermissionRules | None = None
+    task_id: str | None = None
+    task_run_id: str | None = None
 
     async def decide(self, request: PermissionRequest) -> PermissionVerdict:
         rules = self.rules
@@ -136,6 +141,8 @@ class ChatPermissionBroker:
         offer = candidate if candidate is not None and shown_whole(candidate, request, payload) else None
         if offer is not None:
             payload[RULE_OFFER_KEY] = offer.offer()
+        if self.task_id is not None:
+            payload = bind_task_approval(payload, task_id=self.task_id, run_id=self.task_run_id)
         record = await ApprovalRegistry.create_approval(
             agent_id=self.agent_id,
             action_type=ACTION_TYPE,
@@ -143,6 +150,7 @@ class ChatPermissionBroker:
             reason=f"{request.agent}: {payload['title']}",
             severity="high" if request.kind in _HIGH_RISK_KINDS else "warning",
             chat_id=self.chat_id,
+            task_id=self.task_id,
             expires_at=datetime.now(timezone.utc) + timedelta(seconds=self.ttl_seconds),
         )
         verdict = await self._answer_of(record, request)
@@ -156,9 +164,11 @@ class ChatPermissionBroker:
             # A decision made while the request was still being announced (a slow channel push) found nobody waiting.
             decided = await ApprovalRegistry.get_approval(record.id)
             if decided is not None and decided.status != "PENDING":
-                return verdict_of(decided.status, note_of(decided))
+                verdict = verdict_of(decided.status, note_of(decided))
+                return await self._confirm_before_execution(decided.id, verdict)
             async with asyncio.timeout(self.ttl_seconds):
-                return await answered
+                verdict = await answered
+                return await self._confirm_before_execution(record.id, verdict)
         except TimeoutError:
             logger.info("external_agent_permission_unanswered approval=%s agent=%s", record.id, request.agent)
             await _withdraw(record.id, status="TIMEOUT", note="Auto-Rejected: no answer in time")
@@ -169,6 +179,17 @@ class ChatPermissionBroker:
             raise
         finally:
             self.answers.forget(record.id)
+
+    async def _confirm_before_execution(self, approval_id: str, verdict: PermissionVerdict) -> PermissionVerdict:
+        """Re-check a task approval's bound run after the decision was persisted and before the agent executes it."""
+        if not verdict.allowed or self.task_id is None:
+            return verdict
+        if await ApprovalRegistry.task_approval_active(approval_id):
+            return verdict
+        logger.warning(
+            "external_agent_permission_inactive_before_execution approval=%s task=%s", approval_id, self.task_id
+        )
+        return PermissionVerdict(allowed=False, message=TASK_RUN_INACTIVE_MESSAGE)
 
 
 async def _rule_taken(approval_id: str) -> bool:

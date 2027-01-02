@@ -61,6 +61,10 @@ def _stub_payload(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.remote_access.mobile_hub_payload.build_recent_sessions",
         AsyncMock(return_value=[]),
     )
+    monkeypatch.setattr(
+        "app.remote_access.mobile_hub_payload.count_pending_task_approvals",
+        AsyncMock(return_value=0),
+    )
 
 
 @pytest.mark.asyncio

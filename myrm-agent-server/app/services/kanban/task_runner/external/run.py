@@ -7,7 +7,7 @@
 - app.ai_agents.general_agent.external_agents::build_runtime_pool, resolve_external_agent_backends (POS: the agents a pool can run, the pool every delegating entry builds)
 - app.core.channel_bridge.config_loader::load_user_configs (POS: the user's external agents and security policy)
 - app.services.external_agents.delegation::stage_images, delegation_prompt, stream_direct_delegate (POS: one external agent turn, as the chat's direct delegation runs it)
-- app.services.external_agents.permission_broker::ChatPermissionBroker (POS: a person decides the agent's requests through the approval pipeline)
+- app.services.external_agents.permission_broker::ChatPermissionBroker (POS: a person decides the agent's requests through the approval pipeline; task requests bind task_id, never chat_id)
 - app.services.external_agents.cli_session_store::TaskCliSessionStore (POS: the agent's CLI session ids, kept on the task row)
 - app.services.external_agents.runtime_pool_registry::close_runtime_pool_bounded (POS: bounded teardown of a pool)
 - task_runner.usage::record_run_usage (POS: leaves the run's token usage on the stored task)
@@ -151,7 +151,12 @@ async def _run_turn(
     stop = CancellationToken(request_id=task.task_id)
     watch = UnansweredWatch(
         ChatPermissionBroker(
-            agent_id=task.agent_id or _MEMORY_AGENT_ID, chat_id=task.task_id, workspace=workspace, subject=task.title
+            agent_id=task.agent_id or _MEMORY_AGENT_ID,
+            chat_id=None,
+            task_id=task.task_id,
+            task_run_id=await _active_run_id(store, task.task_id),
+            workspace=workspace,
+            subject=task.title,
         ),
         stop,
     )
@@ -178,6 +183,19 @@ async def _run_turn(
     finally:
         await record_run_usage(store, task.task_id, usage=fold.usage, cost_usd=None)
     return external_outcome(fold, unanswered=watch.unanswered, spans_repos=bool(roots))
+
+
+async def _active_run_id(store: KanbanStore, task_id: str) -> str | None:
+    """The active run a task's permission approvals bind to; older finished runs are never current."""
+    try:
+        runs = await store.list_runs(task_id)
+    except Exception:
+        logger.warning("Could not read the active run of task %s", task_id[:8], exc_info=True)
+        return None
+    for run in reversed(runs):
+        if not run.is_finished:
+            return run.run_id
+    return None
 
 
 async def _show_progress(store: KanbanStore, task: KanbanTask, note: str) -> None:
