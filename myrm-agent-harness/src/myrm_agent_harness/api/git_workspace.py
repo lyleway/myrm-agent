@@ -9,7 +9,7 @@
 - head_branch / unfinished_operation: HEAD and in-progress git operation probes
 - initialize_worktree / SetupSpec / SetupResult: prepare a new worktree
 - repository_status / change_diffs / commits_ahead / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
-- commit_all / commit_paths / commit_if_dirty / land_branch / merge_lock: commits and sandboxed landing
+- commit_all / commit_paths / commit_if_dirty / land_branch / recover_interrupted_landing / merge_lock: commits and sandboxed landing
 - resolve_push_target / push_branch / create_pull_request: delivery, with DeliveryError / DeliveryFailure / PushTarget /
   PullRequestResult / CommitResult
 - run_git / git_environment / ProcessResult: one hardened command with bounded output, for a host's own read-only git
@@ -60,6 +60,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     merge_lock,
     prune_worktrees,
     push_branch,
+    recover_interrupted_landing,
     remove_worktree,
     repository_status,
     resolve_push_target,
@@ -107,6 +108,7 @@ __all__ = [
     "merge_lock",
     "prune_worktrees",
     "push_branch",
+    "recover_interrupted_landing",
     "remove_worktree",
     "repository_status",
     "resolve_push_target",

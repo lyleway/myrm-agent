@@ -15,7 +15,7 @@
   unused_branch_name / branch_only_commits / head_only_commits / prune_worktrees: linked worktrees and branches
 - head_branch / unfinished_operation: HEAD and in-progress git operation probes
 - commit_all / commit_paths / commit_if_dirty / identity_settings: stage and commit
-- land_branch / LandingResult / LandingStatus: sandboxed merge and advance into a target branch
+- land_branch / recover_interrupted_landing / LandingResult / LandingStatus: sandboxed merge and advance into a target branch
 - repository_status / change_diffs / commits_ahead: what a working tree holds against its branch
 - initialize_worktree: prepare a new worktree
 - resolve_push_target / push_branch / create_pull_request: deliver a branch
@@ -30,7 +30,7 @@ with that user's own credentials. The host decides where worktrees live, who may
 
 from .commit import commit_all, commit_if_dirty, commit_paths, identity_settings
 from .delivery import create_pull_request, push_branch, resolve_push_target
-from .landing import LandingResult, LandingStatus, land_branch
+from .landing import LandingResult, LandingStatus, land_branch, recover_interrupted_landing
 from .operations import head_branch, unfinished_operation
 from .runner import git_environment, merge_lock, run_git
 from .setup import initialize_worktree
@@ -105,6 +105,7 @@ __all__ = [
     "merge_lock",
     "prune_worktrees",
     "push_branch",
+    "recover_interrupted_landing",
     "remove_worktree",
     "repository_status",
     "resolve_push_target",

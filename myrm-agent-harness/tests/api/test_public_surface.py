@@ -187,6 +187,7 @@ _GIT_WORKSPACE_SURFACE = frozenset(
         "merge_lock",
         "prune_worktrees",
         "push_branch",
+        "recover_interrupted_landing",
         "remove_worktree",
         "repository_status",
         "resolve_push_target",

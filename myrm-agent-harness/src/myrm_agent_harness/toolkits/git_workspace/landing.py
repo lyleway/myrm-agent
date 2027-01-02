@@ -10,6 +10,7 @@
 [OUTPUT]
 - LandingStatus: landed / noop / conflict / refused
 - LandingResult: outcome status, conflict file list, merge commit SHA, and log-facing refusal reason
+- recover_interrupted_landing: restore a task worktree left detached by an interrupted landing
 - land_branch: recover interrupted landing state, merge inside the task worktree, and advance the target ref safely
 
 [POS]
@@ -31,7 +32,7 @@ from .runner import run_git
 from .types import DEFAULT_IDENTITY, MESSAGE_CHARS, GitIdentity
 from .worktree import head_only_commits, is_valid_branch_name
 
-__all__ = ["LandingResult", "LandingStatus", "land_branch"]
+__all__ = ["LandingResult", "LandingStatus", "land_branch", "recover_interrupted_landing"]
 
 logger = logging.getLogger(__name__)
 
@@ -92,63 +93,84 @@ async def _restore_task_branch(worktree_path: str, task_branch: str) -> None:
         logger.warning("Failed to restore task branch %s in %s: %s", task_branch, worktree_path, res.stderr.strip())
 
 
-async def _recover_interrupted(worktree_path: str, task_branch: str, subject: str) -> None:
-    """Recover the three interrupted landing states left in the task worktree; leave foreign states untouched."""
-    if await head_branch(worktree_path) is not None:
+async def recover_interrupted_landing(worktree_path: str, task_branch: str, message: str) -> None:
+    """Recover the three interrupted landing states left in the task worktree; leave foreign states untouched.
+
+    Safe to call before ``commit_if_dirty`` so an interrupted ``MERGE_HEAD`` conflict or an unadvanced merge commit on
+    a detached HEAD returns to *task_branch* instead of being blocked by auto-commit.
+    """
+    subject = message.splitlines()[0].strip() if message.strip() else ""
+    if not subject or not is_valid_branch_name(task_branch):
         return
-    op = await unfinished_operation(worktree_path)
-    if op == "MERGE_HEAD":
-        msg_path = await _git_path(worktree_path, "MERGE_MSG")
-        if _read_first_line(msg_path) != subject:
+    try:
+        if await head_branch(worktree_path) is not None:
             return
-        await run_git(("merge", "--abort"), cwd=worktree_path, timeout=15)
-        await _restore_task_branch(worktree_path, task_branch)
-        return
-    if op is not None or not await _is_clean(worktree_path):
-        return
-    parents_res = await run_git(("rev-list", "--parents", "-1", "HEAD"), cwd=worktree_path, timeout=10)
-    subj_res = await run_git(("log", "-1", "--format=%s", "HEAD"), cwd=worktree_path, timeout=10)
-    task_tip = await _rev_parse_ref(worktree_path, f"refs/heads/{task_branch}")
-    parts = parents_res.stdout.strip().split()
-    if (
-        parents_res.returncode == 0
-        and len(parts) == 3
-        and task_tip is not None
-        and parts[2] == task_tip
-        and subj_res.returncode == 0
-        and subj_res.stdout.strip() == subject
-    ):
-        await _restore_task_branch(worktree_path, task_branch)
-        return
-    if await head_only_commits(worktree_path) == 0:
-        await _restore_task_branch(worktree_path, task_branch)
+        op = await unfinished_operation(worktree_path)
+        if op == "MERGE_HEAD":
+            msg_path = await _git_path(worktree_path, "MERGE_MSG")
+            if _read_first_line(msg_path) != subject:
+                return
+            aborted = await run_git(("merge", "--abort"), cwd=worktree_path, timeout=15)
+            if aborted.returncode != 0:
+                logger.warning("Failed to abort interrupted merge in %s: %s", worktree_path, aborted.stderr.strip())
+                return
+            await _restore_task_branch(worktree_path, task_branch)
+            return
+        if op is not None or not await _is_clean(worktree_path):
+            return
+        parents_res = await run_git(("rev-list", "--parents", "-1", "HEAD"), cwd=worktree_path, timeout=10)
+        subj_res = await run_git(("log", "-1", "--format=%s", "HEAD"), cwd=worktree_path, timeout=10)
+        task_tip = await _rev_parse_ref(worktree_path, f"refs/heads/{task_branch}")
+        parts = parents_res.stdout.strip().split()
+        if (
+            parents_res.returncode == 0
+            and len(parts) == 3
+            and task_tip is not None
+            and parts[2] == task_tip
+            and subj_res.returncode == 0
+            and subj_res.stdout.strip() == subject
+        ):
+            await _restore_task_branch(worktree_path, task_branch)
+            return
+        if await head_only_commits(worktree_path) == 0:
+            await _restore_task_branch(worktree_path, task_branch)
+    except OSError as exc:
+        logger.warning("Could not recover interrupted landing in %s: %s", worktree_path, exc)
 
 
 async def _target_checkout_state(repo_dir: str, target_branch: str) -> tuple[bool, str | None]:
-    """Return ``(busy, checked_out_wt)`` for *target_branch* across every linked worktree.
+    """Return ``(busy, checked_out_wt)`` for *target_branch* across every live linked worktree.
 
-    ``git worktree list`` reports rebasing or bisecting worktrees as detached, so inspect each worktree's
-    ``rebase-merge/head-name``, ``rebase-apply/head-name``, and ``BISECT_START`` explicitly.
+    ``git worktree list`` reports rebasing or bisecting worktrees as detached, so inspect each live worktree's
+    ``rebase-merge/head-name``, ``rebase-apply/head-name``, and ``BISECT_START`` explicitly. Prunable entries or
+    directories already removed from disk are skipped so an unrelated stale worktree cannot block the whole repository.
     """
     listed = await run_git(("worktree", "list", "--porcelain"), cwd=repo_dir, timeout=10)
     if listed.returncode != 0:
         return True, None
     target_ref = f"refs/heads/{target_branch}"
-    worktrees: list[tuple[str, str | None]] = []
+    worktrees: list[tuple[str, str | None, bool]] = []
     current_path: str | None = None
     current_branch: str | None = None
+    current_prunable = False
     for line in [*listed.stdout.splitlines(), ""]:
         if line.startswith("worktree "):
             current_path = line.removeprefix("worktree ")
             current_branch = None
+            current_prunable = False
         elif line.startswith("branch "):
             current_branch = line.removeprefix("branch ")
+        elif line.startswith("prunable"):
+            current_prunable = True
         elif not line and current_path is not None:
-            worktrees.append((current_path, current_branch))
+            worktrees.append((current_path, current_branch, current_prunable))
             current_path = None
             current_branch = None
+            current_prunable = False
     checked_out: str | None = None
-    for wt_path, wt_branch in worktrees:
+    for wt_path, wt_branch, is_prunable in worktrees:
+        if is_prunable or not Path(wt_path).is_dir():
+            continue
         for rel in ("rebase-merge/head-name", "rebase-apply/head-name"):
             if _read_first_line(await _git_path(wt_path, rel)) == target_ref:
                 return True, None
@@ -215,7 +237,7 @@ async def land_branch(
     if not subject:
         return LandingResult(LandingStatus.REFUSED, reason="empty merge message")
     try:
-        await _recover_interrupted(worktree_path, task_branch, subject)
+        await recover_interrupted_landing(worktree_path, task_branch, message)
         if await head_branch(worktree_path) != task_branch:
             return LandingResult(LandingStatus.REFUSED, reason="worktree HEAD is not on task branch")
         if (op := await unfinished_operation(worktree_path)) is not None:

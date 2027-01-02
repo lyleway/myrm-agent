@@ -119,3 +119,10 @@ async def test_push_branch_rejects_lfs_on_any_branch_before_network(
         await push_branch(str(repo))
 
     assert raised.value.reason is DeliveryFailure.LFS_UNSUPPORTED
+
+
+async def test_single_long_line_past_byte_cap_is_bounded(repo: Path) -> None:
+    padding = "a" * (1024 * 1024 + 64)
+    _commit_attr(repo, ".gitattributes", f"{padding} filter=lfs\n")
+
+    assert await tracks_lfs(str(repo)) is False

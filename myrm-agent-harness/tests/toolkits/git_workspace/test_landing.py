@@ -268,6 +268,22 @@ async def test_concurrent_eight_way_cas_landing_never_drops_commits(repo: Path, 
         assert _out(tasks[i][0], "symbolic-ref", "--short", "HEAD") == f"lane-{i}"
 
 
+async def test_prunable_unrelated_worktree_does_not_block_landing(repo: Path, tmp_path: Path) -> None:
+    import shutil
+
+    stale = await _task_wt(repo, tmp_path, "stale-gone")
+    shutil.rmtree(stale)
+    assert "prunable" in _out(repo, "worktree", "list", "--porcelain")
+
+    wt = await _task_wt(repo, tmp_path, "task-ok")
+    _commit(wt, "ok.txt", "ok\n", "ok")
+
+    res = await land_branch(str(repo), str(wt), "task-ok", "main", "Merge task-ok")
+
+    assert res.status is LandingStatus.LANDED
+    assert (repo / "ok.txt").read_text(encoding="utf-8") == "ok\n"
+
+
 async def test_interrupted_landing_recovery_and_foreign_state_refusal(repo: Path, tmp_path: Path) -> None:
     msg = "Merge kanban task t1"
     # Case 1: detached clean at target tip (no head-only commits)

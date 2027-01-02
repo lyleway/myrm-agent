@@ -547,3 +547,49 @@ async def test_create_worktree_cuts_from_head_when_target_branch_missing(git_rep
 
     assert isinstance(wt, str)
     assert (Path(wt) / "main-only.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_merge_task_worktree_recovers_interrupted_landing_states(git_repo: Path) -> None:
+    # 1. Interrupted MERGE_HEAD conflict whose MERGE_MSG matches the task's merge subject.
+    store = InMemoryKanbanStore()
+    task_a = await _seed_task(store, task_id="trecovAA", base=str(git_repo), branch="main")
+    wt_a = Path(str(await create_worktree(str(git_repo), "main", task_a.task_id)))
+    (wt_a / "ra.txt").write_text("ra\n", encoding="utf-8")
+    _commit_in(wt_a, "task a")
+    _run_git(wt_a, "checkout", "-q", "--detach", "main")
+    git_dir_a = Path(_run_git(wt_a, "rev-parse", "--path-format=absolute", "--git-dir").stdout.strip())
+    (git_dir_a / "MERGE_HEAD").write_text(_run_git(wt_a, "rev-parse", "main-trecovAA").stdout)
+    (git_dir_a / "MERGE_MSG").write_text(f"Merge kanban task {task_a.task_id[:8]}\n\nConflicts:\n\tx\n")
+    (wt_a / "ra.txt").write_text("conflict\n", encoding="utf-8")
+    _run_git(wt_a, "add", "ra.txt")
+
+    assert await merge_task_worktree(store, task_a) == (True, [])
+    assert (git_repo / "ra.txt").read_text(encoding="utf-8") == "ra\n"
+    assert not wt_a.exists()
+
+    # 2. Merge commit created on detached HEAD before advancing target or restoring task branch.
+    task_b = await _seed_task(store, task_id="trecovBB", base=str(git_repo), branch="main")
+    wt_b = Path(str(await create_worktree(str(git_repo), "main", task_b.task_id)))
+    (wt_b / "rb.txt").write_text("rb\n", encoding="utf-8")
+    _commit_in(wt_b, "task b")
+    _run_git(wt_b, "checkout", "-q", "--detach", "main")
+    _run_git(wt_b, "merge", "--no-ff", "-m", f"Merge kanban task {task_b.task_id[:8]}", "main-trecovBB")
+
+    assert await merge_task_worktree(store, task_b) == (True, [])
+    assert (git_repo / "rb.txt").read_text(encoding="utf-8") == "rb\n"
+    assert not wt_b.exists()
+
+    # 3. Foreign MERGE_HEAD with a different MERGE_MSG is NOT aborted or landed.
+    task_c = await _seed_task(store, task_id="trecovCC", base=str(git_repo), branch="main")
+    wt_c = Path(str(await create_worktree(str(git_repo), "main", task_c.task_id)))
+    (wt_c / "rc.txt").write_text("rc\n", encoding="utf-8")
+    _commit_in(wt_c, "task c")
+    _run_git(wt_c, "checkout", "-q", "--detach", "main")
+    git_dir_c = Path(_run_git(wt_c, "rev-parse", "--path-format=absolute", "--git-dir").stdout.strip())
+    (git_dir_c / "MERGE_HEAD").write_text(_run_git(wt_c, "rev-parse", "main-trecovCC").stdout)
+    (git_dir_c / "MERGE_MSG").write_text("User manual merge\n")
+
+    assert await merge_task_worktree(store, task_c) == (False, [])
+    assert (git_dir_c / "MERGE_HEAD").exists()
+    assert wt_c.exists()

@@ -35,6 +35,7 @@ from myrm_agent_harness.api.git_workspace import (
     is_valid_branch_name,
     land_branch,
     merge_lock,
+    recover_interrupted_landing,
     run_git,
 )
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
@@ -258,6 +259,9 @@ async def _merge_task_worktree_locked(
         )
         return False, []
 
+    merge_message = f"Merge kanban task {task.task_id[:8]}"
+    await recover_interrupted_landing(path, unique_branch, merge_message)
+
     if not await commit_if_dirty(path, message=f"Auto-commit kanban task {task.task_id[:8]}", identity=AGENT_IDENTITY):
         logger.warning(
             "Cannot commit dirty worktree %s for task %s; merge skipped, worktree preserved for manual handling",
@@ -271,7 +275,7 @@ async def _merge_task_worktree_locked(
         path,
         unique_branch,
         branch,
-        f"Merge kanban task {task.task_id[:8]}",
+        merge_message,
         identity=AGENT_IDENTITY,
     )
     if outcome.status is LandingStatus.CONFLICT:

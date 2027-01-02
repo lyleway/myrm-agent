@@ -33,16 +33,13 @@ def _file_tracks_lfs(path: Path, *, containment_root: Path | None) -> bool:
             return False
         if not resolved.is_file():
             return False
-        total = 0
-        with resolved.open("r", encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                total += len(line)
-                if total > _MAX_ATTR_BYTES:
-                    break
-                if line.lstrip().startswith("#"):
-                    continue
-                if _LFS_FILTER.search(line):
-                    return True
+        with resolved.open("rb") as handle:
+            content = handle.read(_MAX_ATTR_BYTES)
+        for line in content.decode("utf-8", errors="replace").splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            if _LFS_FILTER.search(line):
+                return True
     except OSError:
         return False
     return False
