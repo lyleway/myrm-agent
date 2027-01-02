@@ -1,9 +1,22 @@
 package com.myrmagent.mobile.session
 
-data class ChatEvent(
+enum class ChatRole {
+    USER,
+    ASSISTANT,
+}
+
+data class ChatLine(
     val id: Long,
-    val type: String,
+    val role: ChatRole,
     val text: String,
+    val streaming: Boolean = false,
+)
+
+data class ChatToolProgress(
+    val id: String,
+    val label: String,
+    val status: String,
+    val detail: String? = null,
 )
 
 enum class StreamStatus {
@@ -16,10 +29,19 @@ enum class StreamStatus {
 
 data class ChatUiState(
     val chatId: String? = null,
-    val events: List<ChatEvent> = emptyList(),
+    val lines: List<ChatLine> = emptyList(),
+    val toolProgress: List<ChatToolProgress> = emptyList(),
+    val actionMode: String = "agent",
+    val agentId: String? = null,
     val status: StreamStatus = StreamStatus.IDLE,
     val statusDetail: String? = null,
     val error: String? = null,
+    val historyError: String? = null,
+    val loadingHistory: Boolean = false,
+    val loadingOlder: Boolean = false,
+    val hasMoreHistory: Boolean = false,
+    val nextCursor: String? = null,
+    val streaming: Boolean = false,
     val turnRunning: Boolean = false,
     val awaitingApproval: Boolean = false,
 )

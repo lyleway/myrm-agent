@@ -31,7 +31,7 @@ class ChatApiInteropTest {
             )
         manager.start()
         manager.pairHost(
-            "cloud",
+            "server",
             pairingLink(server.baseUrl, server.desktopPublicKeyB64, server.mintToken("mobile_hub_list")),
         )
         return manager

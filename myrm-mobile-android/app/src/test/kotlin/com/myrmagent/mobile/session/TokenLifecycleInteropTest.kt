@@ -27,7 +27,7 @@ class TokenLifecycleInteropTest {
                 clientFactory = { record, credentials -> MobileClient(record.toProfile(), credentials) },
             )
         manager.start()
-        manager.pairHost("cloud", pairingLink(server.baseUrl, server.desktopPublicKeyB64, token))
+        manager.pairHost("server", pairingLink(server.baseUrl, server.desktopPublicKeyB64, token))
         return manager
     }
 
@@ -78,14 +78,14 @@ class TokenLifecycleInteropTest {
         try {
             manager = managerFor(server, hubToken, store)
             val session = manager.activeSession.value ?: error("active session missing")
-            val vault = HostTokenVault(store, "cloud")
+            val vault = HostTokenVault(store, "server")
             assertEquals(hubToken, vault.savedHubToken())
 
             val hub = runBlocking { session.loadHub() }
             assertEquals("chat-live", hub.activeSessions.first().chatId)
             val options = runBlocking { manager.loadSpawnOptions() } ?: error("spawn options missing")
             assertEquals(listOf("proj-1"), options.projects.map { it.id })
-            assertEquals(listOf("proj-1"), manager.roster.find("cloud")!!.projects.map { it.id })
+            assertEquals(listOf("proj-1"), manager.roster.find("server")!!.projects.map { it.id })
 
             val spawned = runBlocking { manager.spawnSession("agent-1", "proj-1", "hello") }
             assertEquals("chat-spawn-1", spawned.chatId)
@@ -142,7 +142,7 @@ class TokenLifecycleInteropTest {
         try {
             manager = managerFor(server, expired, store)
             val session = manager.activeSession.value ?: error("active session missing")
-            val vault = HostTokenVault(store, "cloud")
+            val vault = HostTokenVault(store, "server")
             assertEquals(expired, vault.savedHubToken())
             val hub = runBlocking { session.loadHub() }
             assertEquals("chat-live", hub.activeSessions.first().chatId)

@@ -34,7 +34,7 @@ class ChatStreamControllerInteropTest {
             )
         manager.start()
         manager.pairHost(
-            "cloud",
+            "server",
             pairingLink(server.baseUrl, server.desktopPublicKeyB64, server.mintToken("mobile_hub_list")),
         )
         return manager
@@ -73,7 +73,7 @@ class ChatStreamControllerInteropTest {
             session.chatController.attach("chat-idle")
             waitFor {
                 session.chatState.value.status == StreamStatus.IDLE &&
-                    session.chatState.value.events.any { it.text.contains("hello") }
+                    session.chatState.value.lines.any { it.text.contains("hello") }
             }
             session.chatController.reset()
             assertNull(session.chatState.value.chatId)
@@ -92,7 +92,7 @@ class ChatStreamControllerInteropTest {
             server.setChatState("chat-running", running = true, attach = "stream")
             session.chatController.attach("chat-running")
             waitFor {
-                session.chatState.value.events.any { it.text.contains("hello") }
+                session.chatState.value.lines.any { it.text.contains("hello") }
             }
             server.setChatState("chat-running", running = false, attach = "404")
             waitFor(6_000) { session.chatState.value.status == StreamStatus.IDLE }
@@ -115,7 +115,7 @@ class ChatStreamControllerInteropTest {
             session.chatController.attach("chat-long")
             waitFor {
                 session.chatState.value.chatId == "chat-long" &&
-                    session.chatState.value.events.any { it.text.contains("first") }
+                    session.chatState.value.lines.any { it.text.contains("first") }
             }
             waitFor { server.streamStats()["active"]!!.jsonPrimitive.int >= 1 }
 
@@ -124,27 +124,27 @@ class ChatStreamControllerInteropTest {
             waitFor {
                 session.chatState.value.chatId == "chat-b" &&
                     session.chatState.value.status == StreamStatus.IDLE &&
-                    session.chatState.value.events.any { it.text.contains("hello") }
+                    session.chatState.value.lines.any { it.text.contains("hello") }
             }
             waitFor(3_000) { server.streamStats()["active"]!!.jsonPrimitive.int == 0 }
             val closedAfterSwitch = server.streamStats()["closed"]!!.jsonPrimitive.int
             assertTrue(closedAfterSwitch >= 1)
             Thread.sleep(350)
             assertEquals("chat-b", session.chatState.value.chatId)
-            assertTrue(session.chatState.value.events.none { it.text.startsWith("late-") })
+            assertTrue(session.chatState.value.lines.none { it.text.contains("late-") })
 
             server.setChatState("chat-long-2", running = true, attach = "long")
             session.chatController.attach("chat-long-2")
             waitFor {
                 session.chatState.value.chatId == "chat-long-2" &&
-                    session.chatState.value.events.any { it.text.contains("first") }
+                    session.chatState.value.lines.any { it.text.contains("first") }
             }
             session.chatController.stop()
             assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
             waitFor(3_000) { server.streamStats()["active"]!!.jsonPrimitive.int == 0 }
             Thread.sleep(350)
             assertEquals(StreamStatus.STOPPED, session.chatState.value.status)
-            assertTrue(session.chatState.value.events.none { it.text.startsWith("late-") })
+            assertTrue(session.chatState.value.lines.none { it.text.contains("late-") })
             assertTrue(server.streamStats()["closed"]!!.jsonPrimitive.int > closedAfterSwitch)
         } finally {
             manager.close()
@@ -248,7 +248,7 @@ class ChatStreamControllerInteropTest {
             session.chatController.attach("chat-stop")
             waitFor {
                 session.chatState.value.chatId == "chat-stop" &&
-                    session.chatState.value.events.any { it.text.contains("first") }
+                    session.chatState.value.lines.any { it.text.contains("first") }
             }
             server.setCancel("slow")
             val started = System.nanoTime()
@@ -268,7 +268,7 @@ class ChatStreamControllerInteropTest {
             session.chatController.attach("chat-fail")
             waitFor {
                 session.chatState.value.chatId == "chat-fail" &&
-                    session.chatState.value.events.any { it.text.contains("first") }
+                    session.chatState.value.lines.any { it.text.contains("first") }
             }
             server.setCancel("500")
             val failure = AtomicReference<Throwable?>(null)

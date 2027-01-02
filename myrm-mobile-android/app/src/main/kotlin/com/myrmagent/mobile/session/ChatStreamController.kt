@@ -24,28 +24,60 @@ import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Incremental SSE consumer for a chat attach stream or an agent-stream turn. Attach reconnects only while the server
- * still reports a running or approval-parked turn; 401/403 stop immediately. Writes/turns are never auto-replayed.
- * Every callback/state update is guarded by the active job and chat id so a cancelled blocking stream can never
- * overwrite a newer chat or revive a stopped state.
+ * Incremental SSE consumer and chat history owner. Attach loads chat metadata and the latest message page before
+ * opening the stream, reconnects only while the server still reports a running or approval-parked turn, and never
+ * replays writes. Every callback/state update is guarded by the active job and chat id so a cancelled blocking stream
+ * can never overwrite a newer chat or revive a stopped state.
  */
 class ChatStreamController(
-    private val api: SecureApiClient,
-    private val scope: CoroutineScope,
+    internal val api: SecureApiClient,
+    internal val scope: CoroutineScope,
     private val onApproval: (ToolApprovalBatchDto, String?) -> Unit,
 ) {
-    private val mutableState = MutableStateFlow(ChatUiState())
+    internal val mutableState = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
-    private var attachJob: Job? = null
-    private var actionJob: Job? = null
-    private var nextEventId: Long = 1L
+    internal var attachJob: Job? = null
+    internal var actionJob: Job? = null
+    internal var historyJob: Job? = null
+    internal var contextChatId: String? = null
+    private var nextLineId: Long = 1L
 
     fun attach(chatId: String) {
-        attachJob?.cancel()
-        actionJob?.cancel()
-        mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING)
-        attachJob = scope.launch { attachLoop(chatId) }
+        cancelBackgroundJobs()
+        contextChatId = null
+        mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING, loadingHistory = true)
+        attachJob =
+            scope.launch {
+                val job = currentCoroutineContext().job
+                this@ChatStreamController.loadChatHistory(chatId, job)
+                ensureCurrent(job, chatId)
+                attachLoop(chatId)
+            }
     }
+
+    fun sendMessage(chatId: String, text: String) = this.runSendMessage(chatId, text)
+
+    fun resolveApproval(
+        chatId: String,
+        resumeValueJson: String,
+        messageId: String?,
+        onOpened: () -> Unit,
+        onResult: (Result<ApprovalResumeOutcome>) -> Unit,
+    ) = this.runResolveApproval(chatId, resumeValueJson, messageId, onOpened, onResult)
+
+    fun loadOlderHistory(chatId: String) = this.runLoadOlderHistory(chatId)
+
+    internal fun historyLines(messages: List<ChatHistoryMessage>): List<ChatLine> =
+        messages.mapNotNull { message ->
+            val role =
+                when (message.role.lowercase()) {
+                    "user" -> ChatRole.USER
+                    "assistant" -> ChatRole.ASSISTANT
+                    else -> return@mapNotNull null
+                }
+            if (message.content.isBlank()) return@mapNotNull null
+            ChatLine(newLineId(), role, message.content)
+        }
 
     private suspend fun attachLoop(chatId: String) {
         var backoffMillis = INITIAL_BACKOFF_MILLIS
@@ -53,9 +85,6 @@ class ChatStreamController(
         while (currentCoroutineContext().isActive) {
             try {
                 ensureCurrent(job, chatId)
-                if (mutableState.value.events.isEmpty()) {
-                    mutableState.update { it.copy(status = StreamStatus.CONNECTING) }
-                }
                 val path = "/api/v1/agents/chat/${encodePathSegment(chatId)}/attach"
                 api.streamEvents("GET", path, tokenScope = TokenScope.CHAT, chatId = chatId) { block ->
                     ensureCurrent(job, chatId)
@@ -65,7 +94,7 @@ class ChatStreamController(
                     mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
                 }
                 ensureCurrent(job, chatId)
-                val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+                val turn = attempt { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
                 ensureCurrent(job, chatId)
                 updateTurn(turn)
                 if (turn?.running == true || turn?.awaitingApproval == true) {
@@ -73,6 +102,7 @@ class ChatStreamController(
                         it.copy(status = StreamStatus.RECONNECTING, statusDetail = "Stream ended; checking turn")
                     }
                 } else {
+                    finishAssistantStreaming()
                     mutableState.update {
                         it.copy(status = StreamStatus.IDLE, statusDetail = "Turn ended", error = null)
                     }
@@ -115,7 +145,7 @@ class ChatStreamController(
                 true
             }
             404 -> {
-                val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+                val turn = attempt { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
                 ensureCurrent(job, chatId)
                 updateTurn(turn)
                 if (turn?.running == true || turn?.awaitingApproval == true) {
@@ -135,11 +165,16 @@ class ChatStreamController(
     }
 
     fun stop() {
-        attachJob?.cancel()
-        actionJob?.cancel()
-        attachJob = null
-        actionJob = null
-        mutableState.update { it.copy(status = StreamStatus.STOPPED, statusDetail = "Stopped") }
+        cancelBackgroundJobs()
+        finishAssistantStreaming()
+        mutableState.update {
+            it.copy(
+                status = StreamStatus.STOPPED,
+                statusDetail = "Stopped",
+                loadingHistory = false,
+                loadingOlder = false,
+            )
+        }
     }
 
     fun reportStopFailure(message: String) {
@@ -149,208 +184,191 @@ class ChatStreamController(
     }
 
     fun reset() {
-        attachJob?.cancel()
-        actionJob?.cancel()
-        attachJob = null
-        actionJob = null
+        cancelBackgroundJobs()
+        contextChatId = null
+        synchronized(this) { nextLineId = 1L }
         mutableState.value = ChatUiState()
     }
 
-    fun sendMessage(chatId: String, text: String) {
-        if (mutableState.value.chatId != null && mutableState.value.chatId != chatId) {
-            attachJob?.cancel()
-            attachJob = null
-            mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING)
-        } else {
-            mutableState.update { it.copy(chatId = chatId, error = null) }
-        }
-        actionJob?.cancel()
-        actionJob =
-            scope.launch {
-                val job = currentCoroutineContext().job
-                try {
-                    ensureCurrent(job, chatId)
-                    val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
-                    ensureCurrent(job, chatId)
-                    updateTurn(turn)
-                    if (turn?.running == true) {
-                        val result = api.steerChat(chatId, text, TokenScope.CHAT)
-                        ensureCurrent(job, chatId)
-                        if (!result.accepted) {
-                            val message = result.message ?: "No active turn accepted the message"
-                            mutableState.update { it.copy(error = message, statusDetail = message) }
-                        } else {
-                            mutableState.update { it.copy(error = null) }
-                        }
-                        return@launch
-                    }
-                    attachJob?.cancel()
-                    attachJob = null
-                    ensureCurrent(job, chatId)
-                    mutableState.update {
-                        it.copy(chatId = chatId, status = StreamStatus.CONNECTING, statusDetail = null, error = null)
-                    }
-                    val body = turnBody(chatId, text = text, resumeValueJson = null, messageId = null)
-                    api.streamEvents(
-                        "POST",
-                        "/api/v1/agents/agent-stream",
-                        body,
-                        tokenScope = TokenScope.CHAT,
-                        chatId = chatId,
-                    ) { block ->
-                        ensureCurrent(job, chatId)
-                        handleBlock(block)
-                        ensureCurrent(job, chatId)
-                        mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
-                    }
-                    ensureCurrent(job, chatId)
-                    mutableState.update { it.copy(status = StreamStatus.IDLE, statusDetail = "Turn stream ended") }
-                    refreshTurn(chatId)
-                    ensureCurrent(job, chatId)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Throwable) {
-                    if (!currentCoroutineContext().isActive || mutableState.value.chatId != chatId) {
-                        throw CancellationException("Chat turn is no longer active")
-                    }
-                    mutableState.update {
-                        it.copy(
-                            status = StreamStatus.STOPPED,
-                            statusDetail = error.message ?: "Send failed",
-                            error = error.message ?: "Send failed",
-                        )
-                    }
-                }
-            }
-    }
-
-    fun resolveApproval(
-        chatId: String,
-        resumeValueJson: String,
-        messageId: String?,
-        onOpened: () -> Unit,
-        onResult: (Result<ApprovalResumeOutcome>) -> Unit,
-    ) {
-        actionJob?.cancel()
+    internal fun cancelBackgroundJobs() {
         attachJob?.cancel()
+        actionJob?.cancel()
+        historyJob?.cancel()
         attachJob = null
-        if (mutableState.value.chatId != null && mutableState.value.chatId != chatId) {
-            mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING)
-        } else {
-            mutableState.update {
-                it.copy(chatId = chatId, status = StreamStatus.CONNECTING, statusDetail = null, error = null)
-            }
-        }
-        actionJob =
-            scope.launch {
-                val job = currentCoroutineContext().job
-                var opened = false
-                try {
-                    ensureCurrent(job, chatId)
-                    val body = turnBody(chatId, text = null, resumeValueJson = resumeValueJson, messageId = messageId)
-                    api.streamEvents(
-                        "POST",
-                        "/api/v1/agents/agent-stream",
-                        body,
-                        tokenScope = TokenScope.CHAT,
-                        chatId = chatId,
-                        onOpened = {
-                            ensureCurrent(job, chatId)
-                            opened = true
-                            onOpened()
-                        },
-                    ) { block ->
-                        ensureCurrent(job, chatId)
-                        handleBlock(block)
-                        ensureCurrent(job, chatId)
-                        mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
-                    }
-                    ensureCurrent(job, chatId)
-                    mutableState.update { it.copy(status = StreamStatus.IDLE, statusDetail = "Approval stream ended") }
-                    refreshTurn(chatId)
-                    ensureCurrent(job, chatId)
-                    onResult(Result.success(ApprovalResumeOutcome.ACCEPTED))
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Throwable) {
-                    if (!currentCoroutineContext().isActive || mutableState.value.chatId != chatId) {
-                        throw CancellationException("Approval stream is no longer active")
-                    }
-                    if (!opened && error is ApiException && error.status == 409) {
-                        mutableState.update {
-                            it.copy(status = StreamStatus.IDLE, statusDetail = "Approval already resolved", error = null)
-                        }
-                        onResult(Result.success(ApprovalResumeOutcome.ALREADY_RESOLVED))
-                        return@launch
-                    }
-                    if (opened) {
-                        mutableState.update {
-                            it.copy(
-                                status = StreamStatus.STOPPED,
-                                statusDetail = "Approval accepted; stream interrupted",
-                                error = error.message ?: "Approval stream interrupted",
-                            )
-                        }
-                        return@launch
-                    }
-                    mutableState.update {
-                        it.copy(
-                            status = StreamStatus.STOPPED,
-                            statusDetail = error.message ?: "Approval failed",
-                            error = error.message ?: "Approval failed",
-                        )
-                    }
-                    onResult(Result.failure(error))
-                }
-            }
+        actionJob = null
+        historyJob = null
     }
 
-    private fun ensureCurrent(job: Job?, chatId: String) {
+    internal fun prepareForChat(chatId: String) {
+        contextChatId = null
+        mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING)
+    }
+
+    internal fun ensureCurrent(job: Job?, chatId: String) {
         if (job?.isActive != true || mutableState.value.chatId != chatId) {
             throw CancellationException("Chat stream is no longer active")
         }
     }
 
-    private suspend fun refreshTurn(chatId: String) {
-        val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
-        if (mutableState.value.chatId == chatId) updateTurn(turn)
-    }
-
-    private fun updateTurn(turn: TurnStateDto?) {
-        if (turn == null) return
-        mutableState.update { it.copy(turnRunning = turn.running, awaitingApproval = turn.awaitingApproval) }
-    }
-
-    private fun handleBlock(block: String) {
+    internal fun handleBlock(block: String) {
         when (val parsed = SseEventParser.parse(block)) {
-            is ParsedSseEvent.Summary -> append(parsed.type, parsed.text)
+            is ParsedSseEvent.Summary -> {
+                if (parsed.type in TEXT_EVENT_TYPES) appendAssistantText(parsed.text)
+            }
             is ParsedSseEvent.Approval -> onApproval(parsed.batch, parsed.messageId)
+            is ParsedSseEvent.Snapshot -> applySnapshot(parsed)
+            ParsedSseEvent.MessageEnd -> finishAssistantStreaming()
+            ParsedSseEvent.Cancelled -> {
+                finishAssistantStreaming()
+                mutableState.update { it.copy(statusDetail = "Cancelled") }
+            }
+            is ParsedSseEvent.ToolProgress -> applyToolProgress(parsed)
+            is ParsedSseEvent.Error -> {
+                finishAssistantStreaming()
+                mutableState.update { it.copy(error = parsed.message, statusDetail = parsed.message) }
+            }
             ParsedSseEvent.Ignore -> Unit
         }
     }
 
-    private fun append(type: String, text: String) {
+    internal fun appendAssistantText(text: String) {
+        if (text.isEmpty()) return
         mutableState.update { current ->
-            val event = ChatEvent(nextEventId++, type, text)
-            current.copy(events = (current.events + event).takeLast(MAX_EVENTS))
+            val last = current.lines.lastOrNull()
+            val lines =
+                if (last != null && last.role == ChatRole.ASSISTANT && last.streaming) {
+                    current.lines.dropLast(1) + last.copy(text = last.text + text)
+                } else {
+                    current.lines + ChatLine(newLineId(), ChatRole.ASSISTANT, text, streaming = true)
+                }
+            current.copy(lines = lines, streaming = true)
         }
     }
 
-    private fun turnBody(chatId: String, text: String?, resumeValueJson: String?, messageId: String?): String =
-        buildJsonObject {
+    internal fun appendUserLine(text: String): Long {
+        val id = newLineId()
+        mutableState.update { current -> current.copy(lines = current.lines + ChatLine(id, ChatRole.USER, text)) }
+        return id
+    }
+
+    internal fun removeLine(id: Long) {
+        mutableState.update { current -> current.copy(lines = current.lines.filterNot { it.id == id }) }
+    }
+
+    private fun applySnapshot(snapshot: ParsedSseEvent.Snapshot) {
+        mutableState.update { current ->
+            val last = current.lines.lastOrNull()
+            val lines =
+                if (snapshot.content.isNotEmpty()) {
+                    if (last != null && last.role == ChatRole.ASSISTANT && last.streaming) {
+                        current.lines.dropLast(1) + last.copy(text = snapshot.content)
+                    } else {
+                        current.lines + ChatLine(newLineId(), ChatRole.ASSISTANT, snapshot.content, streaming = true)
+                    }
+                } else {
+                    current.lines
+                }
+            current.copy(
+                lines = lines,
+                toolProgress =
+                    if (snapshot.progress.isNotEmpty()) {
+                        snapshot.progress.takeLast(MAX_PROGRESS)
+                    } else {
+                        current.toolProgress
+                    },
+                streaming = true,
+            )
+        }
+    }
+
+    private fun applyToolProgress(progress: ParsedSseEvent.ToolProgress) {
+        mutableState.update { current ->
+            val index = current.toolProgress.indexOfFirst { it.id == progress.id }
+            val updated =
+                if (index >= 0) {
+                    current.toolProgress.mapIndexed { itemIndex, item ->
+                        if (itemIndex == index) {
+                            item.copy(
+                                label = progress.label.ifBlank { item.label },
+                                status = progress.status,
+                                detail = progress.detail ?: item.detail,
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                } else {
+                    current.toolProgress + ChatToolProgress(progress.id, progress.label, progress.status, progress.detail)
+                }
+            current.copy(toolProgress = updated.takeLast(MAX_PROGRESS))
+        }
+    }
+
+    internal fun finishAssistantStreaming() {
+        mutableState.update { current ->
+            current.copy(
+                lines = current.lines.map { if (it.streaming) it.copy(streaming = false) else it },
+                streaming = false,
+            )
+        }
+    }
+
+    internal suspend fun refreshTurn(chatId: String) {
+        val turn = attempt { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+        if (mutableState.value.chatId == chatId) updateTurn(turn)
+    }
+
+    internal suspend fun ensureChatContext(chatId: String) {
+        if (contextChatId == chatId) return
+        val detail = attempt { api.getChatDetail(chatId, TokenScope.CHAT) }.getOrNull() ?: return
+        contextChatId = chatId
+        if (mutableState.value.chatId == chatId) {
+            mutableState.update { it.copy(actionMode = detail.actionMode, agentId = detail.agentId) }
+        }
+    }
+
+    internal fun updateTurn(turn: TurnStateDto?) {
+        if (turn == null) return
+        mutableState.update { it.copy(turnRunning = turn.running, awaitingApproval = turn.awaitingApproval) }
+    }
+
+    internal fun turnBody(
+        chatId: String,
+        text: String?,
+        resumeValueJson: String?,
+        messageId: String?,
+    ): String {
+        val state = mutableState.value
+        val actionMode = if (state.chatId == chatId) state.actionMode else "agent"
+        val agentId = if (state.chatId == chatId) state.agentId else null
+        return buildJsonObject {
             put("message_id", messageId?.takeIf { it.isNotBlank() } ?: "r-${UUID.randomUUID()}")
             put("chat_id", chatId)
             put("query", text ?: "")
-            put("action_mode", "agent")
+            put("action_mode", actionMode)
             put("timezone", TimeZone.getDefault().id)
+            if (!agentId.isNullOrBlank()) put("agent_id", agentId)
             if (resumeValueJson != null) {
                 put("resume_value", Json.parseToJsonElement(resumeValueJson))
             }
         }.toString()
+    }
+
+    internal fun newLineId(): Long = synchronized(this) { nextLineId++ }
+
+    internal suspend fun <T> attempt(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
 
     private companion object {
-        const val MAX_EVENTS = 200
+        const val MAX_PROGRESS = 8
         const val INITIAL_BACKOFF_MILLIS = 2_000L
         const val MAX_BACKOFF_MILLIS = 15_000L
+        val TEXT_EVENT_TYPES = setOf("text", "delta", "token", "message", "assistant_message")
     }
 }

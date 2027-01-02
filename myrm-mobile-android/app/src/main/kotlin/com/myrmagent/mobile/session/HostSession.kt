@@ -111,6 +111,9 @@ class HostSession private constructor(
         decision: ExternalApprovalDecision,
     ): Boolean = api.resolveChatApproval(chatId, approvalId, decision, TokenScope.CHAT)
 
+    suspend fun loadTakeoverSnapshot(chatId: String): TakeoverSnapshotUi? =
+        api.getTakeoverSnapshot(chatId, TokenScope.CHAT)
+
     override fun close() {
         chatController.reset()
         approvalMessageIds.clear()

@@ -186,7 +186,7 @@ suspend fun SecureApiClient.triggerCronJob(id: String) {
     cronEnsureOk(opened)
 }
 
-private fun ensureOk(response: OpenedResponse) {
+internal fun ensureOk(response: OpenedResponse) {
     val status = response.status.toInt()
     if (status !in 200..299) {
         throw ApiException(status, "HTTP $status: ${SecureApiClient.bodyText(response).take(240)}", response.kind)
@@ -203,11 +203,7 @@ private fun cronEnsureOk(response: OpenedResponse) {
     ensureOk(response)
 }
 
-private fun stringOf(obj: JsonObject, name: String): String? {
-    val value = obj[name] as? JsonPrimitive ?: return null
-    if (value.isString) return value.content.takeIf { it.isNotEmpty() }
-    return value.toString().takeIf { it != "null" }
-}
+private fun stringOf(obj: JsonObject, name: String): String? = jsonStringField(obj, name)
 
 private fun summarizeApprovalPayload(value: JsonElement?): String {
     val payload = value as? JsonObject ?: return value?.toString()?.take(240) ?: "-"

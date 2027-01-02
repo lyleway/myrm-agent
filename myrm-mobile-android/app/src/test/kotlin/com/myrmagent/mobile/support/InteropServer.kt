@@ -105,6 +105,38 @@ class InteropServer private constructor(
         control("/__test/set_cancel", body)
     }
 
+    fun setChatFixture(
+        chatId: String,
+        actionMode: String? = null,
+        agentId: String? = null,
+        title: String? = null,
+        messages: String? = null,
+    ) {
+        val body =
+            buildJsonObject {
+                put("chat_id", chatId)
+                actionMode?.let { put("action_mode", it) }
+                agentId?.let { put("agent_id", it) }
+                title?.let { put("title", it) }
+                messages?.let { put("messages", Json.parseToJsonElement(it)) }
+            }.toString()
+        control("/__test/set_chat_fixture", body)
+    }
+
+    fun setTakeover(mode: String = "404", payload: String? = null) {
+        val body =
+            buildJsonObject {
+                put("mode", mode)
+                payload?.let { put("payload", Json.parseToJsonElement(it)) }
+            }.toString()
+        control("/__test/set_takeover", body)
+    }
+
+    fun setRelayLanding(mode: String) {
+        val body = buildJsonObject { put("mode", mode) }.toString()
+        control("/__test/set_relay_landing", body)
+    }
+
     fun streamStats(): JsonObject = controlGet("/__test/stream_stats")
 
     fun recorded(): JsonObject = controlGet("/__test/recorded")

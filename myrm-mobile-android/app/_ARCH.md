@@ -18,8 +18,8 @@ Android 应用模块配置与源码根。应用命名空间/Application ID 固�
 
 | 文件 | 职责 |
 |------|------|
-| `build.gradle.kts` | Android 模块配置、依赖（OkHttp、JNA AAR/测试 JAR、Coroutines、Serialization、Compose Material 3、Lifecycle）、生成绑定源集与测试系统属性 |
-| `src/main/AndroidManifest.xml` | `INTERNET` 权限、`MainActivity` 启动入口、禁用备份（`allowBackup=false`）、`usesCleartextTraffic=true`（仅服务核心允许的 LAN/Tailscale HTTP profile） |
+| `build.gradle.kts` | Android 模块配置、`buildConfig=true`、依赖（OkHttp、JNA AAR/测试 JAR、Coroutines、Serialization、Compose Material 3、Lifecycle、CameraX、ZXing）、生成绑定源集与测试系统属性 |
+| `src/main/AndroidManifest.xml` | `INTERNET`/`CAMERA` 权限、可选相机 feature、`MainActivity` 启动入口与配对链接 VIEW/SEND Intent 入口、禁用备份（`allowBackup=false`）、`usesCleartextTraffic=true`（仅服务核心允许的 LAN/Tailscale HTTP profile） |
 | `src/main/res/values/strings.xml` | 应用显示名 |
 | `src/main/kotlin/` | 宿主 Kotlin 源码根，见 `src/main/_ARCH.md` |
 | `src/test/kotlin/` | JVM 单测源码根，见 `src/test/_ARCH.md` |

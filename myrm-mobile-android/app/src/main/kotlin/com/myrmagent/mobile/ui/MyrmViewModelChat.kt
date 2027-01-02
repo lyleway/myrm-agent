@@ -30,13 +30,20 @@ fun MyrmViewModel.openChat(chatId: String) {
     mutableChatInput.value = ""
     mutableExternalApprovals.value = ChatApprovalsUiState()
     mutableApprovalNotice.value = null
+    mutableTakeover.value = TakeoverUiState()
     this.attachChat(chatId)
     this.refreshChatApprovalsInternal(chatId)
+    this.refreshTakeoverSnapshot(chatId)
 }
 
 fun MyrmViewModel.attachChat(chatId: String) {
     if (chatId.isBlank()) return
     manager.activeSession.value?.chatController?.attach(chatId)
+}
+
+fun MyrmViewModel.loadOlderHistory(chatId: String) {
+    val target = chatId.ifBlank { currentChatId() ?: return }
+    manager.activeSession.value?.chatController?.loadOlderHistory(target)
 }
 
 fun MyrmViewModel.stopChat() {
@@ -106,6 +113,7 @@ fun MyrmViewModel.spawnChat(
             vm.mutableSelectedChatId.value = spawned.chatId
             vm.mutableChatInput.value = ""
             vm.mutableExternalApprovals.value = ChatApprovalsUiState()
+            vm.mutableTakeover.value = TakeoverUiState()
             vm.refreshChatApprovalsInternal(spawned.chatId)
             vm.sendMessage(spawned.chatId, message.trim())
             onSpawned()

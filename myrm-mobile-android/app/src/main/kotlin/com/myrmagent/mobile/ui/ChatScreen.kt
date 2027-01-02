@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,12 +23,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myrmagent.mobile.session.StreamStatus
 
 @Composable
-fun ChatScreen(viewModel: MyrmViewModel) {
+fun ChatScreen(viewModel: MyrmViewModel, onOpenApprovals: () -> Unit = {}) {
     val chat by viewModel.chat.collectAsStateWithLifecycle()
     val selectedChatId by viewModel.selectedChatId.collectAsStateWithLifecycle()
     val chatInput by viewModel.chatInput.collectAsStateWithLifecycle()
     val approvals by viewModel.approvals.collectAsStateWithLifecycle()
     val external by viewModel.externalApprovals.collectAsStateWithLifecycle()
+    val activeChatId = selectedChatId.trim().ifBlank { chat.chatId.orEmpty() }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -48,7 +48,7 @@ fun ChatScreen(viewModel: MyrmViewModel) {
                 onClick = { viewModel.attachChat(selectedChatId.trim()) },
                 enabled = selectedChatId.isNotBlank(),
             ) {
-                Text("Attach stream")
+                Text("Load / attach")
             }
             OutlinedButton(onClick = { viewModel.stopChat() }) { Text("Stop") }
         }
@@ -56,6 +56,7 @@ fun ChatScreen(viewModel: MyrmViewModel) {
             when {
                 chat.awaitingApproval -> "Awaiting approval"
                 chat.turnRunning -> "Running"
+                chat.streaming -> "Streaming"
                 chat.status == StreamStatus.LIVE -> "Live"
                 else -> null
             }
@@ -81,12 +82,42 @@ fun ChatScreen(viewModel: MyrmViewModel) {
             }
         }
         if (approvals.isNotEmpty() || external.approvals.isNotEmpty()) {
+            PendingApprovalBanner(
+                toolApprovalCount = approvals.sumOf { it.batch.items.size },
+                externalApprovalCount = external.approvals.size,
+                onOpenApprovals = onOpenApprovals,
+            )
+        }
+        if (chat.toolProgress.isNotEmpty()) {
+            ToolProgressCard(chat.toolProgress)
+        }
+        TakeoverPreviewCard(viewModel, activeChatId)
+        if (chat.loadingHistory) {
+            Text("Loading conversation history…", style = MaterialTheme.typography.bodySmall)
+        }
+        if (chat.historyError != null) {
             Text(
-                "${approvals.sumOf { it.batch.items.size }} tool approval item(s) and " +
-                    "${external.approvals.size} external approval(s) waiting in Approvals",
-                color = MaterialTheme.colorScheme.primary,
+                text = chat.historyError ?: "",
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        if (chat.hasMoreHistory && chat.nextCursor != null) {
+            OutlinedButton(
+                onClick = { viewModel.loadOlderHistory(activeChatId) },
+                enabled = !chat.loadingOlder && activeChatId.isNotBlank(),
+            ) {
+                Text(if (chat.loadingOlder) "Loading older messages…" else "Load older messages")
+            }
+        }
+        if (chat.lines.isEmpty() && !chat.loadingHistory) {
+            Text(
+                "No messages yet. Loading a chat fetches its history and the active stream.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        for (line in chat.lines) {
+            ChatBubble(line)
         }
         OutlinedTextField(
             value = chatInput,
@@ -106,18 +137,6 @@ fun ChatScreen(viewModel: MyrmViewModel) {
         }
         if (chat.error != null) {
             Text(chat.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        Text("Stream events (${chat.events.size})", style = MaterialTheme.typography.titleMedium)
-        if (chat.events.isEmpty()) {
-            Text("No events yet. Attach a chat stream to consume SSE frames.", style = MaterialTheme.typography.bodySmall)
-        }
-        for (event in chat.events) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(event.type, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(event.text, style = MaterialTheme.typography.bodySmall)
-                }
-            }
         }
     }
 }

@@ -46,7 +46,7 @@ private data class HostRosterSnapshot(
 )
 
 /**
- * Multi-host roster (default cloud + self-hosted slots, extendable). Only host-supplied project identifiers and labels
+ * Multi-host roster (default self-hosted slot, extendable). Only host-supplied project identifiers and labels
  * are stored; the app never browses or constructs arbitrary host filesystem paths.
  */
 class HostRoster(private val store: KeyValueStore? = null) {
@@ -164,13 +164,6 @@ class HostRoster(private val store: KeyValueStore? = null) {
 
         fun defaultHosts(): List<HostRecord> =
             listOf(
-                HostRecord(
-                    id = "cloud",
-                    label = "Myrm Cloud",
-                    kind = HostKind.CLOUD,
-                    baseUrl = "https://cloud.example",
-                    channel = MobileChannel.PUBLIC_TUNNEL.name,
-                ),
                 HostRecord(
                     id = "server",
                     label = "Self-hosted Server",

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from android_interop_control import register_control_routes
 from android_interop_legacy import register_legacy_routes
+from android_interop_phase2 import register_phase2_routes, scenario_events
 from android_interop_support import (
     CronSlashAliasMiddleware,
     decode_token,
@@ -76,6 +77,7 @@ def build_app(server_root: Path, strict: bool):
     register_legacy_routes(app, state, secret_key, get_e2ee_session_store, E2EECryptoError)
 
     register_control_routes(app, state, get_e2ee_session_store)
+    register_phase2_routes(app, state, require, success)
 
     @app.get("/api/v1/remote-access/mobile/sessions")
     async def mobile_sessions(request: Request) -> Response:
@@ -203,6 +205,8 @@ def build_app(server_root: Path, strict: bool):
                     state["slow_header_disconnects"] = int(state["slow_header_disconnects"]) + 1
                     return JSONResponse(status_code=499, content={"detail": "client disconnected"})
                 await asyncio.sleep(0.05)
+        if mode in ("snapshot", "cancel"):
+            return StreamingResponse(scenario_events(mode), media_type="text/event-stream")
         if mode == "long":
             async def long_events():
                 state["active_long_streams"] = int(state["active_long_streams"]) + 1

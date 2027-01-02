@@ -92,4 +92,9 @@ def initial_state() -> dict[str, object]:
         "slow_header_requests": 0,
         "slow_header_disconnects": 0,
         "cancel_mode": "fast",
+        "chat_details": {},
+        "chat_messages": {},
+        "takeover_mode": "404",
+        "takeover_payload": None,
+        "relay_landing_mode": "ok",
     }

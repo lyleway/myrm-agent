@@ -1,6 +1,8 @@
 package com.myrmagent.mobile.session
 
 import com.myrmagent.mobile.data.StoredProject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.net.URLEncoder
 
 data class SpawnAgentUi(val id: String, val name: String)
@@ -37,3 +39,15 @@ enum class ExternalApprovalDecision(val wire: String) {
 }
 
 fun encodePathSegment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+internal fun jsonStringField(obj: JsonObject, name: String): String? {
+    val value = obj[name] as? JsonPrimitive ?: return null
+    if (value.isString) return value.content.takeIf { it.isNotEmpty() }
+    return value.content.takeIf { it.isNotEmpty() && it != "null" }
+}
+
+internal fun jsonBooleanField(obj: JsonObject, name: String): Boolean? =
+    (obj[name] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+
+internal fun jsonIntField(obj: JsonObject, name: String): Int? =
+    (obj[name] as? JsonPrimitive)?.content?.toIntOrNull()
