@@ -9,12 +9,13 @@
 [OUTPUT]
 - sign_out_of_contexts: clears a website's cookies and origin storage in each context
 - delete_saved_sessions_of: deletes the saved sessions that hold a login of a website, and returns their domains
+- SignOutBlockedError: a context cannot clear its storage because its browser has no DevTools protocol (Firefox)
 
 [POS]
 Used when a credential bound to a website is deleted or bound elsewhere: the login its agents left behind must not
 outlive the binding. Cookies go by the rule a browser sends them by, so a cookie of a parent domain goes too; storage
 goes by origin, and the sessionStorage of the open tabs of that origin is cleared. A context that cannot clear its
-storage (a browser without CDP, such as Firefox) raises, so the caller keeps the credential and can retry.
+storage raises SignOutBlockedError, so the caller keeps the credential and can retry once that browser is closed.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from myrm_agent_harness.toolkits.browser.session.storage_state import origin_of
 from myrm_agent_harness.toolkits.browser.session_vault import CorruptedSessionError
 
 if TYPE_CHECKING:
-    from patchright.async_api import BrowserContext
+    from patchright.async_api import BrowserContext, CDPSession, Page
 
     from myrm_agent_harness.toolkits.browser.session_vault import SessionEntry, SessionVault
 
@@ -37,11 +38,16 @@ if TYPE_CHECKING:
 _ORIGIN_STORAGE_TYPES = "local_storage,indexeddb,cache_storage,service_workers"
 
 
+class SignOutBlockedError(RuntimeError):
+    """A browser that is still open cannot clear a website's storage, so the sign-out is not complete."""
+
+
 async def sign_out_of_contexts(contexts: Iterable[BrowserContext], origin: str) -> None:
     """Clear the cookies and origin storage of *origin* in every context, and its sessionStorage in the open tabs.
 
     Raises:
-        Exception: A context could not be cleared. The contexts before it stay cleared, and a retry clears the rest.
+        SignOutBlockedError: A context cannot clear its storage. The contexts before it stay cleared, and a retry clears
+            the rest.
     """
     host = urlsplit(origin).hostname or ""
     for context in contexts:
@@ -80,7 +86,7 @@ async def _clear_origin_storage(context: BrowserContext, origin: str) -> None:
     temporary = not context.pages
     page = await context.new_page() if temporary else context.pages[0]
     try:
-        cdp = await context.new_cdp_session(page)
+        cdp = await _open_devtools_session(context, page, origin)
         try:
             await cdp.send("Storage.clearDataForOrigin", {"origin": origin, "storageTypes": _ORIGIN_STORAGE_TYPES})
         finally:
@@ -92,6 +98,17 @@ async def _clear_origin_storage(context: BrowserContext, origin: str) -> None:
     finally:
         if temporary:
             await page.close()
+
+
+async def _open_devtools_session(context: BrowserContext, page: Page, origin: str) -> CDPSession:
+    try:
+        return await context.new_cdp_session(page)
+    except Exception as exc:
+        # Only Chromium speaks the DevTools protocol; a Firefox-based context refuses the session here.
+        raise SignOutBlockedError(
+            f"Cannot sign out of {origin}: a browser that is still open cannot clear its storage. "
+            "Close it, then try again."
+        ) from exc
 
 
 def _holds_login_of(entry: SessionEntry, origin: str, host: str) -> bool:

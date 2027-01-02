@@ -1,6 +1,6 @@
 """Signing out of a website clears its cookies and origin storage in each live context and removes the saved sessions that
-hold its login. A cookie goes by the domain a browser sends it by; a context that cannot clear its storage raises, so the
-caller keeps the credential."""
+hold its login. A cookie goes by the domain a browser sends it by; a context that cannot clear its storage raises
+SignOutBlockedError, so the caller keeps the credential."""
 
 from __future__ import annotations
 
@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.session.site_sign_out import delete_saved_sessions_of, sign_out_of_contexts
+from myrm_agent_harness.toolkits.browser.session.site_sign_out import (
+    SignOutBlockedError,
+    delete_saved_sessions_of,
+    sign_out_of_contexts,
+)
 from myrm_agent_harness.toolkits.browser.session_vault import CorruptedSessionError, SessionEntry, SessionVault
 
 ORIGIN = "https://bank.example"
@@ -85,7 +89,7 @@ class TestSignOutOfContexts:
         context = _context()
         context.new_cdp_session.side_effect = RuntimeError("no CDP session")
 
-        with pytest.raises(RuntimeError, match="no CDP session"):
+        with pytest.raises(SignOutBlockedError, match="still open"):
             await sign_out_of_contexts([context], ORIGIN)
 
         context.new_page.return_value.close.assert_awaited_once()
@@ -104,7 +108,7 @@ class TestSignOutOfContexts:
         second = _context(cookies=[_cookie("sid", "bank.example")])
         second.new_cdp_session.side_effect = RuntimeError("no CDP session")
 
-        with pytest.raises(RuntimeError, match="no CDP session"):
+        with pytest.raises(SignOutBlockedError, match="Close it, then try again"):
             await sign_out_of_contexts([first, second], ORIGIN)
 
         first.clear_cookies.assert_awaited_once()

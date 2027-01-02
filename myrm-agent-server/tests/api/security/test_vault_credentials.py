@@ -1,12 +1,14 @@
 """Integration tests for vault credentials REST API (no mocks, real DB)."""
 
 from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 from myrm_agent_harness.core.security.credential_binding import CredentialBinding
 from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 
+from app.services.security import vault_credential_service
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="security")
@@ -264,3 +266,41 @@ def test_a_refused_binding_on_update_leaves_the_stored_binding(client: TestClien
     listed = next(c for c in client.get("/api/v1/security/vault-credentials").json() if c["label"] == "api-refused")
     assert listed["origin"] == "https://bank.example.com"
     assert get_global_credential_vault().binding_of("api-refused") == CredentialBinding(origin="https://bank.example.com")
+
+
+@pytest.fixture
+def browser_without_devtools(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A live browser context that cannot clear storage, as a Firefox-based context is: the pool holds it, no DevTools."""
+    context = MagicMock()
+    context.cookies = AsyncMock(return_value=[])
+    context.pages = []
+    context.new_page = AsyncMock(return_value=MagicMock(close=AsyncMock()))
+    context.new_cdp_session = AsyncMock(side_effect=RuntimeError("DevTools protocol unavailable"))
+    pool = MagicMock()
+    pool.held_contexts.return_value = [context]
+    monkeypatch.setattr(vault_credential_service, "running_browser_pool", AsyncMock(return_value=pool))
+
+
+def test_delete_is_refused_with_409_while_a_browser_cannot_sign_out(client: TestClient, browser_without_devtools: None) -> None:
+    client.post(
+        "/api/v1/security/vault-credentials",
+        json={"label": "api-blocked-delete", "password": "pw", "origin": "https://bank.example.com"},
+    )
+
+    response = client.delete("/api/v1/security/vault-credentials/api-blocked-delete")
+    assert response.status_code == 409
+    assert "Close it, then try again" in response.json()["detail"]
+    listed = [c["label"] for c in client.get("/api/v1/security/vault-credentials").json()]
+    assert "api-blocked-delete" in listed
+
+
+def test_rebind_is_refused_with_409_while_a_browser_cannot_sign_out(client: TestClient, browser_without_devtools: None) -> None:
+    client.post(
+        "/api/v1/security/vault-credentials",
+        json={"label": "api-blocked-rebind", "password": "pw", "origin": "https://bank.example.com"},
+    )
+
+    response = client.put("/api/v1/security/vault-credentials/api-blocked-rebind", json={"origin": "https://shop.example.com"})
+    assert response.status_code == 409
+    listed = next(c for c in client.get("/api/v1/security/vault-credentials").json() if c["label"] == "api-blocked-rebind")
+    assert listed["origin"] == "https://bank.example.com"

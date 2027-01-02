@@ -19,7 +19,7 @@ Security Center 与 Agent 工具安全策略的 HTTP 层：供应链仪表盘、
 | `test_fixtures.py` | 测试 | local-only：allowlist pattern seed/clear（种下的条目挂在引擎为 bash 工具解析出的权限类型下，匹配得上该工具的命令）、hitl-probe（`pending_interrupt_events`） | ✅ |
 | `workspace_trust.py` | 路由 | `/security/workspace-trust`：文件夹信任的预览清单（带 `manifest_hash`）、决定、列表与撤销；列表里每个已信任文件夹带用户信任时看过的命令前缀 `disclosed_command_prefixes`（受限、已撤销的条目为空） | ✅ |
 | `vault.py` | 路由 | `POST /security/vault/unlock`：本地主密钥派生 | ✅ |
-| `vault_credentials.py` | 路由 | `/security/vault-credentials` CRUD；填写绑定（`origin`、`desktop_app_id`）在写入前经 harness `CredentialBinding` 规范化，非法值 400；请求里没有的位置保持原值，`null` 或空白清空 | ✅ |
+| `vault_credentials.py` | 路由 | `/security/vault-credentials` CRUD；填写绑定（`origin`、`desktop_app_id`）在写入前经 harness `CredentialBinding` 规范化，非法值 400；改绑或删除时撤销该网站登录被无 DevTools 的浏览器（Camoufox）阻断则 409，凭据保持原样；请求里没有的位置保持原值，`null` 或空白清空 | ✅ |
 
 ## 路由（前缀 `/api/v1`）
 
