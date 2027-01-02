@@ -3,6 +3,7 @@
 [INPUT]
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - acp (POS: ACP SDK; optional extra, imported when a report is read)
+- toolkits.acp.runtime.acp.sessions::OpenedSession (POS: The ACP session a turn runs in, with what the agent reported of it)
 
 [OUTPUT]
 - ReportedMode: the mode a session is in as its agent reports it, the modes it offers and the request that changes it
@@ -10,6 +11,7 @@
 - expected_ask_mode: the mode in which the agent of a config asks the host, from its contract or its own ``ask_mode``
 - ask_proof_refusal: why ``safe`` is refused for an agent whose contract declares no proof that it asks, before anything is started
 - hold_to_ask_mode: put a session in the mode in which its agent asks the host, or say why the agent cannot be run in ``safe``
+- hold_opened_session: the refusal that keeps a session its agent has just opened from running in ``safe``, or ``None`` when it may run
 
 [POS]
 What ``safe`` rests on for an ACP agent: the session is in the mode in which the agent puts what it may not do to the
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from acp import ClientSideConnection
     from acp.schema import SessionConfigOptionBoolean, SessionConfigOptionSelect, SessionModeState
 
+    from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import OpenedSession
     from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
     type ConfigOption = SessionConfigOptionSelect | SessionConfigOptionBoolean
@@ -143,3 +146,15 @@ async def hold_to_ask_mode(
         return f"{problem}, and still reports '{now}' after being asked to leave it for '{expected}'"
     logger.warning("acp_session_mode_reset name=%s from=%s to=%s", agent, mode.current, expected)
     return None
+
+
+async def hold_opened_session(
+    conn: ClientSideConnection, config: RuntimeConfig, opened: OpenedSession, name: str
+) -> str | None:
+    """Why ``opened`` cannot run in ``safe``, or ``None`` once it may; only ``safe`` holds a session to its ask mode.
+
+    A session the running agent already held carries no report: it was held to its mode when it was opened.
+    """
+    if config.permission_mode != "safe" or opened.reported is None:
+        return None
+    return await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected_ask_mode(config), name)

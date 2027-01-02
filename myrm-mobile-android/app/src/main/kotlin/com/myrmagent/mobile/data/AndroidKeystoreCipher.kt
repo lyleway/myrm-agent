@@ -37,6 +37,7 @@ class AndroidKeystoreCipher(
         return cipher.doFinal(ciphertext)
     }
 
+    @Synchronized
     private fun secretKey(): SecretKey {
         val existing = keyStore.getKey(alias, null) as? SecretKey
         if (existing != null) return existing

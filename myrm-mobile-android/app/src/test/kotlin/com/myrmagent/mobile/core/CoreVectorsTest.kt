@@ -44,10 +44,7 @@ class CoreVectorsTest {
         assertEquals(keyB64, info.desktopPublicKeyB64)
         assertFalse(info.sanitizedUrl.contains("pair="))
         assertTrue(info.sanitizedUrl.contains("#e2ee=$keyB64"))
-        assertEquals(
-            "SHA256 63 0D CD 29 66 C4 33 66 91 12 54 48 BB B2 5B 4F F4 12 A4 9C 73 2D B2 C8 AB C1 B8 58 1B D7 10 DD",
-            KeyFingerprint.ofPublicKeyB64(keyB64),
-        )
+        assertEquals("3d94 eea4 9c58 0aef", KeyFingerprint.ofPublicKeyB64(keyB64))
         assertNull(KeyFingerprint.ofPublicKeyB64("not-base64!"))
         assertTrue(runCatching { parsePairingLink("https://example.test/mobile#e2ee=short") }.isFailure)
     }

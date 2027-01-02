@@ -158,9 +158,10 @@ extension AppModel {
             if let snapshot = payload["data"]?.objectValue,
                let content = snapshot["content"]?.stringValue,
                !content.isEmpty {
-                if let last = chatLines.indices.last, chatLines[last].role == .assistant {
+                if let last = chatLines.indices.last,
+                   chatLines[last].role == .assistant,
+                   chatLines[last].streaming {
                     chatLines[last].text = content
-                    chatLines[last].streaming = true
                 } else {
                     chatLines.append(ChatLine(role: .assistant, text: content, streaming: true))
                 }

@@ -1,6 +1,8 @@
 package com.myrmagent.mobile.session
 
+import com.myrmagent.mobile.core.ApiException
 import com.myrmagent.mobile.core.SecureApiClient
+import com.myrmagent.mobile.core.TokenScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,12 +18,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import uniffi.myrm_mobile_core.ToolApprovalBatchDto
+import uniffi.myrm_mobile_core.TurnStateDto
 import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Incremental SSE consumer for a chat attach stream or an agent-stream turn. Disconnected states stay visible; only
- * safe-read attach is retried, and write/turn requests are never auto-replayed.
+ * Incremental SSE consumer for a chat attach stream or an agent-stream turn. Attach reconnects only while the server
+ * still reports a running or approval-parked turn; 401/403 stop immediately. Writes/turns are never auto-replayed.
  */
 class ChatStreamController(
     private val api: SecureApiClient,
@@ -30,13 +33,15 @@ class ChatStreamController(
 ) {
     private val mutableState = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
-    private var activeJob: Job? = null
+    private var attachJob: Job? = null
+    private var actionJob: Job? = null
     private var nextEventId: Long = 1L
 
     fun attach(chatId: String) {
-        activeJob?.cancel()
+        attachJob?.cancel()
+        actionJob?.cancel()
         mutableState.value = ChatUiState(chatId = chatId, status = StreamStatus.CONNECTING)
-        activeJob = scope.launch { attachLoop(chatId) }
+        attachJob = scope.launch { attachLoop(chatId) }
     }
 
     private suspend fun attachLoop(chatId: String) {
@@ -46,18 +51,33 @@ class ChatStreamController(
                 if (mutableState.value.events.isEmpty()) {
                     mutableState.update { it.copy(status = StreamStatus.CONNECTING) }
                 }
-                api.streamEvents("GET", "/api/v1/agents/chat/$chatId/attach") { block ->
+                val path = "/api/v1/agents/chat/${encodePathSegment(chatId)}/attach"
+                api.streamEvents("GET", path, tokenScope = TokenScope.CHAT, chatId = chatId) { block ->
                     handleBlock(block)
+                    backoffMillis = INITIAL_BACKOFF_MILLIS
                     mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
                 }
-                mutableState.update {
-                    it.copy(status = StreamStatus.RECONNECTING, statusDetail = "Stream ended; reconnecting")
+                val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+                updateTurn(turn)
+                if (turn?.running == true || turn?.awaitingApproval == true) {
+                    mutableState.update {
+                        it.copy(status = StreamStatus.RECONNECTING, statusDetail = "Stream ended; checking turn")
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(status = StreamStatus.IDLE, statusDetail = "Turn ended", error = null)
+                    }
+                    return
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Throwable) {
+                if (stopForFatalError(chatId, error)) return
                 mutableState.update {
-                    it.copy(status = StreamStatus.RECONNECTING, statusDetail = error.message ?: "Connection lost")
+                    it.copy(
+                        status = StreamStatus.RECONNECTING,
+                        statusDetail = error.message ?: "Connection lost",
+                    )
                 }
             }
             delay(backoffMillis)
@@ -65,32 +85,90 @@ class ChatStreamController(
         }
     }
 
+    private suspend fun stopForFatalError(chatId: String, error: Throwable): Boolean {
+        if (error is HostTokenUnavailableException) {
+            mutableState.update {
+                it.copy(status = StreamStatus.STOPPED, statusDetail = error.message, error = error.message)
+            }
+            return true
+        }
+        if (error !is ApiException) return false
+        return when (error.status) {
+            401, 403 -> {
+                val message = "Not authorized for this chat (HTTP ${error.status})"
+                mutableState.update { it.copy(status = StreamStatus.STOPPED, statusDetail = message, error = message) }
+                true
+            }
+            404 -> {
+                val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+                updateTurn(turn)
+                if (turn?.running == true || turn?.awaitingApproval == true) {
+                    mutableState.update {
+                        it.copy(status = StreamStatus.RECONNECTING, statusDetail = "Turn starting; retrying")
+                    }
+                    false
+                } else {
+                    mutableState.update {
+                        it.copy(status = StreamStatus.IDLE, statusDetail = "No active turn", error = null)
+                    }
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+
     fun stop() {
-        activeJob?.cancel()
-        activeJob = null
+        attachJob?.cancel()
+        actionJob?.cancel()
+        attachJob = null
+        actionJob = null
         mutableState.update { it.copy(status = StreamStatus.STOPPED, statusDetail = "Stopped") }
     }
 
     fun reset() {
-        activeJob?.cancel()
-        activeJob = null
+        attachJob?.cancel()
+        actionJob?.cancel()
+        attachJob = null
+        actionJob = null
         mutableState.value = ChatUiState()
     }
 
     fun sendMessage(chatId: String, text: String) {
-        activeJob?.cancel()
-        activeJob =
+        actionJob?.cancel()
+        actionJob =
             scope.launch {
-                mutableState.update {
-                    it.copy(chatId = chatId, status = StreamStatus.CONNECTING, statusDetail = null, error = null)
-                }
                 try {
+                    val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+                    updateTurn(turn)
+                    if (turn?.running == true) {
+                        val result = api.steerChat(chatId, text, TokenScope.CHAT)
+                        if (!result.accepted) {
+                            val message = result.message ?: "No active turn accepted the message"
+                            mutableState.update { it.copy(error = message, statusDetail = message) }
+                        } else {
+                            mutableState.update { it.copy(error = null) }
+                        }
+                        return@launch
+                    }
+                    attachJob?.cancel()
+                    attachJob = null
+                    mutableState.update {
+                        it.copy(chatId = chatId, status = StreamStatus.CONNECTING, statusDetail = null, error = null)
+                    }
                     val body = turnBody(chatId, text = text, resumeValueJson = null)
-                    api.streamEvents("POST", "/api/v1/agents/agent-stream", body) { block ->
+                    api.streamEvents(
+                        "POST",
+                        "/api/v1/agents/agent-stream",
+                        body,
+                        tokenScope = TokenScope.CHAT,
+                        chatId = chatId,
+                    ) { block ->
                         handleBlock(block)
                         mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
                     }
                     mutableState.update { it.copy(status = StreamStatus.IDLE, statusDetail = "Turn stream ended") }
+                    refreshTurn(chatId)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Throwable) {
@@ -106,19 +184,28 @@ class ChatStreamController(
     }
 
     fun resolveApproval(chatId: String, resumeValueJson: String, onResult: (Result<Unit>) -> Unit) {
-        activeJob?.cancel()
-        activeJob =
+        actionJob?.cancel()
+        attachJob?.cancel()
+        attachJob = null
+        actionJob =
             scope.launch {
                 mutableState.update {
                     it.copy(chatId = chatId, status = StreamStatus.CONNECTING, statusDetail = null, error = null)
                 }
                 try {
                     val body = turnBody(chatId, text = null, resumeValueJson = resumeValueJson)
-                    api.streamEvents("POST", "/api/v1/agents/agent-stream", body) { block ->
+                    api.streamEvents(
+                        "POST",
+                        "/api/v1/agents/agent-stream",
+                        body,
+                        tokenScope = TokenScope.CHAT,
+                        chatId = chatId,
+                    ) { block ->
                         handleBlock(block)
                         mutableState.update { it.copy(status = StreamStatus.LIVE, statusDetail = null, error = null) }
                     }
                     mutableState.update { it.copy(status = StreamStatus.IDLE, statusDetail = "Approval stream ended") }
+                    refreshTurn(chatId)
                     onResult(Result.success(Unit))
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -133,6 +220,16 @@ class ChatStreamController(
                     onResult(Result.failure(error))
                 }
             }
+    }
+
+    private suspend fun refreshTurn(chatId: String) {
+        val turn = runCatching { api.getTurnState(chatId, TokenScope.CHAT) }.getOrNull()
+        updateTurn(turn)
+    }
+
+    private fun updateTurn(turn: TurnStateDto?) {
+        if (turn == null) return
+        mutableState.update { it.copy(turnRunning = turn.running, awaitingApproval = turn.awaitingApproval) }
     }
 
     private fun handleBlock(block: String) {

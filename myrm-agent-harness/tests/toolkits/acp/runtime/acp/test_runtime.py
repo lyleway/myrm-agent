@@ -23,7 +23,7 @@ from acp.schema import (
     SessionResumeCapabilities,
 )
 
-from myrm_agent_harness.toolkits.acp.runtime.acp import runtime as acp_runtime
+from myrm_agent_harness.toolkits.acp.runtime.acp import stalled_agent
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
@@ -246,7 +246,7 @@ class TestAcpRuntimeLifecycle:
     @pytest.mark.asyncio
     async def test_do_close_tears_down_when_close_session_never_answers(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """An agent that advertises session/close but hangs must not skip transport teardown."""
-        monkeypatch.setattr(acp_runtime, "_CLOSE_SESSION_TIMEOUT_SECONDS", 0.05)
+        monkeypatch.setattr(stalled_agent, "CLOSE_SESSION_TIMEOUT_SECONDS", 0.05)
 
         async def _hang_forever(**_: object) -> None:
             await asyncio.Event().wait()

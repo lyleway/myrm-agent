@@ -4,7 +4,9 @@ import com.myrmagent.mobile.core.CoreTransport
 import com.myrmagent.mobile.core.HandshakeCoordinator
 import com.myrmagent.mobile.core.OkHttpTransport
 import com.myrmagent.mobile.core.SecureApiClient
+import com.myrmagent.mobile.core.TokenScope
 import com.myrmagent.mobile.data.HostRecord
+import com.myrmagent.mobile.data.HostTokenVault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,16 +15,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import uniffi.myrm_mobile_core.CredentialStore
 import uniffi.myrm_mobile_core.MobileClient
+import uniffi.myrm_mobile_core.MobileHubSessionsDto
+import uniffi.myrm_mobile_core.PairTokenClaimsDto
 import uniffi.myrm_mobile_core.ToolApprovalBatchDto
+import uniffi.myrm_mobile_core.parsePairTokenClaims
 
-/** One active host's native client, transport, coordinator, chat stream and approval queue. */
-class HostSession(
+/** One active host's native client, transport, coordinator, token slots, chat stream and approval queue. */
+class HostSession private constructor(
     val record: HostRecord,
     val client: MobileClient,
     val transport: CoreTransport,
     val coordinator: HandshakeCoordinator,
     val api: SecureApiClient,
+    private val tokenVault: HostTokenVault,
+    private val tokens: HostTokenController,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableApprovals = MutableStateFlow<List<ToolApprovalBatchDto>>(emptyList())
@@ -46,10 +54,50 @@ class HostSession(
 
     fun refreshApprovalsSnapshot(): List<ToolApprovalBatchDto> = mutableApprovals.value
 
+    fun activateHubToken(): Boolean = tokens.activateHubToken()
+
+    suspend fun ensureHubToken() = tokens.ensureHubToken()
+
+    suspend fun ensureChatToken(chatId: String) = tokens.ensureChatToken(chatId)
+
+    suspend fun refreshActiveToken(): PairTokenClaimsDto? = tokens.refreshActiveToken()
+
+    suspend fun loadHub(): MobileHubSessionsDto = api.getHub(TokenScope.HUB)
+
+    suspend fun loadSpawnOptions(): SpawnOptionsUi = api.getSpawnOptions(TokenScope.HUB)
+
+    suspend fun spawnSession(agentId: String, projectId: String?, initialMessage: String): SpawnedSessionUi {
+        val spawned = api.spawnChat(agentId, projectId, initialMessage, TokenScope.HUB)
+        val claims = parsePairTokenClaims(spawned.token)
+        if (claims?.purpose != "mobile_hub" || claims.chatId != spawned.chatId) {
+            throw HostTokenUnavailableException("Spawn returned an unexpected chat token")
+        }
+        client.storePairToken(spawned.token)
+        tokenVault.rememberChatToken(spawned.token, spawned.chatId)
+        return spawned
+    }
+
+    suspend fun turnState(chatId: String) = api.getTurnState(chatId, TokenScope.CHAT)
+
+    suspend fun cancelTurn(chatId: String): Boolean = api.cancelChat(chatId, TokenScope.CHAT)
+
+    suspend fun steer(chatId: String, message: String): SteerResult =
+        api.steerChat(chatId, message, TokenScope.CHAT)
+
+    suspend fun loadChatApprovals(chatId: String): ChatApprovalList =
+        api.getChatApprovals(chatId, TokenScope.CHAT)
+
+    suspend fun resolveExternalApproval(
+        chatId: String,
+        approvalId: String,
+        decision: ExternalApprovalDecision,
+    ): Boolean = api.resolveChatApproval(chatId, approvalId, decision, TokenScope.CHAT)
+
     override fun close() {
         chatController.reset()
         mutableApprovals.value = emptyList()
         scope.cancel()
+        (transport as? AutoCloseable)?.let { runCatching { it.close() } }
         client.close()
     }
 
@@ -58,11 +106,19 @@ class HostSession(
             record: HostRecord,
             client: MobileClient,
             transportFactory: () -> CoreTransport = { OkHttpTransport() },
+            credentialStore: CredentialStore,
         ): HostSession {
             val transport = transportFactory()
             val coordinator = HandshakeCoordinator(client, transport)
             val api = SecureApiClient(client, transport, coordinator)
-            return HostSession(record, client, transport, coordinator, api)
+            val vault = HostTokenVault(credentialStore, record.id)
+            val tokens =
+                HostTokenController(client, vault) { method, path, bodyJson ->
+                    api.executeJson(method, path, bodyJson, tokenScope = TokenScope.ACTIVE)
+                }
+            api.tokenActivator = tokens
+            vault.seedFromCoreStore()
+            return HostSession(record, client, transport, coordinator, api, vault, tokens)
         }
     }
 }

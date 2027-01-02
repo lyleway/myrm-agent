@@ -4,6 +4,9 @@ import com.myrmagent.mobile.core.CoreTransport
 import com.myrmagent.mobile.core.HttpStream
 import com.myrmagent.mobile.core.OkHttpTransport
 import com.myrmagent.mobile.data.InMemoryCredentialStore
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import uniffi.myrm_mobile_core.HttpRequestSpec
 import uniffi.myrm_mobile_core.HttpResponse
 import uniffi.myrm_mobile_core.MobileClient
@@ -19,12 +22,29 @@ data class TestPair(
     val tokenSource: InMemoryCredentialStore? = null,
 )
 
-fun makePairToken(chatId: String = "chat-live"): String {
+fun makeToken(
+    purpose: String,
+    chatId: String? = null,
+    exp: Long = 1800000000L,
+    jti: String = "j-1",
+): String {
     val body =
-        """{"chat_id":"$chatId","purpose":"mobile_hub","exp":1800000000,"iat":1799996400,"jti":"j-1"}"""
+        buildJsonObject {
+            if (chatId == null) {
+                put("chat_id", JsonNull)
+            } else {
+                put("chat_id", chatId)
+            }
+            put("purpose", purpose)
+            put("exp", exp)
+            put("iat", 1799996400L)
+            put("jti", jti)
+        }.toString()
     val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(body.toByteArray(Charsets.UTF_8))
     return "$encoded.signature"
 }
+
+fun makePairToken(chatId: String = "chat-live"): String = makeToken("mobile_hub", chatId)
 
 fun pairingLink(baseUrl: String, desktopKey: String, token: String): String =
     "$baseUrl/mobile#e2ee=$desktopKey&pair=$token"
@@ -76,8 +96,12 @@ class RecordingTransport(val delegate: CoreTransport = OkHttpTransport()) : Core
 
     fun count(predicate: (HttpRequestSpec) -> Boolean): Int = requests().count(predicate)
 
+    fun reset() {
+        synchronized(recorded) { recorded.clear() }
+        synchronized(recordedResponses) { recordedResponses.clear() }
+    }
+
     fun close() {
-        (delegate as? OkHttpTransport)?.httpClient?.dispatcher?.executorService?.shutdown()
-        (delegate as? OkHttpTransport)?.httpClient?.connectionPool?.evictAll()
+        (delegate as? AutoCloseable)?.let { runCatching { it.close() } }
     }
 }
