@@ -213,6 +213,7 @@ class MyrmViewModel(context: Context) : ViewModel() {
         if (trimmed.isEmpty()) return
         try {
             val info = parsePairingLink(trimmed)
+            require(!info.desktopPublicKeyB64.isNullOrBlank() && !info.pairToken.isNullOrBlank())
             pendingIntentLink = trimmed
             mutablePendingIntentPreview.value = info
             mutableNotice.value = null
@@ -240,7 +241,9 @@ class MyrmViewModel(context: Context) : ViewModel() {
         if (trimmed.isEmpty()) return
         val info =
             try {
-                parsePairingLink(trimmed)
+                parsePairingLink(trimmed).also {
+                    require(!it.desktopPublicKeyB64.isNullOrBlank() && !it.pairToken.isNullOrBlank())
+                }
             } catch (_: Throwable) {
                 mutablePairingInfo.value = null
                 mutableNotice.value = UiNotice("settings.pair_invalid", isError = true)

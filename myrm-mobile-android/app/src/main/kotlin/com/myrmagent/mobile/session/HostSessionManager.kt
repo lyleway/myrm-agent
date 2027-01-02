@@ -50,7 +50,7 @@ class HostSessionManager(
     }
 
     fun pairHost(hostId: String, link: String): PairingLinkInfo {
-        val info = parsePairingLink(link)
+        val info = parseCompletePairingLink(link)
         val existing = roster.find(hostId) ?: error("Unknown host $hostId")
         val candidate = existing.copy(
             baseUrl = info.origin,
@@ -84,7 +84,7 @@ class HostSessionManager(
 
     /** Atomically validates and adds a new paired host without disturbing the active session on failure. */
     fun addAndPairHost(link: String): PairingLinkInfo {
-        val info = parsePairingLink(link)
+        val info = parseCompletePairingLink(link)
         val label =
             runCatching { java.net.URI(info.origin).host }
                 .getOrNull()
@@ -203,6 +203,13 @@ class HostSessionManager(
         } finally {
             temporaryClient.close()
         }
+    }
+
+    private fun parseCompletePairingLink(link: String): PairingLinkInfo {
+        val info = parsePairingLink(link)
+        require(!info.desktopPublicKeyB64.isNullOrBlank()) { "Pairing link is missing desktop public key" }
+        require(!info.pairToken.isNullOrBlank()) { "Pairing link is missing pair token" }
+        return info
     }
 
     private fun closeActiveSession() {
